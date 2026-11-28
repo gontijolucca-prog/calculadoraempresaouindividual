@@ -14,6 +14,7 @@ import { logAudit } from './audit';
 import { beginWrite, endWrite, enqueueOp, listOps, dropOp, bumpTries, saveOps, clearSyncError, mergeQueueAfterFlush } from './sync';
 import { tarefaFromAssunto, type AssuntoLegacy } from './gabineteSelectors';
 import type { CofreCipher } from './cofreCrypto';
+import { gruposCofreDuplicadas, type CofreGrupoDuplicado } from './cofreDedupe';
 import { CALENDARIO_FISCAL_2026 } from './calendarioFiscal2026';
 
 // ─── OfficeId (tenant) ───────────────────────────────────────────────────────
@@ -1148,6 +1149,21 @@ export async function purgeCofreVazias(): Promise<number> {
   let ok = 0;
   for (const v of vazias) {
     try { await safeDeleteDoc(colPath('cofre'), v.id); ok++; } catch (e) { console.warn('[gabinete] purgeCofreVazias falhou', v.id, e); }
+  }
+  return ok;
+}
+
+// ─── Cofre — duplicadas (mesmo cliente + serviço + título) ───────────────────
+/** Grupos de entradas repetidas; em cada grupo mantém-se sempre uma. */
+export function listCofreDuplicadas(): CofreGrupoDuplicado[] {
+  return gruposCofreDuplicadas(listCofreCache());
+}
+
+/** Apaga as entradas repetidas indicadas (auditado por entrada, como o apagar normal). */
+export async function apagarCofreDuplicadas(ids: string[]): Promise<number> {
+  let ok = 0;
+  for (const id of ids) {
+    try { await deleteCofre(id); ok++; } catch (e) { console.warn('[gabinete] apagarCofreDuplicadas falhou', id, e); }
   }
   return ok;
 }

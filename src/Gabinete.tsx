@@ -11,7 +11,7 @@ import { auth } from './lib/firebase';
 import {
   upsertTarefa, deleteTarefa, marcarTarefaFeita, newTarefaId,
   upsertObrigacao, deleteObrigacao, listObrigacoesCache,
-  upsertCofre, deleteCofre, registarVistaCofre, newCofreId, listCofreVazias, purgeCofreVazias,
+  upsertCofre, deleteCofre, registarVistaCofre, newCofreId, listCofreVazias, purgeCofreVazias, apagarCofreDuplicadas,
   OBRIGACOES_CATALOGO, OBRIGACOES_CATALOGO_DEFAULT, getCatalogo, setCatalogo, addCatalogoDef, deleteCatalogoDef, resetCatalogo, getQuadroVisiveis, setQuadroVisiveis, getObrigacoesAtivas, setObrigacoesAtivas,
   MAPA_CONTROLO_DEFAULT, MAPA_RH_DEFAULT, getMapaControloPilares, setMapaControloPilares, addMapaControloPilar, deleteMapaControloPilar, resetMapaControloPilares, getMapaControloVisiveis, setMapaControloVisiveis,
   getMapaRHPilares, setMapaRHPilares, addMapaRHPilar, deleteMapaRHPilar, resetMapaRHPilares, getMapaRHVisiveis, setMapaRHVisiveis,
@@ -32,6 +32,7 @@ import { loadOfficeSettings } from './lib/officeSettings';
 import { imprimirElemento } from './lib/printElement';
 // Cofre simples (sem cifra) — Firestore só visível pela própria conta (gabinete/{uid}/cofre/*)
 import GuiaSugestao from './components/GuiaSugestao';
+import { gruposCofreDuplicadas } from './lib/cofreDedupe';
 import type { ViewKey } from './lib/guias';
 import { GabineteGallery, GABINET_FUNCTIONS, type GabTab, type GabineteTab } from './GabineteHub';
 import VisaoGeralView from './VisaoGeralView';
@@ -1952,6 +1953,11 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
     return [...mapa.entries()].sort((a,b)=>a[1].localeCompare(b[1]));
   }, [cofre, clientes]);
   const vaziasCount = useMemo(()=> listCofreVazias().length, [cofre]);
+  // Duplicadas = mesmo cliente + mesmo serviço (categoria) + mesmo título.
+  const gruposDup = useMemo(()=> gruposCofreDuplicadas(cofre), [cofre]);
+  const dupCount = useMemo(()=> gruposDup.reduce((n,g)=> n + g.apagar.length, 0), [gruposDup]);
+  const [dupModal, setDupModal] = useState(false);
+  const [apagandoDup, setApagandoDup] = useState(false);
   const emTextoSimples = useMemo(
     () => cofre.filter((e) => !(e as unknown as { cipher?: unknown }).cipher && !!((e as unknown as { segredo?: string }).segredo || '').trim()),
     [cofre],
@@ -2125,9 +2131,26 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
   };
   const handleDelete = async (id: string) => {
     if (!canDelete) return notificar('Sem permissão para apagar entradas do cofre.', 'erro');
-    if (!confirm('Apagar esta entrada do cofre?')) return;
+    const alvo = cofre.find(c=>c.id===id);
+    const nome = [alvo?.titulo, alvo?.clienteNome].filter(Boolean).join(' — ');
+    if (!confirm(`Apagar ${nome ? `"${nome}"` : 'esta entrada'} do cofre?\n\nA password deixa de estar guardada. Esta ação não pode ser desfeita.`)) return;
     await deleteCofre(id);
+    notificar('Entrada do cofre apagada.');
     if (selectedId === id) setSelectedId(filtered.find(c=>c.id!==id)?.id || null);
+  };
+  const handleApagarDuplicadas = async () => {
+    if (!canDelete) return notificar('Sem permissão para apagar entradas do cofre.', 'erro');
+    const ids = gruposDup.flatMap(g=>g.apagar.map(e=>e.id));
+    if (!ids.length || apagandoDup) return;
+    setApagandoDup(true);
+    try {
+      const n = await apagarCofreDuplicadas(ids);
+      setDupModal(false);
+      notificar(n === 1 ? '1 entrada duplicada apagada.' : `${n} entradas duplicadas apagadas.`);
+      if (selectedId && ids.includes(selectedId)) setSelectedId(null);
+    } catch (e) {
+      notificar('Falhou ao apagar duplicadas: ' + String(e), 'erro');
+    } finally { setApagandoDup(false); }
   };
 
   // vazio total
@@ -2159,7 +2182,7 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
 
   return (
     <div className="max-w-5xl mx-auto bg-white rounded-2xl border border-zinc-200 shadow-sm overflow-hidden flex flex-col min-h-[520px] max-h-[72vh]">
-      <div className="px-3 sm:px-4 py-3 border-b border-zinc-200 bg-white flex items-center gap-3 shrink-0">
+      <div className="px-3 sm:px-4 py-3 border-b border-zinc-200 bg-white flex flex-wrap items-center gap-3 gap-y-2 shrink-0">
         <div className="relative flex-1 max-w-[560px]">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
           <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Pesquisar passwords" className="w-full pl-9 pr-3 py-2 rounded-full bg-zinc-100 border border-transparent focus:bg-white focus:border-zinc-300 focus:outline-none text-sm placeholder:text-zinc-500" />
@@ -2190,6 +2213,15 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
             title="Apaga só entradas sem segredo e sem cipher"
             aria-label={purging ? 'A limpar vazias' : `Limpar ${vaziasCount} vazias`}
           ><Trash2 className="w-3.5 h-3.5 sm:mr-1" /><span className="hidden sm:inline">{purging ? 'A limpar...' : `Limpar ${vaziasCount} vazias`}</span></button>
+        )}
+        {dupCount > 0 && !editing && (
+          <button
+            type="button"
+            onClick={()=>setDupModal(true)}
+            className="inline-flex px-3 py-2 rounded-full border border-rose-300 bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100"
+            title="Entradas repetidas do mesmo serviço para o mesmo cliente"
+            aria-label={`Rever ${dupCount} senhas duplicadas`}
+          ><AlertTriangle className="w-3.5 h-3.5 sm:mr-1" /><span className="hidden sm:inline">{dupCount === 1 ? '1 duplicada' : `${dupCount} duplicadas`}</span></button>
         )}
         <button onClick={startCreate} className="hidden sm:inline-flex px-4 py-2 rounded-full bg-[#0B57D0] text-white text-sm font-medium hover:bg-[#0B4BBA]"><Plus className="w-4 h-4 mr-1.5" /> Adicionar</button>
         <button onClick={startCreate} className="sm:hidden w-9 h-9 rounded-full bg-[#0B57D0] text-white flex items-center justify-center"><Plus className="w-4 h-4" /></button>
@@ -2321,6 +2353,33 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
           </div>
         ) : null}
       </div>
+      {dupModal && (
+        <div role="dialog" aria-modal="true" aria-label="Senhas duplicadas" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={()=>{ if(!apagandoDup) setDupModal(false); }}>
+          <div onClick={e=>e.stopPropagation()} className="bg-white rounded-2xl w-full max-w-md shadow-xl flex flex-col max-h-[85vh]">
+            <div className="px-5 pt-5 pb-3 border-b border-zinc-100">
+              <h3 className="font-semibold text-zinc-900">Senhas duplicadas</h3>
+              <p className="mt-1 text-xs text-zinc-600">Mesmo serviço para o mesmo cliente. Em cada grupo fica a entrada mais completa; as restantes são apagadas.</p>
+            </div>
+            <div className="px-5 py-3 overflow-auto space-y-3">
+              {gruposDup.map(g => (
+                <div key={g.chave} className="rounded-xl border border-zinc-200 p-3">
+                  <div className="text-sm font-semibold text-zinc-900 truncate">{g.titulo}</div>
+                  <div className="text-[11px] text-zinc-500 truncate">{g.empresa} • {g.manter.categoria}</div>
+                  <div className="mt-2 text-xs text-emerald-700 truncate">Fica: {g.manter.username || 'sem utilizador'}</div>
+                  <div className="text-xs text-rose-700">Apagar: {g.apagar.length} repetida{g.apagar.length === 1 ? '' : 's'}{g.apagar.some(a=>a.username) ? ` (${g.apagar.map(a=>a.username).filter(Boolean).join(', ')})` : ''}</div>
+                </div>
+              ))}
+            </div>
+            <div className="px-5 py-4 border-t border-zinc-100 flex items-center justify-between gap-2">
+              <span className="text-[11px] text-zinc-500">Ação não reversível</span>
+              <div className="flex gap-2">
+                <button disabled={apagandoDup} onClick={()=>setDupModal(false)} className="px-4 py-2 rounded-full border border-zinc-300 text-sm disabled:opacity-50">Cancelar</button>
+                <button disabled={apagandoDup} onClick={()=>void handleApagarDuplicadas()} className="px-4 py-2 rounded-full bg-rose-600 text-white text-sm font-medium hover:bg-rose-700 disabled:opacity-50">{apagandoDup ? 'A apagar…' : `Apagar ${dupCount}`}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       {passModal && (
         <div role="dialog" aria-modal="true" aria-label="Desbloquear cofre" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={()=>setPassModal(false)}><div onClick={e=>e.stopPropagation()} className="bg-white rounded-2xl p-6 w-full max-w-sm"><h3 className="font-semibold">Desbloquear cofre</h3><p className="text-xs text-zinc-600 mt-1">Sem esta passphrase ninguém lê. Se a perder, perde o cofre.</p><input autoFocus type="password" value={passInput} onChange={e=>setPassInput(e.target.value)} placeholder="Passphrase" className="w-full mt-3 px-3 py-2.5 rounded-xl border text-sm"/><div className="flex justify-end gap-2 mt-4"><button onClick={()=>setPassModal(false)} className="px-4 py-2 rounded-full border text-sm">Cancelar</button><button onClick={async()=>{ const { setCofrePassphrase, decryptSecret }=await import('./lib/cofreCrypto'); const c=(selected as unknown as {cipher:never}).cipher as never; try{ const pt=await decryptSecret(c as never, passInput); setCofrePassphrase(passInput); setPlain(pt); setPassModal(false); setPassInput(''); }catch{ alert('Passphrase errada.'); } }} className="px-4 py-2 rounded-full bg-[#0B57D0] text-white text-sm">Desbloquear</button></div></div></div>
       )}
