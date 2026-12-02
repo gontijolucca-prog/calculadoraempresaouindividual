@@ -7,16 +7,33 @@
 export interface CaeItem {
   codigo: string;
   descricao: string;
+  /** 'cae' = CAE Rev.4 (5 dígitos) · 'cirs' = art.151.º do CIRS (4 dígitos). */
+  tipo?: 'cae' | 'cirs';
 }
 
 let cache: CaeItem[] | null = null;
+let cache151: CaeItem[] | null = null;
 
 /** Carrega a lista oficial (uma vez por sessão). */
 export async function carregarCae(): Promise<CaeItem[]> {
   if (cache) return cache;
   const mod = await import('../data/caeRev4');
-  cache = mod.CAE_REV4.map(([codigo, descricao]) => ({ codigo, descricao }));
+  cache = mod.CAE_REV4.map(([codigo, descricao]) => ({ codigo, descricao, tipo: 'cae' as const }));
   return cache;
+}
+
+/** Tabela do art. 151.º do CIRS (profissões dos recibos verdes). */
+export async function carregarArt151(): Promise<CaeItem[]> {
+  if (cache151) return cache151;
+  const mod = await import('../data/art151');
+  cache151 = mod.ART151_CIRS.map(([codigo, descricao]) => ({ codigo, descricao, tipo: 'cirs' as const }));
+  return cache151;
+}
+
+/** Catálogo completo (CAE Rev.4 + art. 151.º do CIRS). */
+export async function carregarAtividades(): Promise<CaeItem[]> {
+  const [cae, cirs] = await Promise.all([carregarCae(), carregarArt151()]);
+  return [...cae, ...cirs];
 }
 
 const semAcentos = (s: string) =>

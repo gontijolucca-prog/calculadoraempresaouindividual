@@ -627,15 +627,49 @@ export default function VisaoGeralView({ cliente, contactos, alertas, ocorrencia
             <div className="grid grid-cols-2 gap-3">
               <input value={formCliente.nome||''} onChange={e=>setFormCliente({...formCliente, nome:e.target.value})} required placeholder="Nome *" className="col-span-2 px-3 py-2 rounded-xl border text-sm" />
               <input value={formCliente.nif||''} onChange={e=>setFormCliente({...formCliente, nif:e.target.value.replace(/\D/g,'')})} required inputMode="numeric" pattern="\d{9}" maxLength={9} placeholder="NIF *" className="px-3 py-2 rounded-xl border text-sm" />
-              <div className="col-span-2">
-                <CaePicker
-                  codigo={formCliente.caes || ''}
-                  descricao={formCliente.caeDescricao}
-                  onChange={(caes, caeDescricao) => setFormCliente({ ...formCliente, caes, caeDescricao })}
-                  className="w-full px-3 py-2 rounded-xl border text-sm"
-                  required
-                  ariaLabel="CAE — atividade económica"
-                />
+              <div className="col-span-2 space-y-2">
+                <div>
+                  <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-zinc-500">CAE principal / atividade</span>
+                  <CaePicker
+                    codigo={formCliente.caes || ''}
+                    descricao={formCliente.caeDescricao}
+                    onChange={(caes, caeDescricao) => setFormCliente({ ...formCliente, caes, caeDescricao })}
+                    className="w-full px-3 py-2 rounded-xl border text-sm"
+                    required
+                    ariaLabel="CAE principal — atividade económica"
+                  />
+                </div>
+                {(formCliente.caesSecundarios || []).map((cod, i) => (
+                  <div key={i} className="flex items-end gap-2">
+                    <div className="flex-1">
+                      <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-zinc-500">{i === 0 ? 'CAE secundário' : `CAE ${i + 1}.º adicional`}</span>
+                      <CaePicker
+                        codigo={cod.split(' — ')[0]}
+                        descricao={cod.split(' — ')[1]}
+                        onChange={(c, d) => {
+                          const lista = [...(formCliente.caesSecundarios || [])];
+                          lista[i] = d ? `${c} — ${d}` : c;
+                          setFormCliente({ ...formCliente, caesSecundarios: lista });
+                        }}
+                        className="w-full px-3 py-2 rounded-xl border text-sm"
+                        ariaLabel={`CAE secundário ${i + 1}`}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setFormCliente({ ...formCliente, caesSecundarios: (formCliente.caesSecundarios || []).filter((_, j) => j !== i) })}
+                      className="h-[38px] px-3 rounded-xl border border-zinc-300 text-xs font-semibold text-zinc-600 hover:bg-zinc-50"
+                      aria-label="Remover CAE secundário"
+                    >Remover</button>
+                  </div>
+                ))}
+                {(formCliente.caesSecundarios || []).length < 3 && (
+                  <button
+                    type="button"
+                    onClick={() => setFormCliente({ ...formCliente, caesSecundarios: [...(formCliente.caesSecundarios || []), ''] })}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B57D0] hover:underline"
+                  >+ Adicionar CAE secundário</button>
+                )}
               </div>
               <input value={Array.isArray(formCliente.gerentes) ? formCliente.gerentes.join(', ') : (formCliente.gerentes as unknown as string) || ''} onChange={e=>setFormCliente({...formCliente, gerentes: e.target.value.split(',').map(s=>s.trim()).filter(Boolean) as unknown as string[]})} placeholder="Gerentes (separados por vírgula)" className="col-span-2 px-3 py-2 rounded-xl border text-sm" />
               <input value={formCliente.nrTrabalhadores != null ? String(formCliente.nrTrabalhadores) : ''} onChange={e=>setFormCliente({...formCliente, nrTrabalhadores: e.target.value === '' ? undefined : parseInt(e.target.value, 10) || 0})} placeholder="N. trabalhadores" className="px-3 py-2 rounded-xl border text-sm" />

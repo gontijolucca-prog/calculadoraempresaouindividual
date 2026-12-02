@@ -2,7 +2,7 @@ import React, { useMemo, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Search, Plus, Users, CheckSquare, Calendar, Lock, Building2, Trash2, Eye, EyeOff, Copy, Shield, AlertTriangle, ArrowRight, Sparkles, ChevronLeft, ChevronRight, Clock, Briefcase, MessageSquare, X, Send, Archive, Share2, Pencil, ListChecks } from 'lucide-react';
 import { useGabineteClientes, useGabineteTarefas, useGabineteObrigacoes, useGabineteCofre, useGabineteContactosGeral, useGabineteAlertas, useGabineteOcorrencias, useGabineteDocumentos, useGabineteColaboradores } from './lib/useGabinete';
-import { migrarAssuntosParaTarefasV1, linkColaboradorPorEmail, upsertCliente, restaurarGabineteItem, purgarGabineteItem, flushOutbox } from './lib/gabinete';
+import { migrarAssuntosParaTarefasV1, linkColaboradorPorEmail, upsertCliente, deleteCliente, restaurarGabineteItem, purgarGabineteItem, flushOutbox } from './lib/gabinete';
 import { filterActive } from './lib/gabineteSelectors';
 import { can, deriveRole } from './lib/permissions';
 import { getSyncSnapshot, subscribeSync, type SyncSnapshot } from './lib/sync';
@@ -319,6 +319,16 @@ function Kpi({ label, value, sub, icon: Icon, tone = 'blue' }: { label:string; v
   );
 }
 
+/** Campo de filtro com etiqueta por cima — evita textos sobrepostos nos mapas. */
+function CampoFiltro({ label, children, className = '' }: { label: string; children: React.ReactNode; className?: string }) {
+  return (
+    <div className={`min-w-0 ${className}`}>
+      <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-[0.8px] text-zinc-500">{label}</span>
+      {children}
+    </div>
+  );
+}
+
 const simboloStatus = (s: 'concluido'|'nao_concluido'|'sem_dados') => (s === 'concluido' ? '✓' : s === 'nao_concluido' ? '✕' : '—');
 
 /**
@@ -438,6 +448,8 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [obrEditingId, setObrEditingId] = useState<string | null>(null);
   const [showGerir, setShowGerir] = useState(false);
+  /** '' = global; id = gerir só as obrigações desse cliente */
+  const [gerirCliente, setGerirCliente] = useState('');
   const [novaObrLabel, setNovaObrLabel] = useState('');
   const showToast = (msg: string) => notificar(msg);
   const handleAddObr = async () => {
@@ -475,9 +487,11 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
   const colapsarTodos = () => setExpanded(new Set());
 
   const linhasFiltradas = useMemo(() => {
+    // A obrigação escolhida manda: antes ficava escondida atrás do "Todas as
+    // Obrigações" e o filtro parecia não fazer nada.
+    if (filtroObrigacao) return linhasDef.filter(l => l.id === filtroObrigacao);
     if (todasObrigacoes) return linhasDef;
     if (quadroVisiveis && quadroVisiveis.length) return linhasDef.filter(l => quadroVisiveis.includes(l.id));
-    if (filtroObrigacao) return linhasDef.filter(l => l.id === filtroObrigacao);
     return linhasDef;
   }, [todasObrigacoes, quadroVisiveis, filtroObrigacao, linhasDef]);
 
@@ -590,6 +604,7 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
     pdf.save();
   };
 
+  const clienteGerir = gerirCliente ? unicos.visiveis.find(c => c.id === gerirCliente) ?? null : null;
   const showVazio = clientesFiltrados.length === 0;
 
   return (
@@ -597,54 +612,69 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
       <AvisoFichasDuplicadas grupos={unicos.grupos} />
       {/* Barra de filtros — todos combinam (AND), live sem Ok */}
       <div className="bg-white rounded-[10px] border border-zinc-300 shadow-sm overflow-hidden print:shadow-none">
-        <div className="px-3 py-2.5 border-b border-zinc-200 bg-[#F8FAFC] flex flex-wrap items-center gap-2.5">
-          <label className="inline-flex items-center gap-1.5 text-[13px] font-medium shrink-0">
-            <input type="checkbox" checked={todosClientes} onChange={e=>setTodosClientes(e.target.checked)} className="w-4 h-4 rounded border-zinc-400 text-zinc-600 focus:ring-zinc-300" />
-            Todos os Clientes
-          </label>
-          <div className="relative flex-1 min-w-[200px] max-w-[320px]">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
-            <input value={filtroClienteTexto} onChange={e=>{ setFiltroClienteTexto(e.target.value); if(e.target.value) setTodosClientes(false); }} disabled={todosClientes} placeholder={todosClientes ? 'todos' : 'nome, NIF, email ou tag…'} className={`w-full pl-7 pr-2 py-1.5 rounded border text-sm ${todosClientes ? 'bg-zinc-100 border-zinc-200 text-zinc-400' : 'bg-white border-zinc-300'}`} />
-          </div>
-          <span className="text-sm text-zinc-600">Gestor</span>
-          <select value={gestorFiltro} onChange={e=>setGestorFiltro(e.target.value)} className="min-w-[130px] px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
-            <option value="">(todos)</option>
-            {colaboradores.map(c=> <option key={c.id} value={c.id}>{c.nome}</option>)}
-          </select>
-          <span className="text-sm text-zinc-600">Grupo</span>
-          <select value={filtroGrupo} onChange={e=>setFiltroGrupo(e.target.value)} className="min-w-[110px] px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
-            <option value="">(todos)</option>
-            {grupos.map(g=> <option key={g} value={g}>{g}</option>)}
-          </select>
-          <span className="text-sm text-zinc-600">Ano</span>
-          <input type="number" value={ano} onChange={e=>setAno(parseInt(e.target.value)|| new Date().getFullYear())} className="w-[78px] px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm" />
-          {(filtroClienteTexto || gestorFiltro || filtroGrupo || filtroEstado || filtroRegime || !todasObrigacoes || !todosClientes) && (
-            <button onClick={()=>{ setFiltroClienteTexto(''); setGestorFiltro(''); setFiltroGrupo(''); setFiltroEstado(''); setFiltroRegime(''); setTodasObrigacoes(true); setQuadroVisiveisState(null); setTodosClientes(true); setFiltroObrigacao(''); }} className="px-3 py-1.5 rounded border border-zinc-300 bg-white text-zinc-700 text-xs hover:bg-zinc-50">Limpar</button>
-          )}
+        <div className="px-3 py-2.5 border-b border-zinc-200 bg-[#F8FAFC] grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 items-end">
+          <CampoFiltro label="Clientes">
+            <label className="inline-flex h-[34px] items-center gap-1.5 text-[13px] font-medium">
+              <input type="checkbox" checked={todosClientes} onChange={e=>setTodosClientes(e.target.checked)} className="w-4 h-4 rounded border-zinc-400 text-zinc-600 focus:ring-zinc-300" />
+              Todos
+            </label>
+          </CampoFiltro>
+          <CampoFiltro label="Pesquisar cliente">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+              <input value={filtroClienteTexto} onChange={e=>{ setFiltroClienteTexto(e.target.value); if(e.target.value) setTodosClientes(false); }} disabled={todosClientes} placeholder={todosClientes ? 'todos' : 'nome, NIF, email…'} className={`w-full min-w-0 pl-7 pr-2 py-1.5 rounded border text-sm ${todosClientes ? 'bg-zinc-100 border-zinc-200 text-zinc-400' : 'bg-white border-zinc-300'}`} />
+            </div>
+          </CampoFiltro>
+          <CampoFiltro label="Gestor">
+            <select value={gestorFiltro} onChange={e=>setGestorFiltro(e.target.value)} className="w-full min-w-0 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
+              <option value="">(todos)</option>
+              {colaboradores.map(c=> <option key={c.id} value={c.id}>{c.nome}</option>)}
+            </select>
+          </CampoFiltro>
+          <CampoFiltro label="Grupo">
+            <select value={filtroGrupo} onChange={e=>setFiltroGrupo(e.target.value)} className="w-full min-w-0 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
+              <option value="">(todos)</option>
+              {grupos.map(g=> <option key={g} value={g}>{g}</option>)}
+            </select>
+          </CampoFiltro>
+          <CampoFiltro label="Ano">
+            <div className="flex items-center gap-1.5">
+              <input type="number" value={ano} onChange={e=>setAno(parseInt(e.target.value)|| new Date().getFullYear())} className="w-[78px] px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm" />
+              {(filtroClienteTexto || gestorFiltro || filtroGrupo || filtroEstado || filtroRegime || filtroObrigacao || !todasObrigacoes || !todosClientes) && (
+                <button onClick={()=>{ setFiltroClienteTexto(''); setGestorFiltro(''); setFiltroGrupo(''); setFiltroEstado(''); setFiltroRegime(''); setTodasObrigacoes(true); setQuadroVisiveisState(null); setTodosClientes(true); setFiltroObrigacao(''); }} className="px-2 py-1.5 rounded border border-zinc-300 bg-white text-zinc-700 text-xs hover:bg-zinc-50">Limpar</button>
+              )}
+            </div>
+          </CampoFiltro>
         </div>
-        <div className="px-3 py-2 flex flex-wrap items-center gap-2">
-          <label className="inline-flex items-center gap-1.5 text-[13px] font-medium">
-            <input type="checkbox" checked={todasObrigacoes} onChange={e=>{ const v=e.target.checked; setTodasObrigacoes(v); if(v){ setQuadroVisiveis(null); setQuadroVisiveisState(null); showToast('✓ Todas visíveis — gravado'); } else { const all=catalogo.map(c=>c.id); setQuadroVisiveis(all); setQuadroVisiveisState(all); showToast('✓ Filtro ativo — gravado'); } }} className="w-4 h-4 rounded border-zinc-400 text-zinc-600 focus:ring-zinc-300" />
-            Todas as Obrigações
-          </label>
-          <select value={filtroObrigacao} onChange={e=>setFiltroObrigacao(e.target.value)} disabled={todasObrigacoes} className={`min-w-[140px] px-2 py-1.5 rounded border text-sm ${todasObrigacoes ? 'bg-zinc-100 border-zinc-200 text-zinc-400' : 'bg-white border-zinc-300'}`}>
-            <option value="">(todas)</option>
-            {linhasDef.map(l=> <option key={l.id} value={l.id}>{l.label}</option>)}
-          </select>
-          <span className="text-sm text-zinc-600">Estado</span>
-          <select value={filtroEstado} onChange={e=>setFiltroEstado(e.target.value)} className="min-w-[130px] px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
-            <option value="">(todos)</option>
-            <option value="concluido">✓ Concluído</option>
-            <option value="nao_concluido">✕ Não Concluído</option>
-          </select>
-          <span className="text-sm text-zinc-600">Regime</span>
-          <select value={filtroRegime} onChange={e=>setFiltroRegime(e.target.value)} className="min-w-[120px] px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
-            <option value="">(todos)</option>
-            <option value="isencao53">Isenção 53</option>
-            <option value="trimestral">Trimestral</option>
-            <option value="mensal">Mensal</option>
-          </select>
-          <button onClick={()=>setShowGerir(!showGerir)} className={`ml-auto shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors shadow-sm ${showGerir ? 'bg-zinc-900 text-white border-zinc-900' : 'bg-[var(--accent)] text-white border-[var(--accent)] hover:bg-blue-600'}`} title="Adicionar, apagar e escolher obrigações visíveis — grava permanente">
+        <div className="px-3 py-2 border-b border-zinc-200 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 items-end">
+          <CampoFiltro label="Obrigações">
+            <label className="inline-flex h-[34px] items-center gap-1.5 text-[13px] font-medium">
+              <input type="checkbox" checked={todasObrigacoes} onChange={e=>{ const v=e.target.checked; setTodasObrigacoes(v); if(v){ setFiltroObrigacao(''); setQuadroVisiveis(null); setQuadroVisiveisState(null); showToast('✓ Todas visíveis — gravado'); } else { const all=catalogo.map(c=>c.id); setQuadroVisiveis(all); setQuadroVisiveisState(all); showToast('✓ Filtro ativo — gravado'); } }} className="w-4 h-4 rounded border-zinc-400 text-zinc-600 focus:ring-zinc-300" />
+              Todas
+            </label>
+          </CampoFiltro>
+          <CampoFiltro label="Obrigação">
+            <select value={filtroObrigacao} onChange={e=>{ const v=e.target.value; setFiltroObrigacao(v); if(v) setTodasObrigacoes(false); }} className="w-full min-w-0 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
+              <option value="">(todas)</option>
+              {linhasDef.map(l=> <option key={l.id} value={l.id}>{l.label}</option>)}
+            </select>
+          </CampoFiltro>
+          <CampoFiltro label="Estado">
+            <select value={filtroEstado} onChange={e=>setFiltroEstado(e.target.value)} className="w-full min-w-0 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
+              <option value="">(todos)</option>
+              <option value="concluido">✓ Concluído</option>
+              <option value="nao_concluido">✕ Não Concluído</option>
+            </select>
+          </CampoFiltro>
+          <CampoFiltro label="Regime IVA">
+            <select value={filtroRegime} onChange={e=>setFiltroRegime(e.target.value)} className="w-full min-w-0 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
+              <option value="">(todos)</option>
+              <option value="isencao53">Isenção 53</option>
+              <option value="trimestral">Trimestral</option>
+              <option value="mensal">Mensal</option>
+            </select>
+          </CampoFiltro>
+          <button onClick={()=>setShowGerir(!showGerir)} className={`h-[34px] inline-flex items-center justify-center gap-1.5 px-3 rounded-lg border text-xs font-semibold transition-colors shadow-sm ${showGerir ? 'bg-zinc-900 text-white border-zinc-900' : 'bg-[var(--accent)] text-white border-[var(--accent)] hover:bg-blue-600'}`} title="Adicionar, apagar e escolher obrigações visíveis — grava permanente">
             <Plus className="w-3.5 h-3.5" /> Gerir obrigações
           </button>
         </div>
@@ -654,6 +684,12 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
               <h4 className="text-sm font-semibold text-zinc-900">Gerir obrigações do quadro</h4>
               <button onClick={()=>setShowGerir(false)} className="p-1.5 rounded-lg hover:bg-zinc-200 text-zinc-500"><X className="w-4 h-4" /></button>
             </div>
+            <CampoFiltro label="Aplica a" className="max-w-[340px]">
+              <select value={gerirCliente} onChange={e=>setGerirCliente(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm">
+                <option value="">Todas as empresas (global)</option>
+                {unicos.visiveis.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
+              </select>
+            </CampoFiltro>
             <div className="flex gap-2">
               <input required value={novaObrLabel} onChange={e=>setNovaObrLabel(e.target.value)} placeholder="Nova obrigação (ex: Modelo 30)" className="flex-1 px-3 py-2 rounded-lg border border-zinc-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400" onKeyDown={e=>{ if(e.key==='Enter') handleAddObr(); }} />
               <button onClick={handleAddObr} className="px-4 py-2 rounded-lg bg-[var(--accent)] text-white text-sm font-semibold hover:bg-blue-600">Adicionar</button>
@@ -668,14 +704,26 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
               ))}
             </div>
             <div className="pt-2 border-t border-zinc-200">
-              <p className="text-xs font-semibold text-zinc-600 mb-1.5">Visíveis no quadro (filtro global — clique para mostrar/esconder)</p>
+              <p className="text-xs font-semibold text-zinc-600 mb-1.5">
+                {clienteGerir
+                  ? `Obrigações de ${clienteGerir.nome} — cada empresa tem as suas`
+                  : 'Visíveis no quadro (todas as empresas — clique para mostrar/esconder)'}
+              </p>
               <div className="flex flex-wrap gap-1.5">
                 {catalogo.map(def => {
-                  const isVis = todasObrigacoes || (quadroVisiveis ? quadroVisiveis.includes(def.id) : true);
-                  const active = todasObrigacoes ? true : isVis;
+                  const active = clienteGerir
+                    ? getObrigacoesAtivas(clienteGerir).includes(def.id)
+                    : (todasObrigacoes ? true : (quadroVisiveis ? quadroVisiveis.includes(def.id) : true));
                   return (
                     <label key={def.id} className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-xs cursor-pointer transition-colors ${active ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-white border-zinc-200 text-zinc-400 line-through'}`}>
-                      <input type="checkbox" checked={active} disabled={todasObrigacoes} onChange={()=>{
+                      <input type="checkbox" checked={active} disabled={!clienteGerir && todasObrigacoes} onChange={()=>{
+                        if (clienteGerir) {
+                          const cur = getObrigacoesAtivas(clienteGerir);
+                          const next = cur.includes(def.id) ? cur.filter(id=>id!==def.id) : [...cur, def.id];
+                          if (next.length === 0) { alert('A empresa tem de ficar com pelo menos uma obrigação.'); return; }
+                          void setObrigacoesAtivas(clienteGerir, next).then(()=> showToast(`✓ ${clienteGerir.nome}: gravado`)).catch(e=> alert((e as Error).message));
+                          return;
+                        }
                         if (todasObrigacoes) return;
                         const cur = quadroVisiveis ? [...quadroVisiveis] : catalogo.map(c=>c.id);
                         const next = cur.includes(def.id) ? cur.filter(id=>id!==def.id) : [...cur, def.id];
@@ -687,7 +735,11 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
                   );
                 })}
               </div>
-              <p className="text-[11px] text-zinc-500 mt-1.5">{todasObrigacoes ? 'Todas estão visíveis. Desativa “Todas as Obrigações” para escolher.' : `${quadroVisiveis?.length ?? catalogo.length}/${catalogo.length} visíveis — cada alteração grava logo.`}</p>
+              <p className="text-[11px] text-zinc-500 mt-1.5">
+                {clienteGerir
+                  ? `${getObrigacoesAtivas(clienteGerir).length}/${catalogo.length} ativas nesta empresa — grava logo.`
+                  : todasObrigacoes ? 'Todas estão visíveis. Desativa “Todas as Obrigações” para escolher.' : `${quadroVisiveis?.length ?? catalogo.length}/${catalogo.length} visíveis — cada alteração grava logo.`}
+              </p>
             </div>
             <p className="text-[11px] text-zinc-500">Adicionar/apagar é permanente (localStorage + Firestore). Cada alteração confirma com “gravado”.</p>
           </div>
@@ -971,69 +1023,68 @@ function MapaControloView({ clientes, obrigacoes, canEdit = true }: { clientes:G
       <AvisoFichasDuplicadas grupos={unicos.grupos} />
       {/* Filtros — réplica imagem 2 (Nº Mapa, Ano, Trimestre, Cliente, Gestor, Grupo) + ano local */}
       <div className="bg-white rounded-xl border border-zinc-200 shadow-sm p-3 space-y-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm text-zinc-600">Nº Mapa</span>
-          <input value="5" readOnly className="w-[70px] px-2 py-1.5 rounded border border-zinc-300 bg-zinc-50 text-sm text-center transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]" />
-          <span className="text-sm text-zinc-600">Ano</span>
-          <select value={String(ano)} onChange={e=>setAno(parseInt(e.target.value)||new Date().getFullYear())} className="px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]">
-            {[ano-2,ano-1,ano,ano+1,ano+2].map(a=> <option key={a} value={String(a)}>{a}</option>)}
-          </select>
-          <span className="text-sm text-zinc-600">Trimestre</span>
-          <select value={trim} onChange={e=>setTrim(e.target.value)} className="px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm min-w-[140px] transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]">
-            <option value="">—</option>
-            <option value="1">1º Trimestre</option><option value="2">2º Trimestre</option><option value="3">3º Trimestre</option><option value="4">4º Trimestre</option>
-          </select>
-          <div className="ml-auto flex gap-1.5">
-            <button onClick={e=>imprimirMapa(e,'Mapa de contabilidade')} className="px-3 py-1.5 rounded border border-zinc-300 bg-white text-xs font-medium">Imprimir</button>
-            <button onClick={exportCSV} className="px-3 py-1.5 rounded border border-zinc-300 bg-white text-xs font-medium">Exportar CSV</button>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6 items-end">
+          <CampoFiltro label="Nº Mapa">
+            <input value="5" readOnly className="w-full px-2 py-1.5 rounded border border-zinc-300 bg-zinc-50 text-sm text-center" />
+          </CampoFiltro>
+          <CampoFiltro label="Ano">
+            <select value={String(ano)} onChange={e=>setAno(parseInt(e.target.value)||new Date().getFullYear())} className="w-full px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
+              {[ano-2,ano-1,ano,ano+1,ano+2].map(a=> <option key={a} value={String(a)}>{a}</option>)}
+            </select>
+          </CampoFiltro>
+          <CampoFiltro label="Trimestre">
+            <select value={trim} onChange={e=>setTrim(e.target.value)} className="w-full px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
+              <option value="">—</option>
+              <option value="1">1º Trimestre</option><option value="2">2º Trimestre</option><option value="3">3º Trimestre</option><option value="4">4º Trimestre</option>
+            </select>
+          </CampoFiltro>
+          <div className="col-span-2 flex items-end gap-1.5">
+            <button onClick={e=>imprimirMapa(e,'Mapa de contabilidade')} className="h-[34px] px-3 rounded border border-zinc-300 bg-white text-xs font-medium hover:bg-zinc-50">Imprimir</button>
+            <button onClick={exportCSV} className="h-[34px] px-3 rounded border border-zinc-300 bg-white text-xs font-medium hover:bg-zinc-50">Exportar CSV</button>
           </div>
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-zinc-600 whitespace-nowrap">Pesquisa Cliente</span>
-            <input value={filtroCliente} onChange={e=>setFiltroCliente(e.target.value)} placeholder="nome ou NIF…" className="flex-1 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm" />
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-zinc-600">Gestor</span>
-            <select value={gestor} onChange={e=>setGestor(e.target.value)} className="flex-1 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 items-end">
+          <CampoFiltro label="Pesquisar cliente">
+            <input value={filtroCliente} onChange={e=>setFiltroCliente(e.target.value)} placeholder="nome ou NIF…" className="w-full min-w-0 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm" />
+          </CampoFiltro>
+          <CampoFiltro label="Gestor">
+            <select value={gestor} onChange={e=>setGestor(e.target.value)} className="w-full min-w-0 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
               <option value="">(todos)</option>
               {colabs.map(c=> <option key={c.id} value={c.id}>{c.nome}</option>)}
             </select>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-zinc-600">Grupo</span>
-            <select value={grupo} onChange={e=>setGrupo(e.target.value)} className="flex-1 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
+          </CampoFiltro>
+          <CampoFiltro label="Grupo">
+            <select value={grupo} onChange={e=>setGrupo(e.target.value)} className="w-full min-w-0 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
               <option value="">(todos)</option>
               {grupos.map(g=> <option key={g} value={g}>{g}</option>)}
             </select>
-            <button onClick={()=>{ setFiltroCliente(''); setGestor(''); setGrupo(''); setTrim(''); setFiltroPilar(''); setFiltroEstado(''); setFiltroRegime(''); }} className="px-3 py-1.5 rounded border border-zinc-300 bg-white text-xs">Limpar</button>
+          </CampoFiltro>
+          <div className="flex items-end">
+            <button onClick={()=>{ setFiltroCliente(''); setGestor(''); setGrupo(''); setTrim(''); setFiltroPilar(''); setFiltroEstado(''); setFiltroRegime(''); }} className="h-[34px] w-full px-3 rounded border border-zinc-300 bg-white text-xs hover:bg-zinc-50">Limpar filtros</button>
           </div>
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-zinc-600 whitespace-nowrap">Tipo de tarefa</span>
-            <select value={filtroPilar} onChange={e=>setFiltroPilar(e.target.value)} className="flex-1 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] focus:ring-1 focus:ring-zinc-300 focus:border-zinc-400">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 items-end">
+          <CampoFiltro label="Tipo de tarefa" className="sm:col-span-1">
+            <select value={filtroPilar} onChange={e=>setFiltroPilar(e.target.value)} className="w-full min-w-0 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm focus:ring-1 focus:ring-zinc-300 focus:border-zinc-400">
               <option value="">(todos os tipos)</option>
               {pilares.map(p=> <option key={p.key} value={p.key}>{p.labelFull}</option>)}
             </select>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-zinc-600">Estado</span>
-            <select value={filtroEstado} onChange={e=>setFiltroEstado(e.target.value)} className="flex-1 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
+          </CampoFiltro>
+          <CampoFiltro label="Estado">
+            <select value={filtroEstado} onChange={e=>setFiltroEstado(e.target.value)} className="w-full min-w-0 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
               <option value="">(todos)</option>
               <option value="concluido">✓ Concluído</option>
               <option value="nao_concluido">✕ Não Concluído</option>
             </select>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-zinc-600">Regime IVA</span>
-            <select value={filtroRegime} onChange={e=>setFiltroRegime(e.target.value)} className="flex-1 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
+          </CampoFiltro>
+          <CampoFiltro label="Regime IVA">
+            <select value={filtroRegime} onChange={e=>setFiltroRegime(e.target.value)} className="w-full min-w-0 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
               <option value="">(todos)</option>
               <option value="isencao53">Isenção 53</option>
               <option value="trimestral">Trimestral</option>
               <option value="mensal">Mensal</option>
             </select>
-          </div>
+          </CampoFiltro>
         </div>
         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-zinc-200 mt-2">
           {canEdit && <button onClick={()=>setShowPilaresMC(true)} className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 bg-white text-xs font-semibold text-zinc-700 hover:bg-zinc-50" title="Escolher pilares por empresa (nomes e visibilidade) — grava permanente">Pilares por empresa</button>}
@@ -1332,69 +1383,68 @@ function MapaRHView({ clientes, obrigacoes, canEdit = true }: { clientes:Gabinet
       <AvisoFichasDuplicadas grupos={unicos.grupos} />
       {/* Filtros — réplica imagem 2 (Nº Mapa, Ano, Trimestre, Cliente, Gestor, Grupo) + ano local */}
       <div className="bg-white rounded-xl border border-zinc-200 shadow-sm p-3 space-y-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm text-zinc-600">Nº Mapa</span>
-          <input value="5" readOnly className="w-[70px] px-2 py-1.5 rounded border border-zinc-300 bg-zinc-50 text-sm text-center transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]" />
-          <span className="text-sm text-zinc-600">Ano</span>
-          <select value={String(ano)} onChange={e=>setAno(parseInt(e.target.value)||new Date().getFullYear())} className="px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]">
-            {[ano-2,ano-1,ano,ano+1,ano+2].map(a=> <option key={a} value={String(a)}>{a}</option>)}
-          </select>
-          <span className="text-sm text-zinc-600">Trimestre</span>
-          <select value={trim} onChange={e=>setTrim(e.target.value)} className="px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm min-w-[140px] transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]">
-            <option value="">—</option>
-            <option value="1">1º Trimestre</option><option value="2">2º Trimestre</option><option value="3">3º Trimestre</option><option value="4">4º Trimestre</option>
-          </select>
-          <div className="ml-auto flex gap-1.5">
-            <button onClick={e=>imprimirMapa(e,'Mapa RH')} className="px-3 py-1.5 rounded border border-zinc-300 bg-white text-xs font-medium">Imprimir</button>
-            <button onClick={exportCSV} className="px-3 py-1.5 rounded border border-zinc-300 bg-white text-xs font-medium">Exportar CSV</button>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6 items-end">
+          <CampoFiltro label="Nº Mapa">
+            <input value="5" readOnly className="w-full px-2 py-1.5 rounded border border-zinc-300 bg-zinc-50 text-sm text-center" />
+          </CampoFiltro>
+          <CampoFiltro label="Ano">
+            <select value={String(ano)} onChange={e=>setAno(parseInt(e.target.value)||new Date().getFullYear())} className="w-full px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
+              {[ano-2,ano-1,ano,ano+1,ano+2].map(a=> <option key={a} value={String(a)}>{a}</option>)}
+            </select>
+          </CampoFiltro>
+          <CampoFiltro label="Trimestre">
+            <select value={trim} onChange={e=>setTrim(e.target.value)} className="w-full px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
+              <option value="">—</option>
+              <option value="1">1º Trimestre</option><option value="2">2º Trimestre</option><option value="3">3º Trimestre</option><option value="4">4º Trimestre</option>
+            </select>
+          </CampoFiltro>
+          <div className="col-span-2 flex items-end gap-1.5">
+            <button onClick={e=>imprimirMapa(e,'Mapa RH')} className="h-[34px] px-3 rounded border border-zinc-300 bg-white text-xs font-medium hover:bg-zinc-50">Imprimir</button>
+            <button onClick={exportCSV} className="h-[34px] px-3 rounded border border-zinc-300 bg-white text-xs font-medium hover:bg-zinc-50">Exportar CSV</button>
           </div>
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-zinc-600 whitespace-nowrap">Pesquisa Cliente</span>
-            <input value={filtroCliente} onChange={e=>setFiltroCliente(e.target.value)} placeholder="nome ou NIF…" className="flex-1 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm" />
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-zinc-600">Gestor</span>
-            <select value={gestor} onChange={e=>setGestor(e.target.value)} className="flex-1 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 items-end">
+          <CampoFiltro label="Pesquisar cliente">
+            <input value={filtroCliente} onChange={e=>setFiltroCliente(e.target.value)} placeholder="nome ou NIF…" className="w-full min-w-0 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm" />
+          </CampoFiltro>
+          <CampoFiltro label="Gestor">
+            <select value={gestor} onChange={e=>setGestor(e.target.value)} className="w-full min-w-0 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
               <option value="">(todos)</option>
               {colabs.map(c=> <option key={c.id} value={c.id}>{c.nome}</option>)}
             </select>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-zinc-600">Grupo</span>
-            <select value={grupo} onChange={e=>setGrupo(e.target.value)} className="flex-1 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
+          </CampoFiltro>
+          <CampoFiltro label="Grupo">
+            <select value={grupo} onChange={e=>setGrupo(e.target.value)} className="w-full min-w-0 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
               <option value="">(todos)</option>
               {grupos.map(g=> <option key={g} value={g}>{g}</option>)}
             </select>
-            <button onClick={()=>{ setFiltroCliente(''); setGestor(''); setGrupo(''); setTrim(''); setFiltroPilar(''); setFiltroEstado(''); setFiltroRegime(''); }} className="px-3 py-1.5 rounded border border-zinc-300 bg-white text-xs">Limpar</button>
+          </CampoFiltro>
+          <div className="flex items-end">
+            <button onClick={()=>{ setFiltroCliente(''); setGestor(''); setGrupo(''); setTrim(''); setFiltroPilar(''); setFiltroEstado(''); setFiltroRegime(''); }} className="h-[34px] w-full px-3 rounded border border-zinc-300 bg-white text-xs hover:bg-zinc-50">Limpar filtros</button>
           </div>
         </div>
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-zinc-600 whitespace-nowrap">Tipo de tarefa</span>
-            <select value={filtroPilar} onChange={e=>setFiltroPilar(e.target.value)} className="flex-1 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] focus:ring-1 focus:ring-zinc-300 focus:border-zinc-400">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 items-end">
+          <CampoFiltro label="Tipo de tarefa" className="sm:col-span-1">
+            <select value={filtroPilar} onChange={e=>setFiltroPilar(e.target.value)} className="w-full min-w-0 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm focus:ring-1 focus:ring-zinc-300 focus:border-zinc-400">
               <option value="">(todos os tipos)</option>
               {pilares.map(p=> <option key={p.key} value={p.key}>{p.labelFull}</option>)}
             </select>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-zinc-600">Estado</span>
-            <select value={filtroEstado} onChange={e=>setFiltroEstado(e.target.value)} className="flex-1 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
+          </CampoFiltro>
+          <CampoFiltro label="Estado">
+            <select value={filtroEstado} onChange={e=>setFiltroEstado(e.target.value)} className="w-full min-w-0 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
               <option value="">(todos)</option>
               <option value="concluido">✓ Concluído</option>
               <option value="nao_concluido">✕ Não Concluído</option>
             </select>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-zinc-600">Regime IVA</span>
-            <select value={filtroRegime} onChange={e=>setFiltroRegime(e.target.value)} className="flex-1 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
+          </CampoFiltro>
+          <CampoFiltro label="Regime IVA">
+            <select value={filtroRegime} onChange={e=>setFiltroRegime(e.target.value)} className="w-full min-w-0 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
               <option value="">(todos)</option>
               <option value="isencao53">Isenção 53</option>
               <option value="trimestral">Trimestral</option>
               <option value="mensal">Mensal</option>
             </select>
-          </div>
+          </CampoFiltro>
         </div>
         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-zinc-200 mt-2">
           {canEdit && <button onClick={()=>setShowPilaresRH(true)} className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-300 bg-white text-xs font-semibold text-zinc-700 hover:bg-zinc-50" title="Escolher pilares por empresa (nomes e visibilidade) — grava permanente">Pilares por empresa</button>}
@@ -1976,7 +2026,7 @@ function urlCurto(u: string): string {
   catch { return u; }
 }
 
-export function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]; clientes:GabineteCliente[]; canDelete?: boolean }) {
+function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]; clientes:GabineteCliente[]; canDelete?: boolean }) {
   const [q, setQ] = useState('');
   const [filtroCliente, setFiltroCliente] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -1985,23 +2035,60 @@ export function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEn
   const [showSecret, setShowSecret] = useState(false);
   const [plain, setPlain] = useState<string | null>(null);
 
+  // Fichas repetidas do mesmo NIF (importações antigas) não entram no filtro:
+  // o dropdown mostra a empresa uma só vez e resolve os ids fantasma para a ficha boa.
+  const unicosCofre = useMemo(() => clientesUnicos(clientes), [clientes]);
+  const idUnico = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const g of unicosCofre.grupos) {
+      m.set(g.manter.id, g.manter.id);
+      for (const a of g.apagar) m.set(a.id, g.manter.id);
+    }
+    return m;
+  }, [unicosCofre]);
+
   const filtered = useMemo(()=> {
     const s=q.toLowerCase().trim();
     let lista = cofre;
-    if (filtroCliente) lista = lista.filter((c) => c.clienteId === filtroCliente || (c.clienteNome || '') === filtroCliente);
+    if (filtroCliente) lista = lista.filter((c) => {
+      if (!c.clienteId) return (c.clienteNome || '') === filtroCliente;
+      return (idUnico.get(c.clienteId) ?? c.clienteId) === filtroCliente;
+    });
     if (s) lista = lista.filter(c=> [c.titulo,c.username,c.clienteNome,c.categoria,c.url].join(' ').toLowerCase().includes(s));
     return [...lista].sort((a,b)=> (a.titulo||'').localeCompare(b.titulo||''));
-  }, [cofre,q,filtroCliente]);
-  const clientesCofre = useMemo(() => {
-    const mapa = new Map<string,string>();
-    for (const c of cofre) if (c.clienteId) mapa.set(c.clienteId, c.clienteNome || 'Cliente');
-    for (const c of clientes) if (!mapa.has(c.id)) mapa.set(c.id, c.nome);
-    return [...mapa.entries()].sort((a,b)=>a[1].localeCompare(b[1]));
-  }, [cofre, clientes]);
+  }, [cofre,q,filtroCliente,idUnico]);
+  const clientesCofre = useMemo(
+    () => unicosCofre.visiveis.map(c => [c.id, c.nome] as [string, string]),
+    [unicosCofre],
+  );
+  // Fantasmas = cópias do mesmo NIF que não guardam nenhuma password. São lixo de
+  // importações antigas; apagar é reversível (vão para a Lixeira).
+  const fantasmasSemSenha = useMemo(() => {
+    const idsComSenha = new Set(cofre.map(c => c.clienteId).filter(Boolean) as string[]);
+    return unicosCofre.grupos.flatMap(g => g.apagar).filter(c => !idsComSenha.has(c.id));
+  }, [unicosCofre, cofre]);
   const vaziasCount = useMemo(()=> listCofreVazias().length, [cofre]);
   // Duplicadas = mesmo cliente + mesmo serviço (categoria) + mesmo título.
   const gruposDup = useMemo(()=> gruposCofreDuplicadas(cofre), [cofre]);
   const dupCount = useMemo(()=> gruposDup.reduce((n,g)=> n + g.apagar.length, 0), [gruposDup]);
+  const [limpandoFantasmas, setLimpandoFantasmas] = useState(false);
+  const apagarFantasmas = async () => {
+    if (!canDelete) return notificar('Sem permissão para apagar fichas.', 'erro');
+    const n = fantasmasSemSenha.length;
+    if (!n || limpandoFantasmas) return;
+    const nomes = [...new Set(fantasmasSemSenha.map(c => c.nome))].slice(0, 3).join(', ');
+    if (!confirm(`${n} ficha(s) repetida(s) sem passwords no cofre: ${nomes}.\n\nApagar? Vão para a Lixeira — pode restaurar.`)) return;
+    setLimpandoFantasmas(true);
+    let ok = 0;
+    try {
+      for (const c of fantasmasSemSenha) {
+        try { await deleteCliente(c.id); ok++; } catch {}
+      }
+      notificar(ok === 1 ? '1 ficha fantasma apagada (na Lixeira).' : `${ok} fichas fantasma apagadas (na Lixeira).`);
+    } finally {
+      setLimpandoFantasmas(false);
+    }
+  };
   const [dupModal, setDupModal] = useState(false);
   const [apagandoDup, setApagandoDup] = useState(false);
   const emTextoSimples = useMemo(
@@ -2261,6 +2348,16 @@ export function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEn
             title="Apaga só entradas sem segredo e sem cipher"
             aria-label={purging ? 'A limpar vazias' : `Limpar ${vaziasCount} vazias`}
           ><Trash2 className="w-3.5 h-3.5 sm:mr-1" /><span className="hidden sm:inline">{purging ? 'A limpar...' : `Limpar ${vaziasCount} vazias`}</span></button>
+        )}
+        {fantasmasSemSenha.length > 0 && canDelete && !editing && (
+          <button
+            type="button"
+            disabled={limpandoFantasmas}
+            onClick={() => void apagarFantasmas()}
+            className="inline-flex px-3 py-2 rounded-full border border-zinc-300 bg-zinc-50 text-zinc-700 text-xs font-semibold hover:bg-zinc-100 disabled:opacity-50"
+            title="Apaga fichas repetidas do mesmo NIF que não guardam passwords no cofre. Vão para a Lixeira."
+            aria-label={limpandoFantasmas ? 'A limpar fantasmas' : `Limpar ${fantasmasSemSenha.length} fantasmas sem password`}
+          ><Trash2 className="w-3.5 h-3.5 sm:mr-1" /><span className="hidden sm:inline">{limpandoFantasmas ? 'A limpar…' : `Limpar ${fantasmasSemSenha.length} fantasmas`}</span></button>
         )}
         {dupCount > 0 && !editing && (
           <button

@@ -232,6 +232,8 @@ export interface GabineteCliente {
   municipio?: string;
   caes?: string;
   caeDescricao?: string;
+  /** CAE secundários (além do principal). Sem limite legal; a app sugere até 3. */
+  caesSecundarios?: string[];
   regimeIrc?: 'geral' | 'simplificado' | 'transparencia';
   tipoSociedade?: string;
   gerentes?: string[];

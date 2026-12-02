@@ -392,7 +392,7 @@ export const GUIAS: Record<ViewKey, Guia> = {
     intro: 'Controlo mensal de RH por cliente: salários, tickets, guia IRS, DMR-AT, DMR-SS e encargos.',
     acao: 'Escolha um cliente e marque uma entrega de RH do mês.',
     passos: [
-      { titulo: 'Filtros', corpo: 'Ano, trimestre, cliente e responsável reduzem a lista.', alvo: { texto: 'Pesquisa Cliente' } },
+      { titulo: 'Filtros', corpo: 'Ano, trimestre, cliente e responsável reduzem a lista.', alvo: { texto: 'Pesquisar cliente' } },
       { titulo: 'As 6 colunas', corpo: 'Cada coluna é uma entrega de RH e a célula regista se está feita.', alvo: { texto: 'Gerir pilares — Mapa RH' } },
       { titulo: 'Exportar', corpo: 'Imprimir e Exportar CSV levam o mapa como está.', alvo: { texto: 'Exportar CSV' } },
     ],

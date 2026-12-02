@@ -7,8 +7,8 @@
  * 5 dígitos e sair do campo guarda o código tal como está.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, ChevronDown } from 'lucide-react';
-import { carregarCae, etiquetaCae, filtrarCae, type CaeItem } from '../lib/cae';
+import { ChevronDown } from 'lucide-react';
+import { carregarAtividades, etiquetaCae, filtrarCae, type CaeItem } from '../lib/cae';
 
 interface Props {
   codigo: string;
@@ -37,7 +37,7 @@ export default function CaePicker({
   useEffect(() => {
     if (!aberto || lista) return;
     let vivo = true;
-    carregarCae().then((l) => { if (vivo) setLista(l); }).catch(() => {});
+    carregarAtividades().then((l) => { if (vivo) setLista(l); }).catch(() => {});
     return () => { vivo = false; };
   }, [aberto, lista]);
 
@@ -84,7 +84,6 @@ export default function CaePicker({
   return (
     <div ref={wrapRef} className="relative">
       <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
         <input
           id={id}
           role="combobox"
@@ -96,7 +95,7 @@ export default function CaePicker({
           autoComplete="off"
           value={valorVisivel}
           placeholder={placeholder}
-          className={`${className} pl-9 pr-9`}
+          className={`${className} pr-9`}
           onFocus={() => { setAberto(true); setTermo(''); }}
           onChange={(e) => { setAberto(true); setTermo(e.target.value); }}
           onBlur={() => { /* fecho por clique fora; Tab também fecha */ }}
@@ -143,12 +142,15 @@ export default function CaePicker({
               className={`cursor-pointer px-3 py-2 text-sm ${i === ativo ? 'bg-[#E8F1FB]' : ''}`}
             >
               <span className="mr-2 font-mono text-xs font-semibold text-[#0B57D0]">{item.codigo}</span>
+              <span className="mr-2 rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white" style={{ background: item.tipo === 'cirs' ? '#0F766E' : '#0B57D0' }}>
+                {item.tipo === 'cirs' ? 'Art. 151' : 'CAE'}
+              </span>
               <span className="text-zinc-700">{item.descricao}</span>
             </li>
           ))}
           {lista && (
             <li className="border-t border-zinc-100 px-3 py-1.5 text-[10px] text-zinc-400">
-              Fonte: INE · CAE Rev.4 ({lista.length} atividades)
+              Fontes: INE (CAE Rev.4) · CIRS art. 151.º (Portaria 1011/2001) — {lista.length} atividades
             </li>
           )}
         </ul>
