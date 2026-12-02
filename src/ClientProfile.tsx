@@ -5,6 +5,7 @@ import { FlowWizard, type FlowStep } from './FlowWizard';
 import { useFlowMode } from './AnimatedPage';
 import { Tip } from './Tip';
 import CaePicker from './components/CaePicker';
+import { etiquetaAtividade, sugerirAtividadeDeCae } from './lib/caeAtividade';
 import { paletaRgb } from './lib/pdfTheme';
 import ExportPackageModal from './ExportPackageModal';
 import { consumeOpenPackage, consumeFlowToggle } from './lib/profileIntent';
@@ -855,10 +856,22 @@ export default function ClientProfile({
             <label className={labelClass}>CAE <Tip>Classificação da atividade. Escreva a profissão (ex: "padaria", "contabilidade") e escolha na lista oficial do INE — Rev.4, em vigor desde 2025.</Tip></label>
             <CaePicker
               codigo={st.cae}
-              onChange={(cae) => setSt({ cae })}
+              onChange={(cae) => {
+                const s = sugerirAtividadeDeCae(cae);
+                setSt(s ? { cae, atividadePrincipal: s.atividade } : { cae });
+              }}
               className={inputClass}
               ariaLabel="CAE — atividade económica"
             />
+            {(() => {
+              const s = sugerirAtividadeDeCae(st.cae);
+              if (!s) return null;
+              return (
+                <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                  Sugerido pelo CAE: <b>{etiquetaAtividade(s.atividade)}</b>. {s.motivo} Pode alterar em “Atividade Principal”.
+                </p>
+              );
+            })()}
           </div>
           <div>
             <label className={labelClass}>Faturação Anual Prevista <Tip>O total de vendas/serviços que espera faturar num ano. Base para escolher o regime de IVA e calcular impostos.</Tip></label>
@@ -1535,10 +1548,22 @@ export default function ClientProfile({
                 <label className={labelClass}>CAE <Tip>Classificação da atividade. Escreva a profissão (ex: "padaria", "contabilidade") e escolha na lista oficial do INE — Rev.4, em vigor desde 2025.</Tip></label>
                 <CaePicker
                   codigo={profile.cae}
-                  onChange={(cae) => updateProfile('cae', cae)}
+                  onChange={(cae) => {
+                    const s = sugerirAtividadeDeCae(cae);
+                    onChange(s ? { ...profile, cae, atividadePrincipal: s.atividade } : { ...profile, cae });
+                  }}
                   className={inputClass}
                   ariaLabel="CAE — atividade económica"
                 />
+                {(() => {
+                  const s = sugerirAtividadeDeCae(profile.cae);
+                  if (!s) return null;
+                  return (
+                    <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                      Sugerido pelo CAE: <b>{etiquetaAtividade(s.atividade)}</b>. {s.motivo}
+                    </p>
+                  );
+                })()}
               </div>
               <div>
                 <label className={labelClass}>Faturação Anual Prevista <Tip>O total de vendas/serviços que espera faturar num ano. Base para escolher o regime de IVA e calcular impostos.</Tip></label>
@@ -1584,8 +1609,12 @@ export default function ClientProfile({
               <div>
                 <label className={labelClass}>Atividade Principal <Tip>O setor de negócio principal: se presta serviços (consultoria, design, etc.) ou vende bens/produtos físicos.</Tip></label>
                 <select value={profile.atividadePrincipal} onChange={e => updateProfile('atividadePrincipal', e.target.value)} className={inputClass}>
-                  <option value="servicos">Prestação de Serviços</option>
-                  <option value="bens">Venda de Bens</option>
+                  <option value="servicos_listados">Profissionais do art.º 151.º — médicos, advogados, designers (75%)</option>
+                  <option value="servicos_outros">Outros serviços (35%)</option>
+                  <option value="vendas_restauracao">Vendas, restauração, hotelaria (15%)</option>
+                  <option value="mining_cripto">Mining de criptoativos (95%)</option>
+                  <option value="servicos">Serviços (legacy — usa 75%)</option>
+                  <option value="bens">Bens (legacy — usa 15%)</option>
                 </select>
               </div>
               <label className="flex items-center gap-3 p-3 bg-slate-50 border border-slate-200 rounded-[8px] cursor-pointer">
