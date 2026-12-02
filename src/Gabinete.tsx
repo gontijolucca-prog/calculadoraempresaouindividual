@@ -34,6 +34,8 @@ import { imprimirElemento } from './lib/printElement';
 import GuiaSugestao from './components/GuiaSugestao';
 import { gruposCofreDuplicadas } from './lib/cofreDedupe';
 import { clientesUnicos, filtrarClientesBase, nomeGestor } from './lib/mapaClientes';
+import { alternarId, fantasmasSemSenha, filtrarLinhasObrigacao } from './lib/obrigacoesUi';
+import { rotuloAcesso, urlCurto } from './lib/cofreRotulos';
 import { fundirClientesFantasma } from './lib/dedupeAcao';
 import type { ViewKey } from './lib/guias';
 import { GabineteGallery, GABINET_FUNCTIONS, type GabTab, type GabineteTab } from './GabineteHub';
@@ -486,14 +488,10 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
   const expandirTodos = () => setExpanded(new Set(unicos.visiveis.map(c => c.id)));
   const colapsarTodos = () => setExpanded(new Set());
 
-  const linhasFiltradas = useMemo(() => {
-    // A obrigação escolhida manda: antes ficava escondida atrás do "Todas as
-    // Obrigações" e o filtro parecia não fazer nada.
-    if (filtroObrigacao) return linhasDef.filter(l => l.id === filtroObrigacao);
-    if (todasObrigacoes) return linhasDef;
-    if (quadroVisiveis && quadroVisiveis.length) return linhasDef.filter(l => quadroVisiveis.includes(l.id));
-    return linhasDef;
-  }, [todasObrigacoes, quadroVisiveis, filtroObrigacao, linhasDef]);
+  const linhasFiltradas = useMemo(
+    () => filtrarLinhasObrigacao(linhasDef, { filtroObrigacao, todas: todasObrigacoes, visiveis: quadroVisiveis }),
+    [todasObrigacoes, quadroVisiveis, filtroObrigacao, linhasDef],
+  );
 
   const grupos = useMemo(() => Array.from(new Set(clientes.flatMap(c=> (c.tags||[])))).sort(), [clientes]);
 
@@ -718,8 +716,7 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
                     <label key={def.id} className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-xs cursor-pointer transition-colors ${active ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-white border-zinc-200 text-zinc-400 line-through'}`}>
                       <input type="checkbox" checked={active} disabled={!clienteGerir && todasObrigacoes} onChange={()=>{
                         if (clienteGerir) {
-                          const cur = getObrigacoesAtivas(clienteGerir);
-                          const next = cur.includes(def.id) ? cur.filter(id=>id!==def.id) : [...cur, def.id];
+                          const next = alternarId(getObrigacoesAtivas(clienteGerir), def.id);
                           if (next.length === 0) { alert('A empresa tem de ficar com pelo menos uma obrigação.'); return; }
                           void setObrigacoesAtivas(clienteGerir, next).then(()=> showToast(`✓ ${clienteGerir.nome}: gravado`)).catch(e=> alert((e as Error).message));
                           return;
@@ -2020,12 +2017,7 @@ function empresaDoAcesso(e: CofreEntrada, clientes: GabineteCliente[]): string {
   return (porId || e.clienteNome || '').trim();
 }
 
-export /** Domínio legível para o campo "Site" (o nome da empresa já está na lista). */
-function urlCurto(u: string): string {
-  try { return new URL(/^https?:\/\//i.test(u) ? u : `https://${u}`).hostname.replace(/^www\./, ''); }
-  catch { return u; }
-}
-
+export 
 function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]; clientes:GabineteCliente[]; canDelete?: boolean }) {
   const [q, setQ] = useState('');
   const [filtroCliente, setFiltroCliente] = useState('');
@@ -2063,10 +2055,10 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
   );
   // Fantasmas = cópias do mesmo NIF que não guardam nenhuma password. São lixo de
   // importações antigas; apagar é reversível (vão para a Lixeira).
-  const fantasmasSemSenha = useMemo(() => {
-    const idsComSenha = new Set(cofre.map(c => c.clienteId).filter(Boolean) as string[]);
-    return unicosCofre.grupos.flatMap(g => g.apagar).filter(c => !idsComSenha.has(c.id));
-  }, [unicosCofre, cofre]);
+  const fantasmas = useMemo(
+    () => fantasmasSemSenha(unicosCofre.grupos, cofre.map(c => c.clienteId)),
+    [unicosCofre, cofre],
+  );
   const vaziasCount = useMemo(()=> listCofreVazias().length, [cofre]);
   // Duplicadas = mesmo cliente + mesmo serviço (categoria) + mesmo título.
   const gruposDup = useMemo(()=> gruposCofreDuplicadas(cofre), [cofre]);
@@ -2074,14 +2066,14 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
   const [limpandoFantasmas, setLimpandoFantasmas] = useState(false);
   const apagarFantasmas = async () => {
     if (!canDelete) return notificar('Sem permissão para apagar fichas.', 'erro');
-    const n = fantasmasSemSenha.length;
+    const n = fantasmas.length;
     if (!n || limpandoFantasmas) return;
-    const nomes = [...new Set(fantasmasSemSenha.map(c => c.nome))].slice(0, 3).join(', ');
+    const nomes = [...new Set(fantasmas.map(c => c.nome))].slice(0, 3).join(', ');
     if (!confirm(`${n} ficha(s) repetida(s) sem passwords no cofre: ${nomes}.\n\nApagar? Vão para a Lixeira — pode restaurar.`)) return;
     setLimpandoFantasmas(true);
     let ok = 0;
     try {
-      for (const c of fantasmasSemSenha) {
+      for (const c of fantasmas) {
         try { await deleteCliente(c.id); ok++; } catch {}
       }
       notificar(ok === 1 ? '1 ficha fantasma apagada (na Lixeira).' : `${ok} fichas fantasma apagadas (na Lixeira).`);
@@ -2349,15 +2341,15 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
             aria-label={purging ? 'A limpar vazias' : `Limpar ${vaziasCount} vazias`}
           ><Trash2 className="w-3.5 h-3.5 sm:mr-1" /><span className="hidden sm:inline">{purging ? 'A limpar...' : `Limpar ${vaziasCount} vazias`}</span></button>
         )}
-        {fantasmasSemSenha.length > 0 && canDelete && !editing && (
+        {fantasmas.length > 0 && canDelete && !editing && (
           <button
             type="button"
             disabled={limpandoFantasmas}
             onClick={() => void apagarFantasmas()}
             className="inline-flex px-3 py-2 rounded-full border border-zinc-300 bg-zinc-50 text-zinc-700 text-xs font-semibold hover:bg-zinc-100 disabled:opacity-50"
             title="Apaga fichas repetidas do mesmo NIF que não guardam passwords no cofre. Vão para a Lixeira."
-            aria-label={limpandoFantasmas ? 'A limpar fantasmas' : `Limpar ${fantasmasSemSenha.length} fantasmas sem password`}
-          ><Trash2 className="w-3.5 h-3.5 sm:mr-1" /><span className="hidden sm:inline">{limpandoFantasmas ? 'A limpar…' : `Limpar ${fantasmasSemSenha.length} fantasmas`}</span></button>
+            aria-label={limpandoFantasmas ? 'A limpar fantasmas' : `Limpar ${fantasmas.length} fantasmas sem password`}
+          ><Trash2 className="w-3.5 h-3.5 sm:mr-1" /><span className="hidden sm:inline">{limpandoFantasmas ? 'A limpar…' : `Limpar ${fantasmas.length} fantasmas`}</span></button>
         )}
         {dupCount > 0 && !editing && (
           <button
@@ -2381,7 +2373,7 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
             ) : filtered.map(entry => {
               const isSel = entry.id === selectedId && !editing;
               const isEditingThis = editing && form.id === entry.id;
-              const empresa = empresaDoAcesso(entry, clientes);
+              const empresa = rotuloAcesso(entry, clientes).empresa;
               return (
                 <button
                   key={entry.id}

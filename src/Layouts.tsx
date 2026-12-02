@@ -12,6 +12,7 @@ import TopBarGlobal from './components/TopBarGlobal';
 import { VerificacaoEmail } from './components/VerificacaoEmail';
 import TopMenus, { type TopMenuGroup } from './components/TopMenus';
 import type { AppMode } from './ModeSelector';
+import { grupoDaVista, nomeDaVista, ETIQUETAS_GABINETE, TITULOS_VISTA } from './lib/contextoVista';
 
 type ViewType =
   | 'profile' | 'tax' | 'vehicle' | 'aquisicao' | 'ticket' | 'selfss'
@@ -140,27 +141,16 @@ const GAB_TABS = [
 ] as const;
 
 /** Grupo de navegação de cada vista — para a barra fina de contexto. */
-const GRUPO_VIEW: Partial<Record<ViewType, string>> = {
-  gabinete: 'Gabinete', empresas: 'Carteira', profile: 'Carteira', historico: 'Carteira',
-  proposta: 'Pacote cliente', exportar: 'Pacote cliente',
-  hub: 'Simuladores', tax: 'Simuladores', vehicle: 'Simuladores', aquisicao: 'Simuladores',
-  ticket: 'Simuladores', selfss: 'Simuladores', diagnostico: 'Simuladores', imoveis: 'Simuladores',
-  imt: 'Simuladores', salario: 'Simuladores', irs: 'Simuladores', previsa: 'Simuladores',
-  custos: 'Ferramentas', legal: 'Ferramentas', 'office-settings': 'Ferramentas',
-};
-
 /**
  * Barra fina e fixa com o sítio onde o utilizador está: "Gabinete › Mapa RH".
  * Existe porque a app tem 20 vistas e mapas dentro do gabinete — sem isto
  * perdia-se o contexto ao fazer scroll.
  */
-function BarraContexto({ view, gabineteTab, activeClientName }: {
+export function BarraContexto({ view, gabineteTab, activeClientName }: {
   view: ViewType; gabineteTab?: string; activeClientName?: string;
 }) {
-  const nome = view === 'gabinete'
-    ? (GAB_TABS.find((t) => t.id === gabineteTab)?.label || 'Visão geral')
-    : (TOPBAR_TITLES[view] || 'Estudo 360');
-  const grupo = GRUPO_VIEW[view] || 'Estudo 360';
+  const nome = nomeDaVista(view, gabineteTab);
+  const grupo = grupoDaVista(view);
   return (
     <div
       data-contexto-barra

@@ -740,7 +740,7 @@ const CardHistorico: React.FC<{ empId: string; onRestore: (rec: SimulationRecord
   );
 };
 
-const EmpresaCard: React.FC<EmpresaCardProps> = ({ emp, active, expanded, onToggle, onNavigate, onSelect, onRestore, onHistoricoChanged, refreshKey, onUploadSaft, onVerSaft, onAskDelete }) => {
+export const EmpresaCard: React.FC<EmpresaCardProps> = ({ emp, active, expanded, onToggle, onNavigate, onSelect, onRestore, onHistoricoChanged, refreshKey, onUploadSaft, onVerSaft, onAskDelete }) => {
   const inputRef = React.useRef<HTMLInputElement>(null);
   const updated = formatRelative(emp.updatedAt);
   const displayNome = emp.nome.trim() || 'Empresa sem nome';

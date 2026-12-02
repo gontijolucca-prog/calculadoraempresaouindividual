@@ -1,0 +1,55 @@
+/**
+ * Regras de UI dos mapas/quadros — puras, para poderem ser testadas sem browser.
+ */
+
+export interface LinhaObrigacao {
+  id: string;
+  label?: string;
+}
+
+export interface FiltroLinhas {
+  /** Obrigação escolhida no seletor. Manda sobre tudo o resto. */
+  filtroObrigacao?: string;
+  /** "Todas as obrigações" assinalado. */
+  todas?: boolean;
+  /** Conjunto global de linhas visíveis (persistido). */
+  visiveis?: string[] | null;
+}
+
+/**
+ * Decide que linhas aparecem no quadro.
+ *
+ * Ordem: obrigação escolhida → todas → visíveis → todas.
+ * A obrigação escolhida antes de "todas" foi o bug que fazia o filtro parecer
+ * morto (selecionar "IVA" continuava a mostrar tudo).
+ */
+export function filtrarLinhasObrigacao<T extends LinhaObrigacao>(linhas: T[], f: FiltroLinhas): T[] {
+  if (f.filtroObrigacao) return linhas.filter(l => l.id === f.filtroObrigacao);
+  if (f.todas) return linhas;
+  if (f.visiveis && f.visiveis.length) return linhas.filter(l => f.visiveis!.includes(l.id));
+  return linhas;
+}
+
+/** Liga/desliga uma obrigação numa lista, sem deixar a lista vazia. */
+export function alternarId(ativos: string[], id: string): string[] {
+  const set = new Set(ativos);
+  if (set.has(id)) set.delete(id); else set.add(id);
+  return [...set];
+}
+
+/**
+ * Fichas repetidas do mesmo NIF que não têm qualquer password no cofre.
+ * São as que podem ser apagadas sem perder acesso guardado.
+ */
+export function fantasmasSemSenha<T extends { id: string }>(
+  grupos: { apagar: T[] }[],
+  idsComSenha: Iterable<string | undefined>,
+): T[] {
+  const comSenha = new Set([...idsComSenha].filter(Boolean) as string[]);
+  return grupos.flatMap(g => g.apagar).filter(c => !comSenha.has(c.id));
+}
+
+/** Opta entre a lista persistida e a lista completa (usado nos "Gerir"). */
+export function visiveisOuTodas(visiveis: string[] | null | undefined, todas: string[]): string[] {
+  return visiveis && visiveis.length ? visiveis : todas;
+}

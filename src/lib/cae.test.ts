@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { CAE_REV4 } from '../data/caeRev4';
-import { etiquetaCae, filtrarCae, type CaeItem } from './cae';
+import { carregarArt151, carregarAtividades, carregarCae, etiquetaCae, filtrarCae, type CaeItem } from './cae';
 
 const lista: CaeItem[] = CAE_REV4.map(([codigo, descricao]) => ({ codigo, descricao }));
 
@@ -71,5 +71,32 @@ describe('cae — pesquisa', () => {
 
   it('etiqueta mostra código e descrição', () => {
     assert.equal(etiquetaCae({ codigo: '10711', descricao: 'Panificação' }), '10711 — Panificação');
+  });
+});
+
+describe('cae — catálogos combinados', () => {
+  it('carrega o CAE Rev.4 marcado como cae', async () => {
+    const l = await carregarCae();
+    assert.equal(l.length, 913);
+    assert.ok(l.every(i => i.tipo === 'cae'));
+  });
+
+  it('carrega a tabela do art. 151.º marcada como cirs', async () => {
+    const l = await carregarArt151();
+    assert.equal(l.length, 83);
+    assert.ok(l.every(i => i.tipo === 'cirs'));
+    assert.ok(l.some(i => i.codigo === '1001' && /Arquite/i.test(i.descricao)));
+  });
+
+  it('o catálogo combinado não perde entradas', async () => {
+    const l = await carregarAtividades();
+    assert.equal(l.length, 913 + 83);
+  });
+
+  it('a pesquisa encontra códigos do CIRS', async () => {
+    const l = await carregarAtividades();
+    const r = filtrarCae(l, 'advogados');
+    assert.ok(r.length > 0);
+    assert.equal(r[0].tipo, 'cirs');
   });
 });
