@@ -4,6 +4,7 @@ import { User, Building2, FileText, Ticket, Wallet, MapPin } from 'lucide-react'
 import { FlowWizard, type FlowStep } from './FlowWizard';
 import { useFlowMode } from './AnimatedPage';
 import { Tip } from './Tip';
+import CaePicker from './components/CaePicker';
 import { paletaRgb } from './lib/pdfTheme';
 import ExportPackageModal from './ExportPackageModal';
 import { consumeOpenPackage, consumeFlowToggle } from './lib/profileIntent';
@@ -851,8 +852,13 @@ export default function ClientProfile({
             </select>
           </div>
           <div>
-            <label className={labelClass}>CAE</label>
-            <input type="text" value={st.cae} onChange={e => setSt({ cae: e.target.value })} className={inputClass} placeholder="62020" />
+            <label className={labelClass}>CAE <Tip>Classificação da atividade. Escreva a profissão (ex: "padaria", "contabilidade") e escolha na lista oficial do INE — Rev.4, em vigor desde 2025.</Tip></label>
+            <CaePicker
+              codigo={st.cae}
+              onChange={(cae) => setSt({ cae })}
+              className={inputClass}
+              ariaLabel="CAE — atividade económica"
+            />
           </div>
           <div>
             <label className={labelClass}>Faturação Anual Prevista <Tip>O total de vendas/serviços que espera faturar num ano. Base para escolher o regime de IVA e calcular impostos.</Tip></label>
@@ -1526,8 +1532,13 @@ export default function ClientProfile({
                 </select>
               </div>
               <div>
-                <label className={labelClass}>CAE</label>
-                <input type="text" value={profile.cae} onChange={e => updateProfile('cae', e.target.value)} className={inputClass} placeholder="62020" />
+                <label className={labelClass}>CAE <Tip>Classificação da atividade. Escreva a profissão (ex: "padaria", "contabilidade") e escolha na lista oficial do INE — Rev.4, em vigor desde 2025.</Tip></label>
+                <CaePicker
+                  codigo={profile.cae}
+                  onChange={(cae) => updateProfile('cae', cae)}
+                  className={inputClass}
+                  ariaLabel="CAE — atividade económica"
+                />
               </div>
               <div>
                 <label className={labelClass}>Faturação Anual Prevista <Tip>O total de vendas/serviços que espera faturar num ano. Base para escolher o regime de IVA e calcular impostos.</Tip></label>

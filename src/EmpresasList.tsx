@@ -5,7 +5,7 @@ import {
   History, RotateCcw,
   Calculator, Car, Ticket, User, BarChart2, Home, Building, Banknote, Receipt, TrendingUp,
   LayoutDashboard, UserCircle,
-  Files, Loader2, CheckCircle, AlertTriangle, Layers,
+  Files, Loader2, CheckCircle, AlertTriangle, Layers, Info,
 } from 'lucide-react';
 import {
   listEmpresas, listSimulacoes, deleteSimulacao,
@@ -34,6 +34,8 @@ const fmtDateHist = (ms: number) =>
 interface Props {
   /** Seleciona o cliente e abre a vista pedida (Perfil, simulador, histórico…). */
   onNavigate: (empId: string, view: string, opts?: NavOpts) => void;
+  /** Seleciona o cliente ativo SEM mudar de vista (clique no cartão). */
+  onSelect: (empId: string) => void;
   /** "Inserir à mão": abre um rascunho limpo no modo Novo Cliente (a empresa só
    *  é criada quando o utilizador carrega em "Guardar cliente"). */
   onNovaEmpresaManual: () => void;
@@ -58,7 +60,7 @@ interface Props {
   onAfterMerge?: () => void;
 }
 
-export default function EmpresasList({ onNavigate, onNovaEmpresaManual, onNovaEmpresaFromSAFT, onSAFTUpload, onVerSAFT, onDeleteEmpresa, onRestoreSimulacao, onHistoricoChanged, onImportTOCOnline, onImportSAFTLote, refreshKey, currentEmpresaId, canDelete = false, onAfterMerge }: Props) {
+export default function EmpresasList({ onNavigate, onSelect, onNovaEmpresaManual, onNovaEmpresaFromSAFT, onSAFTUpload, onVerSAFT, onDeleteEmpresa, onRestoreSimulacao, onHistoricoChanged, onImportTOCOnline, onImportSAFTLote, refreshKey, currentEmpresaId, canDelete = false, onAfterMerge }: Props) {
   const [empresas, setEmpresas] = useState<EmpresaRecord[]>(() => listEmpresas());
   const [query, setQuery] = useState('');
   const [confirmDelete, setConfirmDelete] = useState<EmpresaRecord | null>(null);
@@ -296,6 +298,7 @@ export default function EmpresasList({ onNavigate, onNovaEmpresaManual, onNovaEm
                 expanded={emp.id === expandedId}
                 onToggle={() => setExpandedId(id => id === emp.id ? null : emp.id)}
                 onNavigate={onNavigate}
+                onSelect={onSelect}
                 onRestore={(rec) => onRestoreSimulacao(emp.id, rec)}
                 onHistoricoChanged={onHistoricoChanged}
                 refreshKey={refreshKey}
@@ -650,6 +653,7 @@ interface EmpresaCardProps {
   onToggle: () => void;
   onNavigate: (empId: string, view: string, opts?: NavOpts) => void;
   /** Clique no corpo do cartão: seleciona o cliente e abre/fecha o histórico. */
+  onSelect: (empId: string) => void;
   /** Restaura uma simulação do histórico deste cliente. */
   onRestore: (rec: SimulationRecord) => void;
   onHistoricoChanged: () => void;
@@ -736,7 +740,7 @@ const CardHistorico: React.FC<{ empId: string; onRestore: (rec: SimulationRecord
   );
 };
 
-const EmpresaCard: React.FC<EmpresaCardProps> = ({ emp, active, expanded, onToggle, onNavigate, onRestore, onHistoricoChanged, refreshKey, onUploadSaft, onVerSaft, onAskDelete }) => {
+const EmpresaCard: React.FC<EmpresaCardProps> = ({ emp, active, expanded, onToggle, onNavigate, onSelect, onRestore, onHistoricoChanged, refreshKey, onUploadSaft, onVerSaft, onAskDelete }) => {
   const inputRef = React.useRef<HTMLInputElement>(null);
   const updated = formatRelative(emp.updatedAt);
   const displayNome = emp.nome.trim() || 'Empresa sem nome';
@@ -745,15 +749,17 @@ const EmpresaCard: React.FC<EmpresaCardProps> = ({ emp, active, expanded, onTogg
   return (
     <li className={cn(
       'bg-white border rounded-[14px] transition-all',
-      active ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/30 shadow-md' : 'border-[#E5E9F0] hover:border-[var(--accent)]/40 hover:shadow-md',
+      active
+        ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/35 shadow-[0_0_0_4px_color-mix(in_srgb,var(--accent)_12%,transparent),0_10px_34px_-8px_var(--accent)]'
+        : 'border-[#E5E9F0] hover:border-[var(--accent)]/40 hover:shadow-md',
     )}>
       {/* No mobile empilha: linha do nome em cima, ações por baixo — antes os
           5 botões + nome partilhavam a mesma linha de 375px e sobrepunham-se. */}
-      <div className="flex flex-col sm:flex-row sm:items-stretch">
+      <div className="flex flex-col xl:flex-row xl:items-stretch">
         <button
           type="button"
-          onClick={() => onNavigate(emp.id, 'gabinete')}
-          title={`Abrir ${displayNome}`}
+          onClick={() => { onSelect(emp.id); onToggle(); }}
+          title={active ? `${displayNome} (a trabalhar)` : `Trabalhar em ${displayNome}`}
           className="flex-1 flex items-center gap-4 text-left px-5 py-4 min-w-0"
         >
           <div className="w-11 h-11 rounded-[10px] bg-[var(--accent)]/10 text-[var(--accent)] font-[800] text-[14px] flex items-center justify-center shrink-0">
@@ -771,8 +777,26 @@ const EmpresaCard: React.FC<EmpresaCardProps> = ({ emp, active, expanded, onTogg
               {emp.saftFileName && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="text-emerald-600" title={emp.saftXml ? 'Ficheiro SAF-T guardado neste dispositivo' : 'O SAF-T foi importado noutro dispositivo; o ficheiro só existe lá'}>
+                  <span className="inline-flex items-center gap-1 text-emerald-600">
                     {emp.saftXml ? 'SAF-T associado' : 'SAF-T noutro dispositivo'}
+                    {!emp.saftXml && (
+                      <span className="group relative inline-flex">
+                        <button
+                          type="button"
+                          aria-label="O que significa SAF-T noutro dispositivo?"
+                          className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border border-emerald-300 text-[9px] font-bold leading-none text-emerald-700 hover:bg-white"
+                          onClick={e => e.stopPropagation()}
+                        >?</button>
+                        <span
+                          role="tooltip"
+                          className="pointer-events-none absolute bottom-full left-0 z-50 mb-1.5 w-[230px] rounded-lg bg-[#0B1D2D] px-3 py-2 text-[11px] font-normal normal-case leading-snug tracking-normal text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+                        >
+                          O ficheiro SAF-T fica guardado no computador onde foi importado. Esta ficha aparece
+                          em todos os dispositivos, mas o ficheiro só abre nesse computador. Para o ter aqui,
+                          importe-o de novo.
+                        </span>
+                      </span>
+                    )}
                   </span>
                 </>
               )}

@@ -126,6 +126,58 @@ function Logo({ className = 'w-7 h-7' }: { className?: string }) {
   );
 }
 
+const GAB_TABS = [
+{ id: 'visao-geral', label: 'Visão geral', Icon: LayoutDashboard, desc: 'Ficha 360' },
+{ id: 'dashboard', label: 'Mapa Fiscal', Icon: Calendar, desc: 'JAN-DEZ: v Concluído · ✕ Não concluído' },
+{ id: 'mapa-controlo', label: 'Mapa de contabilidade', Icon: Table2, desc: '7 fases · JAN-DEZ colorido - Doc. Falta -> Balancete' },
+{ id: 'mapa-rh', label: 'Mapa RH', Icon: Users, desc: '6 colunas RH - Salários, Ticket, IRS, DMR-AT/SS, Encargos' },
+{ id: 'equipa', label: 'Equipa', Icon: Users, desc: 'Colaboradores' },
+{ id: 'tarefas', label: 'Tarefas', Icon: CheckSquare, desc: 'Lista por urgência e estado' },
+{ id: 'agenda', label: 'Agenda', Icon: Clock, desc: 'Tarefas, obrigações e alertas por dia' },
+{ id: 'obrigacoes', label: 'Obrigações', Icon: ListChecks, desc: 'Entregas e prazos por cliente' },
+{ id: 'cofre', label: 'Cofre', Icon: Lock, desc: 'Acessos protegidos' },
+{ id: 'lixeira', label: 'Lixeira', Icon: Trash2, desc: 'Restaurar registos apagados' },
+] as const;
+
+/** Grupo de navegação de cada vista — para a barra fina de contexto. */
+const GRUPO_VIEW: Partial<Record<ViewType, string>> = {
+  gabinete: 'Gabinete', empresas: 'Carteira', profile: 'Carteira', historico: 'Carteira',
+  proposta: 'Pacote cliente', exportar: 'Pacote cliente',
+  hub: 'Simuladores', tax: 'Simuladores', vehicle: 'Simuladores', aquisicao: 'Simuladores',
+  ticket: 'Simuladores', selfss: 'Simuladores', diagnostico: 'Simuladores', imoveis: 'Simuladores',
+  imt: 'Simuladores', salario: 'Simuladores', irs: 'Simuladores', previsa: 'Simuladores',
+  custos: 'Ferramentas', legal: 'Ferramentas', 'office-settings': 'Ferramentas',
+};
+
+/**
+ * Barra fina e fixa com o sítio onde o utilizador está: "Gabinete › Mapa RH".
+ * Existe porque a app tem 20 vistas e mapas dentro do gabinete — sem isto
+ * perdia-se o contexto ao fazer scroll.
+ */
+function BarraContexto({ view, gabineteTab, activeClientName }: {
+  view: ViewType; gabineteTab?: string; activeClientName?: string;
+}) {
+  const nome = view === 'gabinete'
+    ? (GAB_TABS.find((t) => t.id === gabineteTab)?.label || 'Visão geral')
+    : (TOPBAR_TITLES[view] || 'Estudo 360');
+  const grupo = GRUPO_VIEW[view] || 'Estudo 360';
+  return (
+    <div
+      data-contexto-barra
+      className="sticky top-0 z-20 flex items-center gap-1.5 border-b border-zinc-200/80 bg-white/85 px-4 py-1.5 text-[11px] backdrop-blur md:px-6"
+    >
+      <span className="font-semibold uppercase tracking-[1.2px] text-zinc-400">{grupo}</span>
+      <span className="text-zinc-300">/</span>
+      <span className="font-semibold text-[#0B1D2D]">{nome}</span>
+      {activeClientName && (
+        <span className="ml-auto truncate rounded-full bg-[#E8F1FB] px-2.5 py-0.5 font-medium text-[#0B57D0]">
+          {activeClientName}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function SidebarLayout({ view, setView, prevView, openLegal, onSAFTUpload, onLogout, hasSaftData, onOpenSaftViewer, mode, onSelectMode, activeClientName, currentEmpresaId, onNavigateClient, children , onOpenRelatorios, gabineteTab, onGabineteTab, gabTabsPermitidos}: LayoutProps) {
   const active = view === 'legal' ? prevView : view;
   const saftInputRef = useRef<HTMLInputElement>(null);
@@ -179,18 +231,7 @@ export function SidebarLayout({ view, setView, prevView, openLegal, onSAFTUpload
     feedbackTimer.current = window.setTimeout(() => setMenuFeedback(''), 1600);
   };
 
-  const GAB_TABS = [
-  { id: 'visao-geral', label: 'Visão geral', Icon: LayoutDashboard, desc: 'Ficha 360' },
-  { id: 'dashboard', label: 'Mapa Fiscal', Icon: Calendar, desc: 'JAN-DEZ: v Concluído · ✕ Não concluído' },
-  { id: 'mapa-controlo', label: 'Mapa de contabilidade', Icon: Table2, desc: '7 fases · JAN-DEZ colorido - Doc. Falta -> Balancete' },
-  { id: 'mapa-rh', label: 'Mapa RH', Icon: Users, desc: '6 colunas RH - Salários, Ticket, IRS, DMR-AT/SS, Encargos' },
-  { id: 'equipa', label: 'Equipa', Icon: Users, desc: 'Colaboradores' },
-  { id: 'tarefas', label: 'Tarefas', Icon: CheckSquare, desc: 'Lista por urgência e estado' },
-  { id: 'agenda', label: 'Agenda', Icon: Clock, desc: 'Tarefas, obrigações e alertas por dia' },
-  { id: 'obrigacoes', label: 'Obrigações', Icon: ListChecks, desc: 'Entregas e prazos por cliente' },
-  { id: 'cofre', label: 'Cofre', Icon: Lock, desc: 'Acessos protegidos' },
-  { id: 'lixeira', label: 'Lixeira', Icon: Trash2, desc: 'Restaurar registos apagados' },
-] as const;
+
   const gabTabsVisiveis = gabTabsPermitidos ? GAB_TABS.filter((x) => gabTabsPermitidos.includes(x.id)) : GAB_TABS;
   const goGabinete = (tab: string) => {
     onGabineteTab?.(tab);
@@ -479,6 +520,7 @@ export function SidebarLayout({ view, setView, prevView, openLegal, onSAFTUpload
           </div>
         )}
         <main id="main-scroll" tabIndex={-1} className="flex-1 overflow-y-auto pb-28">
+          <BarraContexto view={view} gabineteTab={gabineteTab} activeClientName={activeClientName} />
           {children}
           <div aria-hidden className="h-20" />
         </main>

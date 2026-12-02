@@ -1,0 +1,120 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { clientesUnicos, filtrarClientesBase, nifDigitos, nomeGestor, ordenarClientes } from './mapaClientes';
+import type { GabineteCliente } from './gabinete';
+
+const cli = (o: Partial<GabineteCliente> & { id: string; nome: string }): GabineteCliente => ({
+  nif: '', regimeIva: 'trimestral', tipoEntidade: 'LDA', createdAt: 1, updatedAt: 1, ...o,
+} as GabineteCliente);
+
+describe('mapaClientes — ordem alfabética', () => {
+  it('ordena sem distinguir maiúsculas nem acentos', () => {
+    const l = [{ nome: 'zebra' }, { nome: 'Ávila' }, { nome: 'Beta' }, { nome: 'álvaro' }];
+    assert.deepEqual(ordenarClientes(l).map(x => x.nome), ['álvaro', 'Ávila', 'Beta', 'zebra']);
+  });
+
+  it('não altera a lista original', () => {
+    const l = [{ nome: 'b' }, { nome: 'a' }];
+    ordenarClientes(l);
+    assert.equal(l[0].nome, 'b');
+  });
+});
+
+describe('mapaClientes — fantasmas duplicados', () => {
+  const base = { nif: '509123456', regimeIva: 'trimestral' as const, tipoEntidade: 'LDA' as const };
+
+  it('5 cópias do mesmo NIF ficam numa linha + grupo para fundir', () => {
+    const lista = [1, 2, 3, 4, 5].map(i => cli({ id: `c${i}`, nome: 'Mykola & Vasyl, Lda', ...base }));
+    const r = clientesUnicos(lista);
+    assert.equal(r.visiveis.length, 1);
+    assert.equal(r.duplicados.length, 4);
+    assert.equal(r.grupos.length, 1);
+    assert.equal(r.grupos[0].apagar.length, 4);
+  });
+
+  it('fica a ficha mais completa, não a primeira', () => {
+    const lista = [
+      cli({ id: 'pobre', nome: 'ACME', ...base }),
+      cli({ id: 'rica', nome: 'ACME', ...base, email: 'a@acme.pt', telefone: '912345678', caes: '62020', empresaId: 'e1' }),
+    ];
+    const r = clientesUnicos(lista);
+    assert.equal(r.visiveis[0].id, 'rica');
+    assert.deepEqual(r.grupos[0].apagar.map(c => c.id), ['pobre']);
+  });
+
+  it('NIF inválido ou vazio nunca esconde fichas', () => {
+    const lista = [
+      cli({ id: 'a', nome: 'Sem NIF 1', nif: '' }),
+      cli({ id: 'b', nome: 'Sem NIF 2', nif: '' }),
+      cli({ id: 'c', nome: 'NIF curto', nif: '12345' }),
+    ];
+    const r = clientesUnicos(lista);
+    assert.equal(r.visiveis.length, 3);
+    assert.equal(r.grupos.length, 0);
+  });
+
+  it('NIF com pontuação conta como o mesmo', () => {
+    const lista = [
+      cli({ id: 'a', nome: 'ACME', ...base, nif: '509 123 456' }),
+      cli({ id: 'b', nome: 'ACME', ...base }),
+    ];
+    assert.equal(clientesUnicos(lista).visiveis.length, 1);
+  });
+
+  it('clientes apagados (lixeira) não aparecem', () => {
+    const lista = [cli({ id: 'a', nome: 'A', ...base }), cli({ id: 'b', nome: 'B', nif: '501111111', deletedAt: 9 })];
+    const r = clientesUnicos(lista);
+    assert.deepEqual(r.visiveis.map(c => c.id), ['a']);
+  });
+
+  it('devolve os visíveis já ordenados', () => {
+    const r = clientesUnicos([cli({ id: 'z', nome: 'Zeta' }), cli({ id: 'a', nome: 'Alfa' })]);
+    assert.deepEqual(r.visiveis.map(c => c.id), ['a', 'z']);
+  });
+
+  it('nifDigitos limpa tudo o que não é número', () => {
+    assert.equal(nifDigitos('509.123.456'), '509123456');
+    assert.equal(nifDigitos(undefined), '');
+  });
+});
+
+describe('mapaClientes — filtro Gestor', () => {
+  const colabs = [{ id: 'col_1', nome: 'Maria Silva' }];
+  const lista = [
+    cli({ id: 'a', nome: 'Alfa', responsavelInterno: { nome: 'Maria Silva', initials: 'MS' } }),
+    cli({ id: 'b', nome: 'Beta', supervisor: { nome: 'João Costa', initials: 'JC' } }),
+    cli({ id: 'c', nome: 'Gama', responsavelId: 'col_1' } as never),
+  ];
+
+  it('encontra por nome do responsável (fichas antigas)', () => {
+    const r = filtrarClientesBase(lista, { gestorId: 'col_1', gestorNome: nomeGestor(colabs, 'col_1') });
+    assert.deepEqual(r.map(c => c.id), ['a', 'c']);
+  });
+
+  it('não devolve lista vazia quando o nome existe na ficha', () => {
+    const r = filtrarClientesBase(lista, { gestorId: 'col_1', gestorNome: 'Maria Silva' });
+    assert.ok(r.length > 0);
+  });
+
+  it('ids gravados nas fichas também contam', () => {
+    const r = filtrarClientesBase(lista, { gestorId: 'col_1' });
+    assert.deepEqual(r.map(c => c.id), ['c']);
+  });
+
+  it('pesquisa por texto apanha nome, NIF, email e CAE', () => {
+    const l = [cli({ id: 'x', nome: 'Padaria Central', nif: '501222333', caes: '10711', caeDescricao: 'Panificação' })];
+    assert.equal(filtrarClientesBase(l, { texto: 'padaria' }).length, 1);
+    assert.equal(filtrarClientesBase(l, { texto: '501222' }).length, 1);
+    assert.equal(filtrarClientesBase(l, { texto: 'panifica' }).length, 1);
+    assert.equal(filtrarClientesBase(l, { texto: 'restaurante' }).length, 0);
+  });
+
+  it('regime e grupo combinam', () => {
+    const l = [
+      cli({ id: 'm', nome: 'Mensal', regimeIva: 'mensal', tags: ['VIP'] } as never),
+      cli({ id: 't', nome: 'Trim', regimeIva: 'trimestral', tags: ['VIP'] } as never),
+    ];
+    assert.deepEqual(filtrarClientesBase(l, { regime: 'mensal' }).map(c => c.id), ['m']);
+    assert.deepEqual(filtrarClientesBase(l, { grupo: 'VIP' }).map(c => c.id), ['m', 't']);
+  });
+});

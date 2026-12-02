@@ -8,7 +8,7 @@ import {
   saveEmpresasToFirestore,
 } from './empresas';
 import { gruposDuplicadas, juntarEmpresas } from './empresasDedupe';
-import { listClientesCache, upsertCliente, fundirClientesDuplicados } from './gabinete';
+import { listClientesCache, upsertCliente, fundirClientesDuplicados, type GabineteCliente } from './gabinete';
 
 export interface ResultadoFusao {
   apagadas: number;
@@ -66,6 +66,21 @@ export async function fundirEmpresasDuplicadas(nif: string, manterId: string): P
   }
 
   return { apagadas: apagar.length, fichasReapontadas, registosMovidos };
+}
+
+/** Funde fichas fantasma do gabinete (mesmo NIF) — usado pelos mapas. */
+export async function fundirClientesFantasma(
+  grupos: { nif: string; manter: GabineteCliente; apagar: GabineteCliente[] }[],
+): Promise<{ grupos: number; apagadas: number; movidos: number }> {
+  let gruposFeitos = 0, apagadas = 0, movidos = 0;
+  for (const g of grupos) {
+    const ids = g.apagar.map(x => x.id).filter(Boolean);
+    if (!g.manter?.id || ids.length === 0) continue;
+    movidos += await fundirClientesDuplicados(g.manter.id, ids);
+    apagadas += ids.length;
+    gruposFeitos++;
+  }
+  return { grupos: gruposFeitos, apagadas, movidos };
 }
 
 /** Corre a fusão para os grupos indicados (nif → id que fica). */

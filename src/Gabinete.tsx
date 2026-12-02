@@ -33,6 +33,8 @@ import { imprimirElemento } from './lib/printElement';
 // Cofre simples (sem cifra) — Firestore só visível pela própria conta (gabinete/{uid}/cofre/*)
 import GuiaSugestao from './components/GuiaSugestao';
 import { gruposCofreDuplicadas } from './lib/cofreDedupe';
+import { clientesUnicos, filtrarClientesBase, nomeGestor } from './lib/mapaClientes';
+import { fundirClientesFantasma } from './lib/dedupeAcao';
 import type { ViewKey } from './lib/guias';
 import { GabineteGallery, GABINET_FUNCTIONS, type GabTab, type GabineteTab } from './GabineteHub';
 import VisaoGeralView from './VisaoGeralView';
@@ -260,7 +262,7 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
               aria-pressed={!soClienteAtivo}
               className={`px-3 py-1.5 rounded-full text-[12px] font-[700] border transition-colors ${!soClienteAtivo ? 'bg-[var(--accent)] text-white border-[var(--accent)]' : 'bg-white text-zinc-700 border-zinc-300 hover:bg-zinc-50'}`}
             >
-              Todos os clientes ({clientes.length})
+              Todos os clientes ({clientesUnicos(clientes).visiveis.length})
             </button>
             <button
               type="button"
@@ -318,6 +320,42 @@ function Kpi({ label, value, sub, icon: Icon, tone = 'blue' }: { label:string; v
 }
 
 const simboloStatus = (s: 'concluido'|'nao_concluido'|'sem_dados') => (s === 'concluido' ? '✓' : s === 'nao_concluido' ? '✕' : '—');
+
+/**
+ * Aviso de fichas fantasma (mesmo NIF, ids diferentes) escondidas nos mapas.
+ * Mostra quantas são e funde-as de uma vez — dados juntam-se na mais completa.
+ */
+function AvisoFichasDuplicadas({ grupos }: { grupos: { nif: string; manter: GabineteCliente; apagar: GabineteCliente[] }[] }) {
+  const [aFundir, setAFundir] = useState(false);
+  if (grupos.length === 0) return null;
+  const total = grupos.reduce((n, g) => n + g.apagar.length, 0);
+  const nomes = [...new Set(grupos.map(g => g.manter.nome))];
+  const resumo = nomes.slice(0, 3).join(', ') + (nomes.length > 3 ? ` e mais ${nomes.length - 3}` : '');
+  const fundir = async () => {
+    if (!confirm(`${total} ficha(s) repetida(s) de ${resumo}. Os dados passam para a ficha mais completa e as cópias são apagadas. Continuar?`)) return;
+    setAFundir(true);
+    try {
+      const r = await fundirClientesFantasma(grupos);
+      notificar(r.apagadas === 1 ? '1 ficha fundida.' : `${r.apagadas} fichas fundidas.`);
+    } catch (e) {
+      notificar('Falhou ao fundir: ' + String(e), 'erro');
+    } finally {
+      setAFundir(false);
+    }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+      <span><b>{total}</b> cópia(s) da mesma empresa (mesmo NIF) escondida(s): {resumo}.</span>
+      <button
+        type="button"
+        disabled={aFundir}
+        onClick={() => void fundir()}
+        className="ml-auto px-3 py-1 rounded-full border border-amber-400 bg-white font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+      >{aFundir ? 'A fundir…' : 'Fundir agora'}</button>
+    </div>
+  );
+}
 
 /**
  * Imprime só o mapa/quadro onde o botão vive.
@@ -419,12 +457,12 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
     try { await setObrigacoesAtivas(cli, next); showToast(`✓ ${cli.nome}: gravado`); } catch (e: unknown) { alert((e as Error).message); }
   };
 
-  // Auto-expandir no primeiro load quando há clientes
-  useMemo(() => {
-    if (clientes.length && expanded.size === 0) {
-      setExpanded(new Set(clientes.slice(0, 4).map(c => c.id)));
-    }
-  }, []);
+  // Auto-expandir no primeiro load quando há clientes. Era um useMemo com
+  // setState dentro (efeito só na 1.ª render, antes dos clientes chegarem da
+  // cloud) — o quadro abria todo fechado depois de cada refresh.
+  useEffect(() => {
+    setExpanded(prev => (prev.size > 0 || clientes.length === 0 ? prev : new Set(clientes.slice(0, 4).map(c => c.id))));
+  }, [clientes]);
 
   const toggleCliente = (id: string) => {
     setExpanded(prev => {
@@ -433,7 +471,7 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
       return n;
     });
   };
-  const expandirTodos = () => setExpanded(new Set(clientes.map(c => c.id)));
+  const expandirTodos = () => setExpanded(new Set(unicos.visiveis.map(c => c.id)));
   const colapsarTodos = () => setExpanded(new Set());
 
   const linhasFiltradas = useMemo(() => {
@@ -474,26 +512,15 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
     cellStatusOf(cli, linha, mes, anoNum);
 
   // Filtragem de clientes — todos os filtros combinam (AND)
+  const unicos = useMemo(() => clientesUnicos(clientes), [clientes]);
   const clientesFiltrados = useMemo(() => {
-    let list = [...clientes];
-    if (!todosClientes) {
-      const t = filtroClienteTexto.trim().toLowerCase();
-      if (t) list = list.filter(c => (c.nome + ' ' + c.nif + ' ' + (c.tags||[]).join(' ') + ' ' + (c.email||'')).toLowerCase().includes(t));
-    }
-    if (gestorFiltro) {
-      list = list.filter(c => {
-        const g = gestorFiltro.toLowerCase();
-        const ri = (c.responsavelInterno?.nome || '').toLowerCase();
-        const sup = (c.supervisor?.nome || '').toLowerCase();
-        const adm = (c.apoioAdministrativo?.nome || '').toLowerCase();
-        const rid = (c as any).responsavelId || '';
-        const sid = (c as any).supervisorId || '';
-        const aid = (c as any).apoioId || '';
-        return rid === gestorFiltro || sid === gestorFiltro || aid === gestorFiltro || ri.includes(g) || sup.includes(g) || adm.includes(g);
-      });
-    }
-    if (filtroGrupo) list = list.filter(c => (c.tags||[]).includes(filtroGrupo));
-    if (filtroRegime) list = list.filter(c => c.regimeIva === filtroRegime);
+    let list = filtrarClientesBase(unicos.visiveis, {
+      texto: todosClientes ? '' : filtroClienteTexto,
+      gestorId: gestorFiltro || undefined,
+      gestorNome: nomeGestor(colaboradores, gestorFiltro || undefined),
+      grupo: filtroGrupo || undefined,
+      regime: filtroRegime || undefined,
+    });
     if (filtroEstado) {
       list = list.filter(c => {
         const visiveis = linhasFiltradas.filter(l => getObrigacoesAtivas(c).includes(l.id));
@@ -502,7 +529,7 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
       });
     }
     return list;
-  }, [clientes, todosClientes, filtroClienteTexto, gestorFiltro, filtroGrupo, filtroRegime, filtroEstado, linhasFiltradas, ano, obrigacoes]);
+  }, [unicos, todosClientes, filtroClienteTexto, gestorFiltro, colaboradores, filtroGrupo, filtroRegime, filtroEstado, linhasFiltradas, ano, obrigacoes]);
 
   const isEmptyGlobal = clientes.length === 0 && tarefas.length === 0 && obrigacoes.length === 0;
   const hasAlgumaObrigacao = obrigacoes.length > 0;
@@ -567,6 +594,7 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
 
   return (
     <div data-print-scope className="space-y-3 print:space-y-2">
+      <AvisoFichasDuplicadas grupos={unicos.grupos} />
       {/* Barra de filtros — todos combinam (AND), live sem Ok */}
       <div className="bg-white rounded-[10px] border border-zinc-300 shadow-sm overflow-hidden print:shadow-none">
         <div className="px-3 py-2.5 border-b border-zinc-200 bg-[#F8FAFC] flex flex-wrap items-center gap-2.5">
@@ -856,19 +884,21 @@ function MapaControloView({ clientes, obrigacoes, canEdit = true }: { clientes:G
     return estadoCelula(o);
   };
 
+  const unicos = useMemo(() => clientesUnicos(clientes), [clientes]);
   const clientesFiltrados = (() => {
-    let list=[...clientes];
-    const t=filtroCliente.trim().toLowerCase();
-    if(t) list=list.filter(c=> (c.nome+' '+c.nif+' '+(c.tags||[]).join(' ')).toLowerCase().includes(t));
-    if(gestor){ const g=gestor.toLowerCase(); list=list.filter(c=> { const ri=(c.responsavelInterno?.nome||'').toLowerCase(); const sup=(c.supervisor?.nome||'').toLowerCase(); const rid=(c as any).responsavelId||''; const sid=(c as any).supervisorId||''; return rid===gestor || sid===gestor || ri.includes(g) || sup.includes(g); }); }
-    if(grupo){ list=list.filter(c=> (c.tags||[]).includes(grupo)); }
-    if(filtroRegime){ list=list.filter(c=> c.regimeIva===filtroRegime); }
-    if(filtroEstado){
-      list=list.filter(c=> {
-        for(const pi of pilaresDoCliente(c)){
-          for(const mi of visMeses){
-            const mes=mi+1; const st=getStatus(c,pi,mes);
-            if(st===filtroEstado) return true;
+    let list = filtrarClientesBase(unicos.visiveis, {
+      texto: filtroCliente,
+      gestorId: gestor || undefined,
+      gestorNome: nomeGestor(colabs, gestor || undefined),
+      grupo: grupo || undefined,
+      regime: filtroRegime || undefined,
+    });
+    if (filtroEstado) {
+      list = list.filter(c => {
+        for (const pi of pilaresDoCliente(c)) {
+          for (const mi of visMeses) {
+            const mes = mi + 1;
+            if (getStatus(c, pi, mes) === filtroEstado) return true;
           }
         }
         return false;
@@ -938,6 +968,7 @@ function MapaControloView({ clientes, obrigacoes, canEdit = true }: { clientes:G
 
   return (
     <div data-print-scope className="space-y-3">
+      <AvisoFichasDuplicadas grupos={unicos.grupos} />
       {/* Filtros — réplica imagem 2 (Nº Mapa, Ano, Trimestre, Cliente, Gestor, Grupo) + ano local */}
       <div className="bg-white rounded-xl border border-zinc-200 shadow-sm p-3 space-y-2.5">
         <div className="flex flex-wrap items-center gap-2">
@@ -1214,19 +1245,21 @@ function MapaRHView({ clientes, obrigacoes, canEdit = true }: { clientes:Gabinet
     return estadoCelula(o);
   };
 
+  const unicos = useMemo(() => clientesUnicos(clientes), [clientes]);
   const clientesFiltrados = (() => {
-    let list=[...clientes];
-    const t=filtroCliente.trim().toLowerCase();
-    if(t) list=list.filter(c=> (c.nome+' '+c.nif+' '+(c.tags||[]).join(' ')).toLowerCase().includes(t));
-    if(gestor){ const g=gestor.toLowerCase(); list=list.filter(c=> { const ri=(c.responsavelInterno?.nome||'').toLowerCase(); const sup=(c.supervisor?.nome||'').toLowerCase(); const rid=(c as any).responsavelId||''; const sid=(c as any).supervisorId||''; return rid===gestor || sid===gestor || ri.includes(g) || sup.includes(g); }); }
-    if(grupo){ list=list.filter(c=> (c.tags||[]).includes(grupo)); }
-    if(filtroRegime){ list=list.filter(c=> c.regimeIva===filtroRegime); }
-    if(filtroEstado){
-      list=list.filter(c=> {
-        for(const pi of pilaresDoCliente(c)){
-          for(const mi of visMeses){
-            const mes=mi+1; const st=getStatus(c,pi,mes);
-            if(st===filtroEstado) return true;
+    let list = filtrarClientesBase(unicos.visiveis, {
+      texto: filtroCliente,
+      gestorId: gestor || undefined,
+      gestorNome: nomeGestor(colabs, gestor || undefined),
+      grupo: grupo || undefined,
+      regime: filtroRegime || undefined,
+    });
+    if (filtroEstado) {
+      list = list.filter(c => {
+        for (const pi of pilaresDoCliente(c)) {
+          for (const mi of visMeses) {
+            const mes = mi + 1;
+            if (getStatus(c, pi, mes) === filtroEstado) return true;
           }
         }
         return false;
@@ -1296,6 +1329,7 @@ function MapaRHView({ clientes, obrigacoes, canEdit = true }: { clientes:Gabinet
 
   return (
     <div data-print-scope className="space-y-3">
+      <AvisoFichasDuplicadas grupos={unicos.grupos} />
       {/* Filtros — réplica imagem 2 (Nº Mapa, Ano, Trimestre, Cliente, Gestor, Grupo) + ano local */}
       <div className="bg-white rounded-xl border border-zinc-200 shadow-sm p-3 space-y-2.5">
         <div className="flex flex-wrap items-center gap-2">
@@ -1930,7 +1964,19 @@ function ObrigacoesView({ obrigacoes, clientes, activeEmpresaId, canGerirObrigac
 }
 
 // ─── Cofre — estilo Chrome Password Manager ───────────────────────────────
-function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]; clientes:GabineteCliente[]; canDelete?: boolean }) {
+/** Empresa do acesso (id manda; nome gravado é fallback). */
+function empresaDoAcesso(e: CofreEntrada, clientes: GabineteCliente[]): string {
+  const porId = e.clienteId ? clientes.find(c => c.id === e.clienteId)?.nome : undefined;
+  return (porId || e.clienteNome || '').trim();
+}
+
+export /** Domínio legível para o campo "Site" (o nome da empresa já está na lista). */
+function urlCurto(u: string): string {
+  try { return new URL(/^https?:\/\//i.test(u) ? u : `https://${u}`).hostname.replace(/^www\./, ''); }
+  catch { return u; }
+}
+
+export function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]; clientes:GabineteCliente[]; canDelete?: boolean }) {
   const [q, setQ] = useState('');
   const [filtroCliente, setFiltroCliente] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -2002,12 +2048,14 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
   };
   const [purging, setPurging] = useState(false);
 
-  const selected = useMemo(()=> filtered.find(c=>c.id===selectedId) || null, [filtered, selectedId]);
+  // Fallback para a primeira entrada: voltar de "Novo" com "Cancelar" deixava o
+  // painel preso em "Selecione uma password" apesar de haver acessos na lista.
+  const selected = useMemo(()=> filtered.find(c=>c.id===selectedId) || filtered[0] || null, [filtered, selectedId]);
 
   React.useEffect(()=> {
-    if (!editing && !selectedId && filtered.length) setSelectedId(filtered[0].id);
-    if (selectedId && !filtered.some(c=>c.id===selectedId)) setSelectedId(filtered[0]?.id || null);
-  }, [filtered]);
+    if (!editing && filtered.length && !filtered.some(c=>c.id===selectedId)) setSelectedId(filtered[0].id);
+    if (filtered.length === 0 && selectedId) setSelectedId(null);
+  }, [filtered, editing, selectedId]);
 
   React.useEffect(()=> { setPlain(null); setShowSecret(false); }, [selectedId]);
 
@@ -2236,13 +2284,17 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
             ) : filtered.map(entry => {
               const isSel = entry.id === selectedId && !editing;
               const isEditingThis = editing && form.id === entry.id;
+              const empresa = empresaDoAcesso(entry, clientes);
               return (
                 <button
                   key={entry.id}
                   onClick={()=>{ setSelectedId(entry.id); setEditing(false); }}
                   className={`w-full text-left px-4 py-3 flex items-center justify-between gap-3 border-b border-zinc-100 last:border-0 hover:bg-zinc-50 ${isSel ? 'bg-[#E8F0FE]' : isEditingThis ? 'bg-amber-50' : ''}`}
                 >
-                  <span className="text-sm text-zinc-800 truncate">{entry.titulo}</span>
+                  <span className="text-sm truncate">
+                    {empresa && <><span className="font-semibold text-zinc-900">{empresa}</span><span className="text-zinc-400"> · </span></>}
+                    <span className={empresa ? 'text-zinc-600' : 'text-zinc-800'}>{entry.titulo}</span>
+                  </span>
                   <ChevronRight className={`w-4 h-4 shrink-0 ${isSel ? 'text-[#0B57D0]' : 'text-zinc-400'}`} />
                 </button>
               );
@@ -2295,13 +2347,15 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
                 <div>
                   <div className="text-[11px] font-semibold text-zinc-500 mb-1.5">Nome de utilizador</div>
                   <div className="bg-[#ECEEF1] rounded-full px-4 py-2.5 flex items-center justify-between gap-2">
-                    <span className="text-sm truncate">{selected.username || selected.titulo}</span>
+                    <span className={`text-sm truncate ${selected.username ? '' : 'text-zinc-400'}`}>{selected.username || 'Sem utilizador'}</span>
                     {selected.username && <button onClick={()=>handleCopy(selected.username!)} className="shrink-0 p-1 hover:bg-black/5 rounded-full"><Copy className="w-4 h-4 text-zinc-600" /></button>}
                   </div>
                 </div>
                 <div>
                   <div className="text-[11px] font-semibold text-zinc-500 mb-1.5">Site</div>
-                  {selected.url ? <a href={selected.url} target="_blank" rel="noreferrer" className="text-sm text-[#0B57D0] break-all block px-4 py-2.5 bg-[#ECEEF1] rounded-full truncate hover:underline" title={selected.url}>{selected.titulo}</a> : <div className="text-sm text-[#0F172A] break-all block px-4 py-2.5 bg-[#ECEEF1] rounded-full truncate">{selected.titulo}</div>}
+                  {selected.url
+                    ? <a href={selected.url} target="_blank" rel="noreferrer" className="text-sm text-[#0B57D0] break-all block px-4 py-2.5 bg-[#ECEEF1] rounded-full truncate hover:underline" title={selected.url}>{urlCurto(selected.url)}</a>
+                    : <div className="text-sm text-zinc-400 block px-4 py-2.5 bg-[#ECEEF1] rounded-full truncate">Sem site</div>}
                 </div>
                 <div>
                   <div className="text-[11px] font-semibold text-zinc-500 mb-1.5">Palavra-passe</div>

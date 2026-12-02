@@ -21,6 +21,7 @@ import { enviarDocumento, descarregarDocumento } from './lib/docsCloud';
 import { getActiveGabineteId } from './lib/gabinetes';
 import type { GabineteRole } from './lib/gabinetes';
 import type { GabineteCliente, Tarefa, Obrigacao, ObrigacaoDef, CofreEntrada, GabineteDocumento, ContactoGabinete, AlertaGabinete, OcorrenciaGabinete, Colaborador } from './lib/gabinete';
+import CaePicker from './components/CaePicker';
 
 type Props = {
   cliente: GabineteCliente | null;
@@ -626,8 +627,16 @@ export default function VisaoGeralView({ cliente, contactos, alertas, ocorrencia
             <div className="grid grid-cols-2 gap-3">
               <input value={formCliente.nome||''} onChange={e=>setFormCliente({...formCliente, nome:e.target.value})} required placeholder="Nome *" className="col-span-2 px-3 py-2 rounded-xl border text-sm" />
               <input value={formCliente.nif||''} onChange={e=>setFormCliente({...formCliente, nif:e.target.value.replace(/\D/g,'')})} required inputMode="numeric" pattern="\d{9}" maxLength={9} placeholder="NIF *" className="px-3 py-2 rounded-xl border text-sm" />
-              <input value={formCliente.caes||''} onChange={e=>setFormCliente({...formCliente, caes:e.target.value})} required placeholder="CAE *" className="px-3 py-2 rounded-xl border text-sm" />
-              <input value={formCliente.caeDescricao||''} onChange={e=>setFormCliente({...formCliente, caeDescricao:e.target.value})} placeholder="CAE — descrição" className="col-span-2 px-3 py-2 rounded-xl border text-sm" />
+              <div className="col-span-2">
+                <CaePicker
+                  codigo={formCliente.caes || ''}
+                  descricao={formCliente.caeDescricao}
+                  onChange={(caes, caeDescricao) => setFormCliente({ ...formCliente, caes, caeDescricao })}
+                  className="w-full px-3 py-2 rounded-xl border text-sm"
+                  required
+                  ariaLabel="CAE — atividade económica"
+                />
+              </div>
               <input value={Array.isArray(formCliente.gerentes) ? formCliente.gerentes.join(', ') : (formCliente.gerentes as unknown as string) || ''} onChange={e=>setFormCliente({...formCliente, gerentes: e.target.value.split(',').map(s=>s.trim()).filter(Boolean) as unknown as string[]})} placeholder="Gerentes (separados por vírgula)" className="col-span-2 px-3 py-2 rounded-xl border text-sm" />
               <input value={formCliente.nrTrabalhadores != null ? String(formCliente.nrTrabalhadores) : ''} onChange={e=>setFormCliente({...formCliente, nrTrabalhadores: e.target.value === '' ? undefined : parseInt(e.target.value, 10) || 0})} placeholder="N. trabalhadores" className="px-3 py-2 rounded-xl border text-sm" />
               <select required aria-label="Regime de IVA *" value={formCliente.regimeIva||''} onChange={e=>setFormCliente({...formCliente, regimeIva:e.target.value as GabineteCliente['regimeIva']})} className="px-3 py-2 rounded-xl border text-sm bg-white">

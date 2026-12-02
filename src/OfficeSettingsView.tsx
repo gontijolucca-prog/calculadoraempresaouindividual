@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Building2, Image as ImageIcon, Upload, Trash2, Save, Calculator, Plus, X, Info, Download, DatabaseBackup, ShieldCheck, AlertTriangle, Loader2 } from 'lucide-react';
 import type { OfficeSettings, EntidadeOutorgante } from './lib/officeSettings';
@@ -28,6 +28,35 @@ const TIPO_LABELS: Record<TipoEntidadeCliente, string> = {
   lda: 'Sociedade por Quotas (Lda)',
   sa: 'Sociedade Anónima (SA)',
 };
+
+/** Ano em texto livre: o valor só é validado ao sair do campo.
+ *  Antes, cada tecla era limitada a 1900–2100 — escrever "2009" era impossível
+ *  (o primeiro "2" virava 1900). */
+function AnoInput({ valor, onChange, className }: { valor?: number; onChange: (v?: number) => void; className: string }) {
+  const [texto, setTexto] = useState(valor ? String(valor) : '');
+  useEffect(() => { setTexto(valor ? String(valor) : ''); }, [valor]);
+  const commit = () => {
+    if (!texto.trim()) { onChange(undefined); return; }
+    const n = parseInt(texto, 10);
+    if (!Number.isFinite(n)) { setTexto(valor ? String(valor) : ''); return; }
+    const clamped = Math.max(1900, Math.min(2100, n));
+    setTexto(String(clamped));
+    onChange(clamped);
+  };
+  return (
+    <input
+      inputMode="numeric"
+      maxLength={4}
+      value={texto}
+      onChange={e => setTexto(e.target.value.replace(/\D/g, '').slice(0, 4))}
+      onBlur={commit}
+      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commit(); } }}
+      className={className}
+      placeholder="ex: 2009"
+      aria-label="Ano de fundação do escritório"
+    />
+  );
+}
 
 export default function OfficeSettingsView({ office, onOfficeChange, honorarios, onHonorariosChange }: Props) {
   const [tab, setTab] = useState<Tab>('escritorio');
@@ -173,7 +202,7 @@ function EscritorioForm({ office, onChange }: { office: OfficeSettings; onChange
         <div className="grid grid-cols-1 gap-4">
           <div className="max-w-[220px]">
             <label className={labelCls}>Ano de fundação</label>
-            <input type="number" min={1900} max={2100} value={office.anoFundacao ?? ''} onChange={e => set('anoFundacao', e.target.value === '' ? undefined : Math.max(1900, Math.min(2100, parseInt(e.target.value) || 0)))} className={inputCls} placeholder="ex: 2009" />
+            <AnoInput valor={office.anoFundacao} onChange={v => set('anoFundacao', v)} className={inputCls} />
           </div>
           <div>
             <label className={labelCls}>A sua história (2–4 frases)</label>
