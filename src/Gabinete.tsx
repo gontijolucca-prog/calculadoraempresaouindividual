@@ -231,7 +231,9 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
     })();
     return () => { cancelled = true; };
   }, [activeGabineteIdForHeader]);
-  const guideView = tab === 'gallery' ? null : GAB_TAB_GUIA[tab];
+  // Na galeria também há guia (antes não havia pill nenhuma: a vista 'gabinete'
+  // está excluída no App e aqui guideView era null).
+  const guideView = tab === 'gallery' ? 'gabinete' : GAB_TAB_GUIA[tab];
   const functionLabel = activeFunction?.label ?? 'Centro de operação';
   const functionDesc = activeFunction?.desc ?? 'Escolha uma função para começar';
   const goFunction = (target: GabTab) => setTab(target);

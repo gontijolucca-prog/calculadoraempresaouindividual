@@ -257,8 +257,8 @@ export const GUIAS: Record<ViewKey, Guia> = {
     acao: 'Crie a primeira tarefa ou guarde o primeiro acesso no cofre.',
     passos: [
       { titulo: 'Mapa Fiscal', corpo: 'O quadro cruza clientes (linhas) com os meses do ano (colunas). Cada célula guarda uma obrigação: clicar alterna entre vazio, concluído (✓) e não concluído (✕).', alvo: { texto: 'Mapa Fiscal' } },
-      { titulo: 'Filtros', corpo: 'Filtra por cliente, gestor, estado, regime e período. "Limpar" repõe o quadro completo — os filtros não alteram os dados, só a vista.', alvo: { texto: 'Gestor' } },
       { titulo: 'Mapa de contabilidade', corpo: 'Separador próprio, com as 7 fases da contabilidade por cliente e o ano inteiro colorido por fase — do documento em falta ao balancete.', alvo: { texto: 'Mapa de contabilidade' } },
+      { titulo: 'Cofre e equipa', corpo: 'Cada cartão abre uma ferramenta: cofre de senhas, equipa, tarefas e obrigações. Os filtros e o detalhe de cada uma estão explicados dentro dela.', alvo: { texto: 'Cofre' } },
     ],
   },
 
