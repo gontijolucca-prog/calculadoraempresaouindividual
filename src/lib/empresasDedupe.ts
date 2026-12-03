@@ -9,20 +9,20 @@
 // NIF (recém-criadas, por preencher) nunca são tocadas — podem ser clientes
 // distintos.
 import type { EmpresaRecord } from './empresas';
+import { nifDigitos, nifIdentificavel } from './nif';
 
 export interface GrupoDuplicadas {
   nif: string;
   empresas: EmpresaRecord[];
 }
 
-const nifDigits = (nif: string | undefined) => (nif ?? '').replace(/\D/g, '');
 
 /** Grupos de 2+ empresas com o mesmo NIF válido. Ordem: do mais antigo ao mais recente. */
 export function gruposDuplicadas(list: EmpresaRecord[]): GrupoDuplicadas[] {
   const porNif = new Map<string, EmpresaRecord[]>();
   for (const e of list) {
-    const nif = nifDigits(e.nif);
-    if (!/^\d{9}$/.test(nif)) continue;
+    const nif = nifDigitos(e.nif);
+    if (!nifIdentificavel(nif)) continue;
     const grupo = porNif.get(nif);
     if (grupo) grupo.push(e); else porNif.set(nif, [e]);
   }

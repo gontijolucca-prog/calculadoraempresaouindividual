@@ -75,7 +75,7 @@ describe('gruposCofreDuplicadas', () => {
     const grupos = gruposCofreDuplicadas([
       c({ id: 'velha', cipher: undefined, segredo: '', updatedAt: 2000 }),
       c({ id: 'completa', cipher: { ciphertext: 'x' }, url: 'https://x.pt', updatedAt: 500 }),
-      c({ id: 'igual-recente', cipher: { ciphertext: 'x' }, url: 'https://y.pt', updatedAt: 9000 }),
+      c({ id: 'igual-recente', cipher: { ciphertext: 'x' }, url: 'https://x.pt', updatedAt: 9000 }),
     ]);
     assert.equal(grupos[0].manter.id, 'igual-recente');
     assert.deepEqual(grupos[0].apagar.map((e) => e.id).sort(), ['completa', 'velha']);
@@ -98,5 +98,24 @@ describe('resumoCofreDuplicadas', () => {
     assert.equal(grupos.length, 1);
     assert.equal(resumoCofreDuplicadas(grupos), '2 duplicadas');
     assert.equal(resumoCofreDuplicadas([]), '');
+  });
+});
+
+describe('cofreDedupe — sites diferentes', () => {
+  it('mesmo título com sites diferentes não é duplicado', () => {
+    const grupos = gruposCofreDuplicadas([
+      { id: '1', titulo: 'Portal', categoria: 'FISCAL', clienteId: 'c1', username: 'a', url: 'https://financas.pt', segredo: 'x' },
+      { id: '2', titulo: 'Portal', categoria: 'FISCAL', clienteId: 'c1', username: 'a', url: 'https://seg-social.pt', segredo: 'y' },
+    ]);
+    assert.equal(grupos.length, 0);
+  });
+
+  it('mesmo site e mesmo utilizador continua a ser duplicado', () => {
+    const grupos = gruposCofreDuplicadas([
+      { id: '1', titulo: 'Portal', categoria: 'FISCAL', clienteId: 'c1', username: 'a', url: 'https://financas.pt', segredo: 'x' },
+      { id: '2', titulo: 'Portal', categoria: 'FISCAL', clienteId: 'c1', username: 'a', url: 'https://financas.pt/', segredo: 'y' },
+    ]);
+    assert.equal(grupos.length, 1);
+    assert.equal(grupos[0].apagar.length, 1);
   });
 });

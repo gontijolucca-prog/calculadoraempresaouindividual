@@ -10,6 +10,7 @@ import {
 } from 'firebase/firestore';
 import { db, auth } from './firebase';
 import { loadFromStorage, saveToStorage } from './storage';
+import { separarDependentes } from './lixeira';
 import { fundirFichas } from './gabineteMerge';
 import { logAudit } from './audit';
 import { beginWrite, endWrite, enqueueOp, listOps, dropOp, bumpTries, saveOps, clearSyncError, mergeQueueAfterFlush } from './sync';
@@ -1584,6 +1585,33 @@ export async function purgarGabineteItem(tipo: LixeiraColKey, id: string): Promi
   writeCache(col, list);
   queueRemove(colPath(col), id);
   logAudit('purgar_item', `${tipo}:${id}`);
+}
+
+/** Coleções que pertencem a um cliente e têm de sair com ele. */
+export const COLS_DO_CLIENTE = [
+  'tarefas', 'obrigacoes', 'cofre', 'conversas', 'envios', 'tempos', 'actas',
+  'contactosGeral', 'alertasGeral', 'ocorrencias', 'documentos',
+] as const;
+
+/**
+ * Apaga definitivamente um cliente E tudo o que aponta para ele.
+ *
+ * Sem isto, o "Apagar definitivo" deixava as senhas do cofre, tarefas e
+ * obrigações órfãs — invisíveis na ficha mas ainda na base de dados.
+ */
+export async function purgarClienteDefinitivo(id: string): Promise<number> {
+  let dependentes = 0;
+  for (const col of COLS_DO_CLIENTE) {
+    const lista = readCache<{ id: string; clienteId?: string }>(col, []);
+    const { apagar, manter } = separarDependentes(lista, id);
+    if (!apagar.length) continue;
+    writeCache(col, manter);
+    for (const item of apagar) queueRemove(colPath(col), item.id);
+    dependentes += apagar.length;
+  }
+  await purgarGabineteItem('clientes', id);
+  logAudit('purgar_cliente_completo', id, { dependentes });
+  return dependentes;
 }
 
 // ─── Migração one-shot — Assuntos viram Tarefas ──────────────────────────────

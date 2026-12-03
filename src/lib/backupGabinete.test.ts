@@ -1,7 +1,7 @@
 // Validação da cópia de segurança do gabinete. Correr: npx tsx src/lib/backupGabinete.test.ts
 // Só a parte pura: um ficheiro inválido nunca pode chegar a escrever dados.
 
-import { BACKUP_FORMATO, BACKUP_VERSAO, validarBackup, nomeFicheiroBackup } from './backupGabinete';
+import { BACKUP_FORMATO, BACKUP_VERSAO, validarBackup, nomeFicheiroBackup, mesclarEmpresasRestauro, preservarLixeira, BACKUP_COLS } from './backupGabinete';
 
 let fails = 0;
 function ok(label: string, cond: boolean) {
@@ -94,3 +94,28 @@ const copia = () => JSON.parse(JSON.stringify(base));
 
 if (fails) { console.error(`\n${fails} caso(s) FALHARAM`); process.exit(1); }
 else console.log('\nTodos os casos da cópia de segurança passaram.');
+
+// I: restauro da carteira — junta sem apagar o que já existe
+{
+  const existentes = [{ id: 'a', nome: 'Atual' }];
+  const backup = [{ id: 'a', nome: 'Antiga' }, { id: 'b', nome: 'Em falta' }, { nome: 'Sem id' }];
+  const r = mesclarEmpresasRestauro(existentes as never, backup as never);
+  ok('I: adiciona só a empresa em falta', r.adicionadas === 1);
+  ok('I: mantém a versão atual da que já existe', r.lista.find((e: any) => e.id === 'a')?.nome === 'Atual');
+  ok('I: não cria registos sem id', r.lista.length === 2);
+}
+
+// J: deletedAt só se preserva no mesmo gabinete
+{
+  ok('J: mesma cópia → preserva Lixeira', preservarLixeira('gab_1', 'gab_1'));
+  ok('J: outro gabinete → não preserva', !preservarLixeira('gab_2', 'gab_1'));
+  ok('J: sem id → não preserva', !preservarLixeira(undefined, 'gab_1'));
+}
+
+// K: meta (catálogo de obrigações/pilares) vai na cópia
+{
+  ok('K: meta incluído no backup', (BACKUP_COLS as readonly string[]).includes('meta'));
+}
+
+if (fails) { console.error(`\n${fails} verificação(ões) falharam`); process.exit(1); }
+else console.log('\nTodos os testes de backup passaram.');

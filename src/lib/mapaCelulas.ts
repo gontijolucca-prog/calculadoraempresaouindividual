@@ -28,6 +28,20 @@ export interface PilarRef {
   tipos: readonly ObrigacaoTipo[];
 }
 
+/** Pilar cuja obrigação é trimestral (o nome diz isso — convenção existente). */
+export function ehPilarTrimestral(p: { id: string; label?: string; labelFull?: string; labelShort?: string }): boolean {
+  return /trimestral/i.test(`${p.id} ${p.label ?? ''} ${p.labelFull ?? ''} ${p.labelShort ?? ''}`);
+}
+
+/** Trimestral só grava nas células de fecho (mar/jun/set/dez). */
+export function mesPermitidoNaCelula(
+  p: { id: string; label?: string; labelFull?: string; labelShort?: string },
+  mes: number,
+): boolean {
+  if (!ehPilarTrimestral(p)) return true;
+  return mes === 3 || mes === 6 || mes === 9 || mes === 12;
+}
+
 export function chaveCelula(k: CellKey): string {
   return `${k.clienteId}|${k.mapa}|${k.refId}|${k.ano}-${String(k.mes).padStart(2, '0')}`;
 }
@@ -191,7 +205,7 @@ export function construirObrigacaoDaCelula(
   agora: number = Date.now(),
 ): Obrigacao {
   const mm = String(k.mes).padStart(2, '0');
-  const trimestral = /trimestral/i.test(`${pilar.id} ${pilar.label} ${pilar.labelFull || ''}`);
+  const trimestral = ehPilarTrimestral(pilar);
   const trimestre = Math.ceil(k.mes / 3);
   // IVA trimestral: identidade 2026-Tn e prazo no 2.º mês seguinte ao trimestre.
   const periodoCell = trimestral ? `${k.ano}-T${trimestre}` : `${k.ano}-${mm}`;

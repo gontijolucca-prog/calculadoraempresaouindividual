@@ -229,18 +229,23 @@ export function materiaColetavelIrcSimplificado(rend: RendimentosPorNatureza, an
   const f = ANO_RED(ano, P.reducao.ano1, P.reducao.ano2);
   return rend.vendas * P.coef.vendas * f
     + rend.servicosProf * P.coef.servicosProf
-    + (rend.outrosServicos + rend.restantes) * P.coef.restantesServicos * f;
+    + (rend.outrosServicos + rend.restantes) * P.coef.restantesServicos * f
+    // Subsídios à exploração têm coeficiente próprio (0,30) e não entram nas
+    // reduções de início de atividade.
+    + rend.subsidiosExploracao * P.coef.subsidiosNaoExploracao;
 }
 
 /** SS de independente: base 70% serviços + 20% vendas × 21,4%, com teto mensal
  *  de 12×IAS (o mesmo limite de `calcSelfSSContribution`). Antes não havia teto,
  *  o que inflacionava a SS acima de ~110 k€/ano face ao simulador fiscal. */
-export function ssIndependente(rend: RendimentosPorNatureza): number {
+export function ssIndependente(rend: RendimentosPorNatureza, anoAtividade: 1 | 2 | 3 = 3): number {
+  // Art. 164.º CRCSPSS: isenção nos primeiros 12 meses de atividade.
+  if (anoAtividade === 1) return 0;
   const servicos = rend.servicosProf + rend.outrosServicos + rend.subsidiosExploracao + rend.restantes;
   const tetoBaseAnual = 12 * IAS_2026 * 12; // teto mensal × 12 meses
-  const baseServicos = Math.min(servicos * 0.70, tetoBaseAnual);
-  const baseVendas = Math.min(rend.vendas * 0.20, tetoBaseAnual);
-  const baseAnual = baseServicos + baseVendas;
+  // O teto é sobre a BASE TOTAL, não sobre cada parcela em separado (aplicá-lo
+  // duas vezes duplicava o máximo em quem tem serviços + vendas).
+  const baseAnual = Math.min(servicos * 0.70 + rend.vendas * 0.20, tetoBaseAnual);
   if (baseAnual <= 0) return 0;
   return Math.max(20 * 12, baseAnual * PARAMS_2026.ss.independente);
 }
@@ -296,7 +301,7 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
   // A. ENI — IRS simplificado
   if (v.irsSimplificado.elegivel) {
     const { rc } = rendColetavelIrsSimplificado(i.rend, i.anoAtividade, i.gastosReais);
-    const ss = ssIndependente(i.rend);
+    const ss = ssIndependente(i.rend, i.anoAtividade);
     const irs = irsMarginal(rc, i.outrosRendimentos, i.nrDependentes);
     nucleos.set('eni-simplificado', {
       ss, imposto: irs, derramaTA: 0, impostoDividendos: 0, custosAdmin: accSimplAno,
@@ -307,7 +312,7 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
   // B. ENI — contabilidade organizada (gastos de contabilidade são dedutíveis)
   {
     const rc = Math.max(0, fat - i.gastosReais - accOrgAno);
-    const ss = ssIndependente(i.rend); // ⚠ base no regime organizado tem nuances
+    const ss = ssIndependente(i.rend, i.anoAtividade); // ⚠ base no regime organizado tem nuances
     const irs = irsMarginal(rc, i.outrosRendimentos, i.nrDependentes);
     nucleos.set('eni-organizada', {
       ss, imposto: irs, derramaTA: 0, impostoDividendos: 0, custosAdmin: accOrgAno,
@@ -319,7 +324,9 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
   const remAnual = i.remGerenteMensal * 14;
   const ssEmpresa = remAnual * P.ss.moeEmpresa;
   const ssGerente = remAnual * P.ss.moeGerente;
-  const irsGerente = irsMarginal(Math.max(0, remAnual - DED_ESPECIFICA_CAT_A_2026), i.outrosRendimentos, i.nrDependentes);
+  // Cat. A: dedução específica OU contribuições SS, se superiores (art. 25.º CIRS).
+  const dedGerente = Math.max(DED_ESPECIFICA_CAT_A_2026, ssGerente);
+  const irsGerente = irsMarginal(Math.max(0, remAnual - dedGerente), i.outrosRendimentos, i.nrDependentes);
   const gerenteLiquido = remAnual - ssGerente - irsGerente;
   const lucroContab = fat - i.gastosReais - accOrgAno - remAnual - ssEmpresa;
 

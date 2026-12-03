@@ -80,7 +80,14 @@ export function deriveRole(meta: RoleSource | null | undefined, uid: string | nu
   if (meta.ownerUid && meta.ownerUid === uid) return 'admin';
   const direct = meta.members?.[uid]?.role;
   if (direct === 'admin' || direct === 'contabilista' || direct === 'estagiaria') return direct;
-  if (direct && direct.startsWith('custom:') && (meta as RoleSource & { customRoles?: Record<string, unknown> }).customRoles?.[direct]) return direct;
+  if (direct && direct.startsWith('custom:')) {
+    // Cargo apagado/em falta não pode cair no fallback "contabilista" (dava
+    // acesso visual a cofre e apagar que o servidor recusa). Sem definição,
+    // não há cargo — e a UI esconde as tabs em vez de prometer o que falha.
+    const definido = (meta as RoleSource & { customRoles?: Record<string, unknown> }).customRoles?.[direct]
+      ?? getCustomRolesCache()[direct];
+    return definido ? direct : null;
+  }
   if (meta.memberUids?.includes(uid)) return 'contabilista';
   return null;
 }

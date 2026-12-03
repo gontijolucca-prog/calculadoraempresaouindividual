@@ -1574,6 +1574,9 @@ function AppContent() {
     setImtState((sims.imt as IMTState) ?? getInitialIMTState(profile));
     setSalarioState((sims.salario as SalarioState) ?? getInitialSalarioState(profile));
     setIrsState((sims.irs as IRSState) ?? getInitialIRSState(profile));
+    // A aquisição também é por cliente: sem isto, ao trocar de empresa ficava
+    // o estado da anterior (e era gravado na empresa nova pelo efeito de sync).
+    setAquisicaoState({ ...defaultAquisicaoState, ...((sims.aquisicao as Partial<AquisicaoState>) || {}) });
     setPreviSaState(previsaForInit);
     // Reconstrói os dados do SAF-T deste cliente a partir do XML guardado, para
     // que o botão "Ver dados do SAF-T" esteja SEMPRE disponível em clientes que
@@ -1601,6 +1604,8 @@ function AppContent() {
     setImtState(getInitialIMTState(profile));
     setSalarioState(getInitialSalarioState(profile));
     setIrsState(getInitialIRSState(profile));
+    // Cliente novo parte sem a aquisição do cliente anterior.
+    setAquisicaoState({ ...defaultAquisicaoState });
     setPreviSaState(defaultPreviSaState());
     setSaftData(null); // cliente novo / sem SAF-T ainda (o import define-o a seguir)
   };

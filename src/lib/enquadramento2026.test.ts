@@ -200,5 +200,26 @@ approx('C: SS independente (70% serviços + 20% vendas × 21,4%)', ssIndependent
   approx('D: SS limitada ao teto (12×IAS × 12)', ssIndependente(alto), 77346.72 * 0.214);
 }
 
+// ── E: teto aplica-se à base TOTAL, não a cada parcela ──
+{
+  const misto = {
+    vendas: 200000, servicosProf: 200000, outrosServicos: 0, subsidiosExploracao: 0, restantes: 0,
+  } as Parameters<typeof ssIndependente>[0];
+  approx('E: SS serviços+vendas limitada uma só vez', ssIndependente(misto), 77346.72 * 0.214);
+}
+
+// ── F: isenção de SS no 1.º ano de atividade (art. 164.º CRCSPSS) ──
+{
+  const rend = { vendas: 0, servicosProf: 40000, outrosServicos: 0, subsidiosExploracao: 0, restantes: 0 };
+  approx('F: 1.º ano sem SS', ssIndependente(rend as never, 1), 0);
+  check('F: 2.º ano já paga SS', ssIndependente(rend as never, 2) > 0);
+}
+
+// ── G: subsídios à exploração entram na matéria coletável do IRC simplificado ──
+{
+  const soSubsidios = { vendas: 0, servicosProf: 0, outrosServicos: 0, subsidiosExploracao: 10000, restantes: 0 };
+  approx('G: MC = 30% dos subsídios', materiaColetavelIrcSimplificado(soSubsidios as never, 3), 3000);
+}
+
 if (fails) { console.error(`\n${fails} caso(s) FALHARAM`); process.exit(1); }
 else console.log('\nTodos os casos golden do Enquadramento 2026 passaram.');

@@ -94,7 +94,9 @@ function sumFields(s: PreviSaState, keys: (keyof PreviSaState)[]): number {
 }
 
 export function calcTAVeiculo(v: ViaturaRow, agravamento: boolean): number {
-  const b = TA_BRACKETS.find(x => v.custoHistorico <= x.max) ?? TA_BRACKETS.at(-1)!;
+  // Limites da lei: "inferior a 37.500" (8%), "≥37.500 e <45.000" (25%),
+  // "≥45.000" (32%). O `<=` punha exatamente 37.500/45.000 no escalão de baixo.
+  const b = TA_BRACKETS.find(x => v.custoHistorico < x.max) ?? TA_BRACKETS.at(-1)!;
   let rate = 0;
   if      (v.combustivel === 'eletrico')    rate = b.eletrico;
   else if (v.combustivel === 'plug_in_5050' || v.combustivel === 'plug_in') rate = b.plug5050;
@@ -364,10 +366,12 @@ export function calculate(s: PreviSaState): CalcResult {
   // sobre a parte do lucro tributável deste período que excede 1,5 M€.
   const pacRates = PAC_RATES[s.territorio];
   let pacProximoAno = 0;
-  if (lucroTributavel > 1_500_000) {
-    const t1 = Math.min(lucroTributavel, 7_500_000) - 1_500_000;
-    const t2 = Math.max(0, Math.min(lucroTributavel, 35_000_000) - 7_500_000);
-    const t3 = Math.max(0, lucroTributavel - 35_000_000);
+  // PAC incide sobre o lucro tributável do período, já depois dos prejuízos
+  // deduzidos (a mesma base das derramas) — não sobre o lucro antes deles.
+  if (baseDerramas > 1_500_000) {
+    const t1 = Math.min(baseDerramas, 7_500_000) - 1_500_000;
+    const t2 = Math.max(0, Math.min(baseDerramas, 35_000_000) - 7_500_000);
+    const t3 = Math.max(0, baseDerramas - 35_000_000);
     pacProximoAno = t1 * pacRates[0] + t2 * pacRates[1] + t3 * pacRates[2];
   }
 
@@ -472,11 +476,19 @@ export type PPCRecomendacao =
   | { tipo: 'limitar'; motivo: string; valor: number }
   | { tipo: 'pagar'; motivo: string; valor: number };
 
+export function ircLiquidadoEstimado(s: PreviSaState): number | null {
+  const r = calculate(s);
+  if (r.totalRendimentos === 0 && r.totalGastos === 0 && !s.c701_rai) return null;
+  return Math.round(r.c358 * 100) / 100;
+}
+
 export function reavaliar3PPC(
   s: PreviSaState,
   ppcNormal: number,
 ): PPCRecomendacao {
-  const estimado = s.ppcIrcEstimado > 0 ? s.ppcIrcEstimado : impostoEstimado(s) ?? 0;
+  // O 3.º PPC compara-se com o IRC liquidado (c358), não com as tributações
+  // autónomas — essas têm pagamento próprio e não entram na base do art. 107.º.
+  const estimado = s.ppcIrcEstimado > 0 ? s.ppcIrcEstimado : ircLiquidadoEstimado(s) ?? 0;
   const pagos = (s.ppcPago1 ? ppcNormal : 0) + (s.ppcPago2 ? ppcNormal : 0);
 
   if (pagos >= estimado) {

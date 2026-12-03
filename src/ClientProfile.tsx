@@ -1,3 +1,4 @@
+import { nifIdentificavel } from './lib/nif';
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { User, Building2, FileText, Ticket, Wallet, MapPin } from 'lucide-react';
@@ -54,23 +55,6 @@ import {
 
 // Dedução específica Cat A 2026 (8,54 × IAS) — usada no preview do imposto.
 const DED_ESPECIFICA_CAT_A_2026 = Math.round(8.54 * IAS_2026 * 100) / 100; // 4587.09
-
-/**
- * Validação de NIF (Número de Identificação Fiscal) PT.
- * 9 dígitos; primeiro dígito ∈ {1,2,3,4,5,6,7,8,9} (0 não é atribuído);
- * último dígito é checksum mod-11. Rejeita também "000000000" (passaria a
- * checksum por coincidência).
- */
-function isValidNIFPT(nif: string): boolean {
-  if (!/^\d{9}$/.test(nif)) return false;
-  if (nif[0] === '0') return false;
-  if (/^0+$/.test(nif)) return false;
-  let total = 0;
-  for (let i = 0; i < 8; i++) total += parseInt(nif[i], 10) * (9 - i);
-  const mod = total % 11;
-  const check = mod < 2 ? 0 : 11 - mod;
-  return check === parseInt(nif[8], 10);
-}
 
 export interface ClientProfile {
   // ─── 1. Identificação & dados base (steps 1-3) ──────────────────────────
@@ -792,10 +776,10 @@ export default function ClientProfile({
               onChange={e => setSt({ nif: e.target.value.replace(/\D/g, '').slice(0, 9) })}
               className={inputClass}
               placeholder="123456789"
-              aria-invalid={st.nif.length === 9 && !isValidNIFPT(st.nif)}
+              aria-invalid={st.nif.length === 9 && !nifIdentificavel(st.nif)}
               aria-describedby="nif-help"
             />
-            {st.nif.length === 9 && !isValidNIFPT(st.nif) && (
+            {st.nif.length === 9 && !nifIdentificavel(st.nif) && (
               <p id="nif-help" className="text-[11px] text-amber-700 font-[600] mt-1">
                 NIF inválido: são 9 dígitos e o último é o dígito de controlo (checksum).
               </p>
@@ -1483,10 +1467,10 @@ export default function ClientProfile({
                   onChange={e => updateProfile('nif', e.target.value.replace(/\D/g, '').slice(0, 9))}
                   className={inputClass}
                   placeholder="123456789"
-                  aria-invalid={profile.nif.length === 9 && !isValidNIFPT(profile.nif)}
+                  aria-invalid={profile.nif.length === 9 && !nifIdentificavel(profile.nif)}
                   aria-describedby="nif-help"
                 />
-                {profile.nif.length === 9 && !isValidNIFPT(profile.nif) && (
+                {profile.nif.length === 9 && !nifIdentificavel(profile.nif) && (
                   <p id="nif-help" className="text-[11px] text-amber-700 font-[600] mt-1">
                     NIF inválido: são 9 dígitos e o último é o dígito de controlo (checksum).
                   </p>

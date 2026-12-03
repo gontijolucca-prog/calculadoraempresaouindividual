@@ -13,6 +13,7 @@
 import type { ClientProfile } from '../ClientProfile';
 import type { PreviSaState } from '../previSaState';
 import { loadFromStorage, saveToStorage, clearStorage, peekStorage } from './storage';
+import { nifDigitos, nifIdentificavel } from './nif';
 import { doc, getDoc, getDocs, setDoc, collection, onSnapshot, writeBatch } from 'firebase/firestore';
 import { db, auth } from './firebase';
 import { repairMojibake } from './mojibake';
@@ -762,8 +763,8 @@ export function dedupeByNif(list: EmpresaRecord[]): EmpresaRecord[] {
   const byNif = new Map<string, EmpresaRecord>();
   const noNif: EmpresaRecord[] = [];
   for (const e of list) {
-    const nif = (e.nif ?? '').replace(/\D/g, '');
-    if (/^\d{9}$/.test(nif)) {
+    const nif = nifDigitos(e.nif);
+    if (nifIdentificavel(nif)) {
       const ex = byNif.get(nif);
       if (!ex || (e.updatedAt ?? 0) > (ex.updatedAt ?? 0)) byNif.set(nif, e);
     } else {

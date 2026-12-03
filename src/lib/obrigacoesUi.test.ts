@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { alternarId, fantasmasSemSenha, filtrarLinhasObrigacao, visiveisOuTodas } from './obrigacoesUi';
+import { alternarId, fantasmasSemSenha, gruposFantasmaSemSenha, filtrarLinhasObrigacao, visiveisOuTodas } from './obrigacoesUi';
 
 const linhas = [
   { id: 'saft', label: 'Envio SAFT' },
@@ -79,5 +79,29 @@ describe('obrigacoesUi — visíveis ou todas', () => {
   it('cai para todas quando não há lista', () => {
     assert.deepEqual(visiveisOuTodas(null, ['a', 'b']), ['a', 'b']);
     assert.deepEqual(visiveisOuTodas([], ['a', 'b']), ['a', 'b']);
+  });
+});
+
+describe('obrigacoesUi — grupos de fantasmas para fundir', () => {
+  const g = (nif: string, manter: string, apagar: string[]) => ({
+    nif,
+    manter: { id: manter },
+    apagar: apagar.map(id => ({ id })),
+  });
+
+  it('mantém o grupo e a ficha que fica, só com cópias sem senha', () => {
+    const grupos = [g('501', 'kept', ['a', 'b'])];
+    const r = gruposFantasmaSemSenha(grupos, ['b']);
+    assert.equal(r.length, 1);
+    assert.equal(r[0].manter.id, 'kept');
+    assert.deepEqual(r[0].apagar.map(x => x.id), ['a']);
+  });
+
+  it('descarta grupos em que todas as cópias têm senha', () => {
+    assert.deepEqual(gruposFantasmaSemSenha([g('501', 'k', ['a'])], ['a']), []);
+  });
+
+  it('fantasmasSemSenha continua a devolver a lista plana', () => {
+    assert.deepEqual(fantasmasSemSenha([g('501', 'k', ['a', 'b'])], ['b']).map(x => x.id), ['a']);
   });
 });

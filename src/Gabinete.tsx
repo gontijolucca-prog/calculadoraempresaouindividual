@@ -2,10 +2,13 @@ import React, { useMemo, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Search, Plus, Users, CheckSquare, Calendar, Lock, Building2, Trash2, Eye, EyeOff, Copy, Shield, AlertTriangle, ArrowRight, Sparkles, ChevronLeft, ChevronRight, Clock, Briefcase, MessageSquare, X, Send, Archive, Share2, Pencil, ListChecks } from 'lucide-react';
 import { useGabineteClientes, useGabineteTarefas, useGabineteObrigacoes, useGabineteCofre, useGabineteContactosGeral, useGabineteAlertas, useGabineteOcorrencias, useGabineteDocumentos, useGabineteColaboradores } from './lib/useGabinete';
-import { migrarAssuntosParaTarefasV1, linkColaboradorPorEmail, upsertCliente, deleteCliente, restaurarGabineteItem, purgarGabineteItem, flushOutbox } from './lib/gabinete';
+import { migrarAssuntosParaTarefasV1, linkColaboradorPorEmail, upsertCliente, deleteCliente, restaurarGabineteItem, purgarGabineteItem, purgarClienteDefinitivo, flushOutbox } from './lib/gabinete';
 import { filterActive } from './lib/gabineteSelectors';
+import { diasNoMes, inicioSemanaSegunda, diaValidoNoMes, primeiroDiaDoMes, itensOcultosNoDia } from './lib/agendaCalendario';
 import { can, deriveRole } from './lib/permissions';
 import { getSyncSnapshot, subscribeSync, type SyncSnapshot } from './lib/sync';
+import { mesPermitidoNaCelula } from './lib/mapaCelulas';
+import { mesclarTarefa } from './lib/tarefaEdit';
 import type { GabineteRole } from './lib/gabinetes';
 import { auth } from './lib/firebase';
 import {
@@ -34,10 +37,10 @@ import { imprimirElemento } from './lib/printElement';
 import GuiaSugestao from './components/GuiaSugestao';
 import { gruposCofreDuplicadas } from './lib/cofreDedupe';
 import { clientesUnicos, filtrarClientesBase, nomeGestor } from './lib/mapaClientes';
-import { alternarId, fantasmasSemSenha, filtrarLinhasObrigacao } from './lib/obrigacoesUi';
+import { alternarId, gruposFantasmaSemSenha, filtrarLinhasObrigacao } from './lib/obrigacoesUi';
 import { rotuloAcesso, urlCurto } from './lib/cofreRotulos';
 import { filtrarCofre } from './lib/cofreFiltro';
-import { apagarClientesFantasma, fundirClientesFantasma } from './lib/dedupeAcao';
+import { fundirClientesFantasma } from './lib/dedupeAcao';
 import type { ViewKey } from './lib/guias';
 import { GabineteGallery, GABINET_FUNCTIONS, type GabTab, type GabineteTab } from './GabineteHub';
 import VisaoGeralView from './VisaoGeralView';
@@ -284,7 +287,7 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
         {tab !== 'gallery' && (
           <>
             {tab === 'visao-geral' && (!activeEmpresaId ? <EscolherCliente clientes={clientes} onSelect={onSelectEmpresa} onGoEmpresas={onGoEmpresas} /> : <VisaoGeralView cliente={clienteAtivo} contactos={contactosF} alertas={alertasF} ocorrencias={ocorrenciasF} tarefas={tarefas} obrigacoes={obrigacoes} cofre={cofre} documentos={documentosF} colaboradores={colaboradores} role={effectiveRole} onGo={(tab)=>setTab(tab as GabineteTab)} onOpenCofre={()=>setTab('cofre')} />)}
-            {tab === 'dashboard' && <Dashboard clientes={clientesMapas} tarefas={tarefasMapas} obrigacoes={obrigacoesMapas} cofre={cofre} onGo={goFunction} canEdit={can(effectiveRole, 'gerir-obrigacoes')} />}
+            {tab === 'dashboard' && <Dashboard clientes={clientesMapas} tarefas={tarefasMapas} obrigacoes={obrigacoesMapas} cofre={cofre} onGo={goFunction} canEdit={can(effectiveRole, 'gerir-obrigacoes')} canMerge={can(effectiveRole, 'editar-clientes')} />}
             {tab === 'mapa-rh' && <MapaRHView clientes={clientesMapas} obrigacoes={obrigacoesMapas} canEdit={can(effectiveRole, 'gerir-obrigacoes')} />}
             {tab === 'mapa-controlo' && <MapaControloView clientes={clientesMapas} obrigacoes={obrigacoesMapas} canEdit={can(effectiveRole, 'gerir-obrigacoes')} />}
             {tab === 'tarefas' && (!activeEmpresaId ? <EscolherCliente clientes={clientes} onSelect={onSelectEmpresa} onGoEmpresas={onGoEmpresas} /> : <TarefasView tarefas={tarefas} clientes={clientes} obrigacoes={obrigacoes} activeEmpresaId={activeClienteId} activeEmpresaNome={activeEmpresaNome} canDelete={can(effectiveRole, 'apagar')} canGerirObrigacoes={can(effectiveRole, 'gerir-obrigacoes')} />)}
@@ -292,7 +295,7 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
             {tab === 'agenda' && <AgendaView tarefas={tarefas} obrigacoes={obrigacoes} alertas={alertasF} clientes={clientes} />}
             {tab === 'obrigacoes' && <ObrigacoesView obrigacoes={obrigacoesMapas} clientes={clientesMapas} activeEmpresaId={soClienteAtivo ? activeClienteId : null} canGerirObrigacoes={can(effectiveRole, 'gerir-obrigacoes')} />}
             {tab === 'lixeira' && (can(effectiveRole, 'restaurar') ? <LixeiraView clientesAll={clientesAll} tarefasAll={tarefasAll} obrigacoesAll={obrigacoesAll} contactosAll={contactosAll} alertasAll={alertasAll} ocorrenciasAll={ocorrenciasAll} documentosAll={documentosAll} canPurgar={can(effectiveRole, 'purgar')} /> : <SemPermissao titulo="Lixeira" />)}
-            {tab === 'cofre' && (can(effectiveRole, 'ver-cofre') ? <CofreView cofre={cofre} clientes={clientes} canDelete={can(effectiveRole, 'apagar')} /> : <SemPermissao titulo="Cofre" />)}
+            {tab === 'cofre' && (can(effectiveRole, 'ver-cofre') ? <CofreView cofre={cofre} clientes={clientes} canDelete={can(effectiveRole, 'apagar')} canEdit={can(effectiveRole, 'editar-cofre')} /> : <SemPermissao titulo="Cofre" />)}
           </>
         )}
       </div>
@@ -340,7 +343,7 @@ const simboloStatus = (s: 'concluido'|'nao_concluido'|'sem_dados') => (s === 'co
  * Aviso de fichas fantasma (mesmo NIF, ids diferentes) escondidas nos mapas.
  * Mostra quantas são e funde-as de uma vez — dados juntam-se na mais completa.
  */
-function AvisoFichasDuplicadas({ grupos }: { grupos: { nif: string; manter: GabineteCliente; apagar: GabineteCliente[] }[] }) {
+function AvisoFichasDuplicadas({ grupos, canMerge = true }: { grupos: { nif: string; manter: GabineteCliente; apagar: GabineteCliente[] }[]; canMerge?: boolean }) {
   const [aFundir, setAFundir] = useState(false);
   if (grupos.length === 0) return null;
   const total = grupos.reduce((n, g) => n + g.apagar.length, 0);
@@ -363,12 +366,14 @@ function AvisoFichasDuplicadas({ grupos }: { grupos: { nif: string; manter: Gabi
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
       <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
       <span><b>{total}</b> cópia(s) da mesma empresa (mesmo NIF) escondida(s): {resumo}.</span>
-      <button
-        type="button"
-        disabled={aFundir}
-        onClick={() => void fundir()}
-        className="ml-auto px-3 py-1 rounded-full border border-amber-400 bg-white font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
-      >{aFundir ? 'A fundir…' : 'Fundir agora'}</button>
+      {canMerge && (
+        <button
+          type="button"
+          disabled={aFundir}
+          onClick={() => void fundir()}
+          className="ml-auto px-3 py-1 rounded-full border border-amber-400 bg-white font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+        >{aFundir ? 'A fundir…' : 'Fundir agora'}</button>
+      )}
     </div>
   );
 }
@@ -404,7 +409,7 @@ async function limparDuplicadosCelula(
   }
 }
 
-function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true }: { clientes:GabineteCliente[]; tarefas:Tarefa[]; obrigacoes:Obrigacao[]; cofre:CofreEntrada[]; onGo:(t:GabTab)=>void; canEdit?: boolean }) {
+function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true, canMerge = true }: { clientes:GabineteCliente[]; tarefas:Tarefa[]; obrigacoes:Obrigacao[]; cofre:CofreEntrada[]; onGo:(t:GabTab)=>void; canEdit?: boolean; canMerge?: boolean }) {
   const colaboradores = useGabineteColaboradores();
   const meses = ['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'] as const;
 
@@ -459,16 +464,23 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
   const [novaObrLabel, setNovaObrLabel] = useState('');
   const showToast = (msg: string) => notificar(msg);
   const handleAddObr = async () => {
+    if (!canEdit) { showToast('O seu cargo não permite gerir obrigações.'); return; }
     const v = novaObrLabel.trim();
     if (!v) { alert('Escreve o nome da obrigação'); return; }
     try { const def = await addCatalogoDef(v); setCatalogoState(getCatalogo()); setNovaObrLabel(''); showToast(`✓ “${def.label}” adicionada — gravado`); } catch (e: unknown) { alert((e as Error).message); }
   };
   const handleDeleteObr = async (id: string) => {
+    if (!canEdit) { showToast('O seu cargo não permite gerir obrigações.'); return; }
     const lab = catalogo.find(c=>c.id===id)?.label || id;
-    if (!confirm(`Apagar “${lab}”?`)) return;
+    const usos = obrigacoes.filter(o => !o.deletedAt && o.catalogoId === id).length;
+    const aviso = usos
+      ? `Apagar “${lab}”? ${usos} registo(s) já lançados deixam de aparecer no mapa (continuam em Obrigações).`
+      : `Apagar “${lab}”?`;
+    if (!confirm(aviso)) return;
     try { await deleteCatalogoDef(id); setCatalogoState(getCatalogo()); const vis = getQuadroVisiveis(); if (vis && !vis.includes(id)) {} showToast(`✓ “${lab}” apagada — gravado`); } catch (e: unknown) { alert((e as Error).message); }
   };
   const toggleObrigacaoCliente = async (cli: GabineteCliente, defId: string) => {
+    if (!canEdit) { showToast('O seu cargo não permite gerir obrigações.'); return; }
     const ativas = getObrigacoesAtivas(cli);
     const next = ativas.includes(defId) ? ativas.filter(id => id !== defId) : [...ativas, defId];
     if (next.length === 0) { alert('O cliente tem de ter pelo menos uma obrigação.'); return; }
@@ -556,6 +568,7 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
   const [pendingCells, setPendingCells] = useState<Set<string>>(() => new Set());
   const toggleCell = async (cli: GabineteCliente, linha: LinhaDef, mes: number) => {
     if (!canEdit) { showToast('O seu cargo não permite editar obrigações.'); return; }
+    if (!mesPermitidoNaCelula(linha, mes)) { showToast('Obrigação trimestral: registe em mar, jun, set ou dez.'); return; }
     const k = chaveCelula({ clienteId: cli.id, mapa: 'quadro', refId: linha.id, ano, mes });
     if (pendingCells.has(k)) return;
     const mm = String(mes).padStart(2, '0');
@@ -611,7 +624,7 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
 
   return (
     <div data-print-scope className="space-y-3 print:space-y-2">
-      <AvisoFichasDuplicadas grupos={unicos.grupos} />
+      <AvisoFichasDuplicadas grupos={unicos.grupos} canMerge={canMerge} />
       {/* Barra de filtros — todos combinam (AND), live sem Ok */}
       <div className="bg-white rounded-[10px] border border-zinc-300 shadow-sm overflow-hidden print:shadow-none">
         <div className="px-3 py-2.5 border-b border-zinc-200 bg-[#F8FAFC] grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 items-end">
@@ -676,9 +689,9 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
               <option value="mensal">Mensal</option>
             </select>
           </CampoFiltro>
-          <button onClick={()=>setShowGerir(!showGerir)} className={`h-[34px] inline-flex items-center justify-center gap-1.5 px-3 rounded-lg border text-xs font-semibold transition-colors shadow-sm ${showGerir ? 'bg-zinc-900 text-white border-zinc-900' : 'bg-[var(--accent)] text-white border-[var(--accent)] hover:bg-blue-600'}`} title="Adicionar, apagar e escolher obrigações visíveis — grava permanente">
+          {canEdit && <button onClick={()=>setShowGerir(!showGerir)} className={`h-[34px] inline-flex items-center justify-center gap-1.5 px-3 rounded-lg border text-xs font-semibold transition-colors shadow-sm ${showGerir ? 'bg-zinc-900 text-white border-zinc-900' : 'bg-[var(--accent)] text-white border-[var(--accent)] hover:bg-blue-600'}`} title="Adicionar, apagar e escolher obrigações visíveis — grava permanente">
             <Plus className="w-3.5 h-3.5" /> Gerir obrigações
-          </button>
+          </button>}
         </div>
         {showGerir && (
           <div className="mx-3 mb-3 rounded-xl border border-zinc-300 bg-zinc-50 p-3 space-y-3 animate-in fade-in duration-200">
@@ -879,7 +892,12 @@ function MapaControloView({ clientes, obrigacoes, canEdit = true }: { clientes:G
   const [novaMCFull, setNovaMCFull] = useState('');
   const showToastMC = (m:string) => notificar(m);
   const handleAddMC = async () => { const s=novaMCLabel.trim(); if(!s){alert('Escreve o nome curto');return;} try{ const d=await addMapaControloPilar(s, novaMCFull.trim()||s); setPilaresRaw(getMapaControloPilares()); setNovaMCLabel(''); setNovaMCFull(''); showToastMC(`✓ “${d.labelShort}” adicionado — gravado`);}catch(e:unknown){alert((e as Error).message);} };
-  const handleDelMC = async (id:string) => { const lab=pilaresRaw.find(p=>p.id===id)?.labelShort||id; if(!confirm(`Apagar “${lab}”?`))return; try{ await deleteMapaControloPilar(id); setPilaresRaw(getMapaControloPilares()); showToastMC(`✓ “${lab}” apagado — gravado`);}catch(e:unknown){alert((e as Error).message);} };
+  const handleDelMC = async (id:string) => {
+    const lab=pilaresRaw.find(p=>p.id===id)?.labelShort||id;
+    const usos = obrigacoes.filter(o => !o.deletedAt && o.mapa === 'controlo' && o.pilarId === id).length;
+    if(!confirm(usos ? `Apagar “${lab}”? ${usos} registo(s) deixam de aparecer neste mapa (continuam em Obrigações).` : `Apagar “${lab}”?`))return;
+    try{ await deleteMapaControloPilar(id); setPilaresRaw(getMapaControloPilares()); showToastMC(`✓ “${lab}” apagado — gravado`);}catch(e:unknown){alert((e as Error).message);}
+  };
 
   const [ano, setAno] = useState<number>(new Date().getFullYear());
   const [trim, setTrim] = useState<string>(''); // '' = todos, '1'..'4'
@@ -922,8 +940,9 @@ function MapaControloView({ clientes, obrigacoes, canEdit = true }: { clientes:G
   const legadoDe = (cli: GabineteCliente): Map<string, string> =>
     resolverPilarLegado(
       obrigacoes.filter(o => o.clienteId === cli.id),
-      // Atribuição estável: usa TODOS os pilares ativos, não só os filtrados na UI.
-      getPilaresCliente(cli, 'controlo').filter(p => p.ativo)
+      // Atribuição estável: usa TODOS os pilares definidos, mesmo os escondidos
+      // na UI. Esconder uma coluna não pode reatribuir o histórico a outra.
+      getPilaresCliente(cli, 'controlo')
         .map(p => ({ id: p.id, label: p.labelShort, labelFull: p.labelFull, tipos: p.tipos })),
     );
 
@@ -963,6 +982,9 @@ function MapaControloView({ clientes, obrigacoes, canEdit = true }: { clientes:G
   const [pendingMC, setPendingMC] = useState<Set<string>>(() => new Set());
   const toggleCell = async (cli:GabineteCliente, pilar:Pilar, mes:number) => {
     if (!canEdit) { showToastMC('O seu cargo não permite editar obrigações.'); return; }
+    if (!mesPermitidoNaCelula({ id: pilar.key, labelShort: pilar.labelShort, labelFull: pilar.labelFull }, mes)) {
+      showToastMC('Pilar trimestral: regista em mar, jun, set ou dez.'); return;
+    }
     const key: CellKey = { clienteId: cli.id, mapa: 'controlo', refId: pilar.key, ano, mes };
     const k = chaveCelula(key);
     if (pendingMC.has(k)) return;
@@ -1239,7 +1261,12 @@ function MapaRHView({ clientes, obrigacoes, canEdit = true }: { clientes:Gabinet
   const [novaRHFull, setNovaRHFull] = useState('');
   const showToastRH=(m:string)=> notificar(m);
   const handleAddRH=async()=>{ const s=novaRHLabel.trim(); if(!s){alert('Escreve o nome curto');return;} try{ const d=await addMapaRHPilar(s, novaRHFull.trim()||s); setPilaresRaw(getMapaRHPilares()); setNovaRHLabel(''); setNovaRHFull(''); showToastRH(`✓ “${d.labelShort}” adicionado — gravado`);}catch(e:unknown){alert((e as Error).message);} };
-  const handleDelRH=async(id:string)=>{ const lab=pilaresRaw.find(p=>p.id===id)?.labelShort||id; if(!confirm(`Apagar “${lab}”?`))return; try{ await deleteMapaRHPilar(id); setPilaresRaw(getMapaRHPilares()); showToastRH(`✓ “${lab}” apagado — gravado`);}catch(e:unknown){alert((e as Error).message);} };
+  const handleDelRH=async(id:string)=>{
+    const lab=pilaresRaw.find(p=>p.id===id)?.labelShort||id;
+    const usos = obrigacoes.filter(o => !o.deletedAt && o.mapa === 'rh' && o.pilarId === id).length;
+    if(!confirm(usos ? `Apagar “${lab}”? ${usos} registo(s) deixam de aparecer neste mapa (continuam em Obrigações).` : `Apagar “${lab}”?`))return;
+    try{ await deleteMapaRHPilar(id); setPilaresRaw(getMapaRHPilares()); showToastRH(`✓ “${lab}” apagado — gravado`);}catch(e:unknown){alert((e as Error).message);}
+  };
 
   const [ano, setAno] = useState<number>(new Date().getFullYear());
   const [trim, setTrim] = useState<string>(''); // '' = todos, '1'..'4'
@@ -1282,8 +1309,9 @@ function MapaRHView({ clientes, obrigacoes, canEdit = true }: { clientes:Gabinet
   const legadoDe = (cli: GabineteCliente): Map<string, string> =>
     resolverPilarLegado(
       obrigacoes.filter(o => o.clienteId === cli.id),
-      // Atribuição estável: usa TODOS os pilares ativos, não só os filtrados na UI.
-      getPilaresCliente(cli, 'rh').filter(p => p.ativo)
+      // Atribuição estável: usa TODOS os pilares definidos, mesmo os escondidos
+      // na UI. Esconder uma coluna não pode reatribuir o histórico a outra.
+      getPilaresCliente(cli, 'rh')
         .map(p => ({ id: p.id, label: p.labelShort, labelFull: p.labelFull, tipos: p.tipos })),
     );
 
@@ -1323,6 +1351,9 @@ function MapaRHView({ clientes, obrigacoes, canEdit = true }: { clientes:Gabinet
   const [pendingRH, setPendingRH] = useState<Set<string>>(() => new Set());
   const toggleCell = async (cli:GabineteCliente, pilar:Pilar, mes:number) => {
     if (!canEdit) { showToastRH('O seu cargo não permite editar obrigações.'); return; }
+    if (!mesPermitidoNaCelula({ id: pilar.key, labelShort: pilar.labelShort, labelFull: pilar.labelFull }, mes)) {
+      showToastRH('Pilar trimestral: regista em mar, jun, set ou dez.'); return;
+    }
     const key: CellKey = { clienteId: cli.id, mapa: 'rh', refId: pilar.key, ano, mes };
     const k = chaveCelula(key);
     if (pendingRH.has(k)) return;
@@ -1587,12 +1618,24 @@ function MapaRHView({ clientes, obrigacoes, canEdit = true }: { clientes:Gabinet
 function AgendaView({ tarefas, obrigacoes, alertas, clientes }: { tarefas: Tarefa[]; obrigacoes: Obrigacao[]; alertas: AlertaGabinete[]; clientes: GabineteCliente[] }) {
   // Agenda com padding extra no mobile para não tapar com a pill
 
-  const [cur, setCur] = useState(() => { const d = new Date(); d.setDate(1); return d; });
+  const [cur, setCur] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [sel, setSel] = useState<number | null>(() => new Date().getDate());
-  const ym = `${cur.getFullYear()}-${String(cur.getMonth()+1).padStart(2,'0')}`;
-  const daysInMonth = new Date(cur.getFullYear(), cur.getMonth()+1, 0).getDate();
-  const startWeek = new Date(cur.getFullYear(), cur.getMonth(), 1).getDay(); // 0 Sun
-  const startMon = (startWeek + 6) % 7; // 0 Mon
+  const anoCur = cur.getFullYear();
+  const mesCur = cur.getMonth() + 1;
+  const ym = `${anoCur}-${String(mesCur).padStart(2,'0')}`;
+  const daysInMonth = diasNoMes(anoCur, mesCur);
+  const startMon = inicioSemanaSegunda(anoCur, mesCur);
+  // Mudar de mês mantém o dia só se ele existir; "Hoje" escolhe o dia real.
+  const moverMes = (delta: number) => {
+    const n = primeiroDiaDoMes(anoCur, mesCur, delta);
+    setCur(n);
+    setSel(s => diaValidoNoMes(s, n.getFullYear(), n.getMonth() + 1));
+  };
+  const irHoje = () => {
+    const h = new Date();
+    setCur(new Date(h.getFullYear(), h.getMonth(), 1));
+    setSel(h.getDate());
+  };
   const eventsByDay = useMemo(() => {
     const map: Record<number, { tarefas: Tarefa[]; obrs: Obrigacao[]; alertas: AlertaGabinete[] }> = {};
     const add = (d: number, t?: Tarefa, o?: Obrigacao, a?: AlertaGabinete) => {
@@ -1615,9 +1658,9 @@ function AgendaView({ tarefas, obrigacoes, alertas, clientes }: { tarefas: Taref
       <div className="flex items-center justify-between">
         <h2 data-guia="agenda-mes" className="text-lg font-bold capitalize flex items-center gap-2"><Calendar className="w-5 h-5 text-[var(--accent)]" /> {mesLabel}</h2>
         <div className="flex gap-1">
-          <button onClick={() => setCur(d => { const n=new Date(d); n.setMonth(n.getMonth()-1); return n; })} className="p-2 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50"><ChevronLeft className="w-4 h-4" /></button>
-          <button onClick={() => { const n=new Date(); n.setDate(1); setCur(n); setSel(n.getDate()); }} className="px-3 py-2 rounded-xl border border-zinc-200 bg-white text-sm hover:bg-zinc-50">Hoje</button>
-          <button onClick={() => setCur(d => { const n=new Date(d); n.setMonth(n.getMonth()+1); return n; })} className="p-2 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50"><ChevronRight className="w-4 h-4" /></button>
+          <button onClick={() => moverMes(-1)} aria-label="Mês anterior" className="p-2 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50"><ChevronLeft className="w-4 h-4" /></button>
+          <button onClick={irHoje} className="px-3 py-2 rounded-xl border border-zinc-200 bg-white text-sm hover:bg-zinc-50">Hoje</button>
+          <button onClick={() => moverMes(1)} aria-label="Mês seguinte" className="p-2 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50"><ChevronRight className="w-4 h-4" /></button>
         </div>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -1629,8 +1672,10 @@ function AgendaView({ tarefas, obrigacoes, alertas, clientes }: { tarefas: Taref
               const d = i+1;
               const ev = eventsByDay[d];
               const count = ev ? ev.tarefas.length + ev.obrs.length + ev.alertas.length : 0;
+              const ocultos = itensOcultosNoDia(ev);
               const isSel = sel===d;
-              const isToday = new Date().getFullYear()===cur.getFullYear() && new Date().getMonth()===cur.getMonth() && new Date().getDate()===d;
+              const hoje = new Date();
+              const isToday = hoje.getFullYear()===anoCur && hoje.getMonth()+1===mesCur && hoje.getDate()===d;
               return (
                 <button key={d} onClick={()=>setSel(d)} className={`h-[84px] rounded-xl border text-left p-2 flex flex-col gap-1 transition ${isSel ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow' : isToday ? 'bg-blue-50 border-blue-200' : 'bg-white border-zinc-200 hover:bg-zinc-50'}`}>
                   <span className={`text-sm font-bold ${isSel ? 'text-white' : isToday ? 'text-[var(--accent)]' : 'text-zinc-900'}`}>{d}</span>
@@ -1639,7 +1684,7 @@ function AgendaView({ tarefas, obrigacoes, alertas, clientes }: { tarefas: Taref
                       {ev.tarefas.slice(0,2).map(t=> <div key={t.id} className={`text-[10px] truncate px-1.5 py-0.5 rounded-full ${isSel ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'}`}>{t.titulo.slice(0,18)}</div>)}
                       {ev.obrs.slice(0,2).map(o=> <div key={o.id} className={`text-[10px] truncate px-1.5 py-0.5 rounded-full ${isSel ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'}`}>{o.tipo.toUpperCase()}</div>)}
                       {ev.alertas.slice(0,2).map(a=> <div key={a.id} className={`text-[10px] truncate px-1.5 py-0.5 rounded-full ${isSel ? 'bg-white/20 text-white' : 'bg-rose-100 text-rose-800'}`}>{a.texto.slice(0,18)}</div>)}
-                      {count>4 && <div className={`text-[10px] ${isSel? 'text-white/70':'text-zinc-500'}`}>+{count-4} mais</div>}
+                      {ocultos>0 && <div className={`text-[10px] ${isSel? 'text-white/70':'text-zinc-500'}`}>+{ocultos} mais</div>}
                     </div>
                   )}
                 </button>
@@ -1737,8 +1782,9 @@ function TarefasView({ tarefas, clientes, obrigacoes, activeEmpresaId, activeEmp
       if (s && !(t.titulo + ' ' + (t.clienteNome||'') + ' ' + (t.descricao||'')).toLowerCase().includes(s)) return false;
       return true;
     });
-    // inclui obrigações fiscais se não estiver filtrada por prioridade específica? mostra sempre
-    const fiscais = obrigacoesMes.filter(o=> {
+    // As obrigações fiscais entram como prioridade "média": um filtro de
+    // prioridade específico (urgente/alta/baixa) tem de as esconder também.
+    const fiscais = (filtroPrioridade === 'todos' || filtroPrioridade === 'media' ? obrigacoesMes : []).filter(o=> {
       if (filtroEstado!=='todos' && o.estado!==filtroEstado) return false;
       if (s && !o.titulo.toLowerCase().includes(s)) return false;
       if (filtroCli!=='todos' && o.registo.clienteId && o.registo.clienteId!==filtroCli) return false;
@@ -1760,8 +1806,7 @@ function TarefasView({ tarefas, clientes, obrigacoes, activeEmpresaId, activeEmp
 
   const handleSave = async () => {
     if (!form.titulo?.trim()) return alert('Título obrigatório');
-    const t: Tarefa = {
-      id: (form.id as string) || newTarefaId(),
+    const campos: Partial<Tarefa> = {
       titulo: form.titulo!.trim(),
       descricao: form.descricao?.trim(),
       tipo: (form.tipo as Tarefa['tipo']) || 'tarefa',
@@ -1770,10 +1815,15 @@ function TarefasView({ tarefas, clientes, obrigacoes, activeEmpresaId, activeEmp
       clienteId: (form.clienteId as string) || activeEmpresaId || undefined,
       clienteNome: clientes.find(c=>c.id=== (form.clienteId || activeEmpresaId))?.nome || activeEmpresaNome || undefined,
       dataVencimento: form.dataVencimento ? (typeof form.dataVencimento === 'number' ? form.dataVencimento : new Date(form.dataVencimento as unknown as string).getTime()) : undefined,
-      origem: 'manual',
-      createdAt: (form.createdAt as number) || Date.now(),
       updatedAt: Date.now(),
     };
+    const original = form.id ? tarefas.find(t => t.id === form.id) : undefined;
+    const t: Tarefa = original
+      ? mesclarTarefa(original, campos)
+      : {
+          ...(campos as Omit<Tarefa, 'id' | 'createdAt' | 'updatedAt' | 'origem'>),
+          id: newTarefaId(), origem: 'manual', createdAt: Date.now(), updatedAt: Date.now(),
+        } as Tarefa;
     await upsertTarefa(t);
     setShowNew(false); setForm({ tipo:'tarefa', prioridade:'media', estado:'todo' });
   };
@@ -1978,14 +2028,14 @@ function ObrigacoesView({ obrigacoes, clientes, activeEmpresaId, canGerirObrigac
           <option value="fiscal">Calendário fiscal 2026</option>
           {clientes.map(c=> <option key={c.id} value={c.id}>{c.nome}</option>)}
         </select>
-        <span className="text-sm text-zinc-500">{filtered.length} obrigações em {mes}</span>
+        <span className="text-sm text-zinc-500">{filtered.length} vencimento(s) em {mes}</span>
       </div>
       <div className="bg-white rounded-2xl border border-zinc-200 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-zinc-50 text-zinc-600"><tr><th className="text-left px-4 py-3">Vencimento</th><th className="text-left px-4 py-3">Obrigação</th><th className="text-left px-4 py-3">Cliente</th><th className="text-left px-4 py-3">Tipo</th><th className="text-left px-4 py-3">Estado</th><th className="text-right px-4 py-3">Ação</th></tr></thead>
             <tbody className="divide-y divide-zinc-200">
-              {filtered.length===0 ? <tr><td colSpan={6} className="px-4 py-12 text-center text-zinc-500">Nada para este mês. Gera obrigações a partir da ficha do cliente.</td></tr> :
+              {filtered.length===0 ? <tr><td colSpan={6} className="px-4 py-12 text-center text-zinc-500">Nada vence neste mês. O mapa regista o período; esta lista mostra o mês do vencimento.</td></tr> :
               filtered.map(o=> (
                 <tr key={o.id} className="hover:bg-zinc-50">
                   <td className="px-4 py-3 whitespace-nowrap">{new Date(o.vencimento).toLocaleDateString('pt-PT')}</td>
@@ -2022,7 +2072,7 @@ function empresaDoAcesso(e: CofreEntrada, clientes: GabineteCliente[]): string {
 }
 
 export 
-function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]; clientes:GabineteCliente[]; canDelete?: boolean }) {
+function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofre:CofreEntrada[]; clientes:GabineteCliente[]; canDelete?: boolean; canEdit?: boolean }) {
   const [q, setQ] = useState('');
   const [filtroCliente, setFiltroCliente] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -2057,29 +2107,31 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
     [unicosCofre],
   );
   // Fantasmas = cópias do mesmo NIF que não guardam nenhuma password. São lixo de
-  // importações antigas; apagar é reversível (vão para a Lixeira).
-  const fantasmas = useMemo(
-    () => fantasmasSemSenha(unicosCofre.grupos, cofre.map(c => c.clienteId)),
+  // importações antigas. Fundir (em vez de apagar) move tarefas, obrigações e
+  // restantes registos para a ficha que fica — apagar deixava-os órfãos.
+  const gruposFantasma = useMemo(
+    () => gruposFantasmaSemSenha(unicosCofre.grupos, cofre.map(c => c.clienteId)),
     [unicosCofre, cofre],
   );
+  const fantasmas = useMemo(() => gruposFantasma.flatMap(g => g.apagar), [gruposFantasma]);
   const vaziasCount = useMemo(()=> listCofreVazias().length, [cofre]);
   // Duplicadas = mesmo cliente + mesmo serviço (categoria) + mesmo título.
   const gruposDup = useMemo(()=> gruposCofreDuplicadas(cofre), [cofre]);
   const dupCount = useMemo(()=> gruposDup.reduce((n,g)=> n + g.apagar.length, 0), [gruposDup]);
   const [limpandoFantasmas, setLimpandoFantasmas] = useState(false);
-  const apagarFantasmas = async () => {
-    if (!canDelete) return notificar('Sem permissão para apagar fichas.', 'erro');
+  const fundirFantasmas = async () => {
+    if (!canDelete) return notificar('Sem permissão para fundir fichas.', 'erro');
     const n = fantasmas.length;
     if (!n || limpandoFantasmas) return;
     const nomes = [...new Set(fantasmas.map(c => c.nome))].slice(0, 3).join(', ');
-    if (!confirm(`${n} ficha(s) repetida(s) sem passwords no cofre: ${nomes}.\n\nApagar? Vão para a Lixeira — pode restaurar.`)) return;
+    if (!confirm(`${n} ficha(s) repetida(s) sem passwords no cofre: ${nomes}.\n\nFundir na ficha mais completa? Tarefas, obrigações e restantes registos passam para lá; as cópias vão para a Lixeira.`)) return;
     setLimpandoFantasmas(true);
     try {
-      const r = await apagarClientesFantasma(fantasmas);
-      const feito = r.apagadas === 1 ? '1 ficha fantasma apagada (na Lixeira).' : `${r.apagadas} fichas fantasma apagadas (na Lixeira).`;
-      notificar(r.falhas.length ? `${feito} ${r.falhas.length} falharam.` : feito);
+      const r = await fundirClientesFantasma(gruposFantasma);
+      const feito = r.apagadas === 1 ? '1 ficha fundida.' : `${r.apagadas} fichas fundidas.`;
+      notificar(r.falhas.length ? `${feito} ${r.falhas.length} falharam.` : `${feito} Registos movidos: ${r.movidos}.`);
     } catch (e) {
-      notificar('Falhou ao limpar fantasmas: ' + String(e), 'erro');
+      notificar('Falhou ao fundir fantasmas: ' + String(e), 'erro');
     } finally {
       setLimpandoFantasmas(false);
     }
@@ -2098,20 +2150,25 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
     if (!pass) {
       const criada = prompt('Passphrase para cifrar as entradas antigas (mínimo 6 caracteres). Guarde-a: sem ela não volta a ler estas passwords.');
       if (!criada || criada.length < 6) return;
-      pass = criada; setCofrePassphrase(pass);
+      const repetida = prompt('Repita a passphrase para confirmar.');
+      if (repetida !== criada) return notificar('As passphrases não coincidem — nada foi cifrado.', 'erro');
+      pass = criada;
     }
     // Se já há entradas cifradas, a passphrase tem de ser a mesma; senão
     // re-cifrava tudo com uma chave diferente e o dono perdia o acesso.
+    // Só depois de validar é que fica guardada na sessão.
     const comCipher = cofre.find((e) => (e as unknown as { cipher?: unknown }).cipher);
     if (comCipher) {
       try {
         const c = (comCipher as unknown as { cipher: unknown }).cipher;
         await decryptSecret(c as never, pass);
       } catch {
+        setCofrePassphrase(null);
         notificar('Passphrase diferente da usada no cofre. Operação cancelada para não tornar as entradas ilegíveis.', 'erro');
         return;
       }
     }
+    setCofrePassphrase(pass);
     if (!confirm(`Cifrar ${emTextoSimples.length} entrada(s) antigas com esta passphrase?`)) return;
     setACifrar(true);
     let n = 0;
@@ -2171,7 +2228,11 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
       const { getCofrePassphrase, decryptSecret } = await import('./lib/cofreCrypto');
       let pass = getCofrePassphrase();
       if (!pass) { setPassModal(true); return; }
-      try { const pt = await decryptSecret(cipher, pass!); setPlain(pt); registarVistaCofre(selected.id).catch(()=>{}); return; } catch { notificar('Passphrase errada.', 'erro'); return; }
+      try { const pt = await decryptSecret(cipher, pass!); setPlain(pt); registarVistaCofre(selected.id).catch(()=>{}); return; } catch {
+        const { setCofrePassphrase } = await import('./lib/cofreCrypto');
+        setCofrePassphrase(null); // permitir tentar outra sem recarregar
+        notificar('Passphrase errada — tenta outra vez.', 'erro'); return;
+      }
     }
     const seg = getSegredoCompat(selected);
     const hasLegacy = !!(selected as unknown as { cipher?: unknown }).cipher && !seg;
@@ -2195,8 +2256,12 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
     }
   };
 
-  const startCreate = () => { setForm({ categoria:'AT' }); setEditing(true); setSelectedId(null); setPlain(null); };
+  const startCreate = () => {
+    if (!canEdit) return notificar('O seu cargo não permite editar o cofre.', 'erro');
+    setForm({ categoria:'AT' }); setEditing(true); setSelectedId(null); setPlain(null);
+  };
   const startEdit = () => {
+    if (!canEdit) return notificar('O seu cargo não permite editar o cofre.', 'erro');
     if (!selected) return;
     // Não pré-preencher a password: evita expor o segredo no DOM. Campo vazio
     // significa "manter a atual"; escrever substitui.
@@ -2206,6 +2271,7 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
   };
   const cancelEdit = () => { setEditing(false); setShowSecret(false); if (!selectedId) setForm({ categoria:'AT' }); };
   const handleSave = async () => {
+    if (!canEdit) return notificar('O seu cargo não permite editar o cofre.', 'erro');
     if (!form.titulo?.trim()) return notificar('Título é obrigatório', 'erro');
     const atual = (form as unknown as { segredo?: string }).segredo?.trim() || '';
     const novo = (form as unknown as { secretPlain?: string }).secretPlain?.trim() || '';
@@ -2241,9 +2307,25 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
     if (!pass) {
       const criada = prompt('Passphrase do cofre (mínimo 6 caracteres). Sem ela, as passwords ficam cifradas e ninguém — nem o suporte — as consegue ler. Guarde-a bem: se a perder, perde o cofre.');
       if (!criada || criada.length < 6) return notificar('Passphrase obrigatória (mínimo 6 caracteres). A password não foi guardada em texto simples.', 'erro');
+      const repetida = prompt('Repita a passphrase para confirmar (um erro aqui torna o cofre ilegível).');
+      if (repetida !== criada) return notificar('As passphrases não coincidem — nada foi guardado.', 'erro');
       pass = criada;
-      setCofrePassphrase(pass);
     }
+    // A passphrase tem de abrir as entradas que já existem. Sem esta validação,
+    // uma gralha criava uma entrada cifrada com outra chave (ilegível).
+    const comCipher = cofre.find((e) => {
+      const c = (e as unknown as { cipher?: { ciphertext?: string } }).cipher;
+      return !!c?.ciphertext;
+    });
+    if (comCipher) {
+      try {
+        await decryptSecret((comCipher as unknown as { cipher: never }).cipher, pass);
+      } catch {
+        setCofrePassphrase(null);
+        return notificar('Passphrase diferente da usada no cofre. Nada foi guardado.', 'erro');
+      }
+    }
+    setCofrePassphrase(pass);
     const cipher = await encryptSecret(finalSeg, pass);
     const entry: CofreEntrada = {
       id: (form.id as string) || newCofreId(),
@@ -2305,13 +2387,13 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
               <option value="">Todos os clientes</option>
               {clientesCofre.map(([id,nome]) => <option key={id} value={id}>{nome}</option>)}
             </select>
-            <button onClick={startCreate} className="ml-auto px-4 py-2 rounded-full bg-[var(--accent)] text-white text-sm font-medium flex items-center gap-2"><Plus className="w-4 h-4" /> Adicionar</button>
+            {canEdit && <button onClick={startCreate} className="ml-auto px-4 py-2 rounded-full bg-[var(--accent)] text-white text-sm font-medium flex items-center gap-2"><Plus className="w-4 h-4" /> Adicionar</button>}
           </div>
           <div className="py-16 text-center">
             <div className="w-12 h-12 rounded-full bg-zinc-100 flex items-center justify-center mx-auto"><Lock className="w-6 h-6 text-zinc-400" /></div>
             <h3 className="mt-3 font-semibold text-zinc-900">Cofre vazio</h3>
             <p className="mt-1 text-sm text-zinc-500 max-w-md mx-auto">Guarde acessos do gabinete — todos os colaboradores com acesso ao cofre veem.</p>
-            <button onClick={startCreate} className="mt-4 px-5 py-2.5 rounded-xl bg-zinc-900 text-white text-sm font-medium">Guardar primeiro</button>
+            {canEdit && <button onClick={startCreate} className="mt-4 px-5 py-2.5 rounded-xl bg-zinc-900 text-white text-sm font-medium">Guardar primeiro</button>}
           </div>
         </div>
       </div>
@@ -2356,11 +2438,11 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
           <button
             type="button"
             disabled={limpandoFantasmas}
-            onClick={() => void apagarFantasmas()}
+            onClick={() => void fundirFantasmas()}
             className="inline-flex px-3 py-2 rounded-full border border-zinc-300 bg-zinc-50 text-zinc-700 text-xs font-semibold hover:bg-zinc-100 disabled:opacity-50"
-            title="Apaga fichas repetidas do mesmo NIF que não guardam passwords no cofre. Vão para a Lixeira."
-            aria-label={limpandoFantasmas ? 'A limpar fantasmas' : `Limpar ${fantasmas.length} fantasmas sem password`}
-          ><Trash2 className="w-3.5 h-3.5 sm:mr-1" /><span className="hidden sm:inline">{limpandoFantasmas ? 'A limpar…' : `Limpar ${fantasmas.length} fantasmas`}</span></button>
+            title="Funde fichas repetidas do mesmo NIF sem password no cofre, movendo os registos para a ficha mais completa."
+            aria-label={limpandoFantasmas ? 'A fundir fantasmas' : `Fundir ${fantasmas.length} fantasmas sem password`}
+          ><Users className="w-3.5 h-3.5 sm:mr-1" /><span className="hidden sm:inline">{limpandoFantasmas ? 'A fundir…' : `Fundir ${fantasmas.length} fantasmas`}</span></button>
         )}
         {dupCount > 0 && !editing && (
           <button
@@ -2371,8 +2453,8 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
             aria-label={`Rever ${dupCount} senhas duplicadas`}
           ><AlertTriangle className="w-3.5 h-3.5 sm:mr-1" /><span className="hidden sm:inline">{dupCount === 1 ? '1 duplicada' : `${dupCount} duplicadas`}</span></button>
         )}
-        <button onClick={startCreate} className="hidden sm:inline-flex px-4 py-2 rounded-full bg-[#0B57D0] text-white text-sm font-medium hover:bg-[#0B4BBA]"><Plus className="w-4 h-4 mr-1.5" /> Adicionar</button>
-        <button onClick={startCreate} className="sm:hidden w-9 h-9 rounded-full bg-[#0B57D0] text-white flex items-center justify-center"><Plus className="w-4 h-4" /></button>
+        {canEdit && <button onClick={startCreate} className="hidden sm:inline-flex px-4 py-2 rounded-full bg-[#0B57D0] text-white text-sm font-medium hover:bg-[#0B4BBA]"><Plus className="w-4 h-4 mr-1.5" /> Adicionar</button>}
+        {canEdit && <button onClick={startCreate} className="sm:hidden w-9 h-9 rounded-full bg-[#0B57D0] text-white flex items-center justify-center"><Plus className="w-4 h-4" /></button>}
       </div>
 
       <div className="flex flex-1 min-h-0">
@@ -2475,7 +2557,7 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
               {selected.clienteNome && <div className="px-5 pb-2 text-[11px] text-zinc-500">{selected.clienteNome} • {selected.categoria}</div>}
               <div className="border-t border-zinc-100 px-4 py-3 flex items-center justify-between">
                 <div className="flex gap-2">
-                  <button onClick={startEdit} className="px-5 py-2 rounded-full border border-zinc-300 text-sm font-semibold text-[#1A73E8] hover:bg-zinc-50">Editar</button>
+                  {canEdit && <button onClick={startEdit} className="px-5 py-2 rounded-full border border-zinc-300 text-sm font-semibold text-[#1A73E8] hover:bg-zinc-50">Editar</button>}
                   {canDelete && <button onClick={()=>handleDelete(selected.id)} className="px-5 py-2 rounded-full border border-zinc-300 text-sm font-semibold text-[#1A73E8] hover:bg-zinc-50">Eliminar</button>}
                 </div>
                 <button onClick={handleShare} className="px-5 py-2 rounded-full border border-zinc-300 text-sm font-semibold text-[#1A73E8] hover:bg-zinc-50 flex items-center gap-1.5"><Share2 className="w-3.5 h-3.5" />Partilhar</button>
@@ -2516,7 +2598,7 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
                 Guardada em texto simples (entrada antiga). Edite e guarde para cifrar com a passphrase.
               </div>
             )}
-            <div className="flex gap-2"><button onClick={startEdit} className="flex-1 py-2 rounded-full bg-[#0B57D0] text-white text-sm">Editar</button>{canDelete && <button onClick={()=>handleDelete(selected.id)} className="px-4 py-2 rounded-full border text-sm">Eliminar</button>}</div>
+            <div className="flex gap-2">{canEdit && <button onClick={startEdit} className="flex-1 py-2 rounded-full bg-[#0B57D0] text-white text-sm">Editar</button>}{canDelete && <button onClick={()=>handleDelete(selected.id)} className="px-4 py-2 rounded-full border text-sm">Eliminar</button>}</div>
           </div>
         ) : null}
       </div>
@@ -2548,7 +2630,7 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
         </div>
       )}
       {passModal && (
-        <div role="dialog" aria-modal="true" aria-label="Desbloquear cofre" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={()=>setPassModal(false)}><div onClick={e=>e.stopPropagation()} className="bg-white rounded-2xl p-6 w-full max-w-sm"><h3 className="font-semibold">Desbloquear cofre</h3><p className="text-xs text-zinc-600 mt-1">Sem esta passphrase ninguém lê. Se a perder, perde o cofre.</p><input autoFocus type="password" value={passInput} onChange={e=>setPassInput(e.target.value)} placeholder="Passphrase" className="w-full mt-3 px-3 py-2.5 rounded-xl border text-sm"/><div className="flex justify-end gap-2 mt-4"><button onClick={()=>setPassModal(false)} className="px-4 py-2 rounded-full border text-sm">Cancelar</button><button onClick={async()=>{ const { setCofrePassphrase, decryptSecret }=await import('./lib/cofreCrypto'); const c=(selected as unknown as {cipher:never}).cipher as never; try{ const pt=await decryptSecret(c as never, passInput); setCofrePassphrase(passInput); setPlain(pt); setPassModal(false); setPassInput(''); }catch{ alert('Passphrase errada.'); } }} className="px-4 py-2 rounded-full bg-[#0B57D0] text-white text-sm">Desbloquear</button></div></div></div>
+        <div role="dialog" aria-modal="true" aria-label="Desbloquear cofre" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={()=>setPassModal(false)}><div onClick={e=>e.stopPropagation()} className="bg-white rounded-2xl p-6 w-full max-w-sm"><h3 className="font-semibold">Desbloquear cofre</h3><p className="text-xs text-zinc-600 mt-1">Sem esta passphrase ninguém lê. Se a perder, perde o cofre.</p><input autoFocus type="password" value={passInput} onChange={e=>setPassInput(e.target.value)} placeholder="Passphrase" className="w-full mt-3 px-3 py-2.5 rounded-xl border text-sm"/><div className="flex justify-end gap-2 mt-4"><button onClick={()=>setPassModal(false)} className="px-4 py-2 rounded-full border text-sm">Cancelar</button><button onClick={async()=>{ const { setCofrePassphrase, decryptSecret }=await import('./lib/cofreCrypto'); const c=(selected as unknown as {cipher:never}).cipher as never; try{ const pt=await decryptSecret(c as never, passInput); setCofrePassphrase(passInput); setPlain(pt); setPassModal(false); setPassInput(''); }catch{ setCofrePassphrase(null); alert('Passphrase errada. Tenta outra vez.'); } }} className="px-4 py-2 rounded-full bg-[#0B57D0] text-white text-sm">Desbloquear</button></div></div></div>
       )}
     </div>
   );
@@ -2609,8 +2691,12 @@ function LixeiraView({ clientesAll, tarefasAll, obrigacoesAll, contactosAll, ale
     esconder(r.tipo, r.id);
   };
   const purgar = async (r: LixeiraRegisto) => {
-    if (!confirm(`Apagar definitivamente “${r.titulo}”? Não há volta a dar.`)) return;
-    await purgarGabineteItem(r.tipo, r.id);
+    const aviso = r.tipo === 'clientes'
+      ? `Apagar definitivamente “${r.titulo}” E todos os registos ligados a ele (tarefas, obrigações, senhas do cofre, documentos)? Não há volta a dar.`
+      : `Apagar definitivamente “${r.titulo}”? Não há volta a dar.`;
+    if (!confirm(aviso)) return;
+    if (r.tipo === 'clientes') await purgarClienteDefinitivo(r.id);
+    else await purgarGabineteItem(r.tipo, r.id);
     esconder(r.tipo, r.id);
   };
 
@@ -2628,8 +2714,12 @@ function LixeiraView({ clientesAll, tarefasAll, obrigacoesAll, contactosAll, ale
         {canPurgar && entradas.length > 0 && (
           <button
             onClick={async () => {
-              if (!confirm(`Esvaziar a lixeira (${entradas.length} registos)? Não há volta a dar.`)) return;
-              for (const r of entradas) { await purgarGabineteItem(r.tipo, r.id); esconder(r.tipo, r.id); }
+              if (!confirm(`Esvaziar a lixeira (${entradas.length} registos)? Clientes apagados levam consigo os registos ligados. Não há volta a dar.`)) return;
+              for (const r of entradas) {
+                if (r.tipo === 'clientes') await purgarClienteDefinitivo(r.id);
+                else await purgarGabineteItem(r.tipo, r.id);
+                esconder(r.tipo, r.id);
+              }
             }}
             className="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-sm font-semibold hover:bg-rose-100"
           >

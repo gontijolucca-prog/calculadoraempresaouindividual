@@ -137,6 +137,12 @@ describe('permissions — cargos personalizados', () => {
     setCustomRolesCache({});
     assert.equal(can('custom:nao-existe' as const, 'ver-cofre'), false);
   });
+  it('cargo personalizado apagado não promove a contabilista', () => {
+    setCustomRolesCache({});
+    const meta = { ownerUid: 'u1', memberUids: ['u2'], members: { u2: { role: 'custom:apagado' } } };
+    assert.equal(deriveRole(meta as never, 'u2'), null);
+  });
+
   it('deriveRole reconhece o cargo personalizado do membro', () => {
     const meta = { ownerUid: 'u1', memberUids: ['u2'], members: { u2: { role: 'custom:gestor' as const } }, customRoles: { 'custom:gestor': { nome: 'Gestor', permissoes: [] } } };
     assert.equal(deriveRole(meta as never, 'u2'), 'custom:gestor');

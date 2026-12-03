@@ -83,3 +83,51 @@ describe('gabineteMerge — fusão de fichas', () => {
     assert.equal(m.email, undefined);
   });
 });
+
+describe('gabineteMerge — configuração por cliente', () => {
+  type Cfg = {
+    id: string;
+    obrigacoesAtivas?: string[];
+    mapas?: { controlo?: { id: string; labelShort: string }[]; rh?: { id: string; labelShort: string }[] };
+  };
+
+  it('une obrigações ativas quando as duas fichas têm lista', () => {
+    const r = fundirFichas<Cfg>(
+      { id: 'm', obrigacoesAtivas: ['iva'] },
+      [{ id: 'a', obrigacoesAtivas: ['iva', 'ies'] }],
+    );
+    assert.deepEqual(r.obrigacoesAtivas, ['iva', 'ies']);
+  });
+
+  it('se uma ficha não tem lista, fica "todas" (não restringe)', () => {
+    const r = fundirFichas<Cfg>(
+      { id: 'm' },
+      [{ id: 'a', obrigacoesAtivas: ['iva'] }],
+    );
+    assert.equal(r.obrigacoesAtivas, undefined);
+  });
+
+  it('se a ficha que fica tem lista e a outra não, fica "todas"', () => {
+    const r = fundirFichas<Cfg>(
+      { id: 'm', obrigacoesAtivas: ['iva'] },
+      [{ id: 'a' }],
+    );
+    assert.equal(r.obrigacoesAtivas, undefined);
+  });
+
+  it('une pilares próprios sem repetir ids', () => {
+    const r = fundirFichas<Cfg>(
+      { id: 'm', mapas: { controlo: [{ id: 'vendas', labelShort: 'Vendas' }] } },
+      [{ id: 'a', mapas: { controlo: [{ id: 'vendas', labelShort: 'Vendas' }, { id: 'compras', labelShort: 'Compras' }] } }],
+    );
+    assert.deepEqual(r.mapas?.controlo?.map(p => p.id), ['vendas', 'compras']);
+  });
+
+  it('sem configuração própria na ficha que fica, não adota a da cópia', () => {
+    const r = fundirFichas<Cfg>(
+      { id: 'm' },
+      [{ id: 'a', mapas: { controlo: [{ id: 'vendas', labelShort: 'Vendas' }] } }],
+    );
+    assert.equal(r.mapas, undefined);
+  });
+});

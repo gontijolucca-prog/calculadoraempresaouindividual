@@ -21,7 +21,7 @@ describe('mapaClientes — ordem alfabética', () => {
 });
 
 describe('mapaClientes — fantasmas duplicados', () => {
-  const base = { nif: '509123456', regimeIva: 'trimestral' as const, tipoEntidade: 'LDA' as const };
+  const base = { nif: '509123457', regimeIva: 'trimestral' as const, tipoEntidade: 'LDA' as const };
 
   it('5 cópias do mesmo NIF ficam numa linha + grupo para fundir', () => {
     const lista = [1, 2, 3, 4, 5].map(i => cli({ id: `c${i}`, nome: 'Mykola & Vasyl, Lda', ...base }));
@@ -53,16 +53,36 @@ describe('mapaClientes — fantasmas duplicados', () => {
     assert.equal(r.grupos.length, 0);
   });
 
+  it('NIF de preenchimento (123456789) nunca esconde clientes', () => {
+    const lista = [
+      cli({ id: 'a', nome: 'Cliente A', ...base, nif: '123456789' }),
+      cli({ id: 'b', nome: 'Cliente B', ...base, nif: '123456789' }),
+    ];
+    const r = clientesUnicos(lista);
+    assert.equal(r.visiveis.length, 2);
+    assert.equal(r.grupos.length, 0);
+  });
+
+  it('NIF com dígito de controlo errado nunca esconde clientes', () => {
+    const lista = [
+      cli({ id: 'a', nome: 'Cliente A', ...base, nif: '509123450' }),
+      cli({ id: 'b', nome: 'Cliente B', ...base, nif: '509123450' }),
+    ];
+    const r = clientesUnicos(lista);
+    assert.equal(r.visiveis.length, 2);
+    assert.equal(r.grupos.length, 0);
+  });
+
   it('NIF com pontuação conta como o mesmo', () => {
     const lista = [
-      cli({ id: 'a', nome: 'ACME', ...base, nif: '509 123 456' }),
+      cli({ id: 'a', nome: 'ACME', ...base, nif: '509 123 457' }),
       cli({ id: 'b', nome: 'ACME', ...base }),
     ];
     assert.equal(clientesUnicos(lista).visiveis.length, 1);
   });
 
   it('clientes apagados (lixeira) não aparecem', () => {
-    const lista = [cli({ id: 'a', nome: 'A', ...base }), cli({ id: 'b', nome: 'B', nif: '501111111', deletedAt: 9 })];
+    const lista = [cli({ id: 'a', nome: 'A', ...base }), cli({ id: 'b', nome: 'B', nif: '501111115', deletedAt: 9 })];
     const r = clientesUnicos(lista);
     assert.deepEqual(r.visiveis.map(c => c.id), ['a']);
   });
@@ -73,7 +93,7 @@ describe('mapaClientes — fantasmas duplicados', () => {
   });
 
   it('nifDigitos limpa tudo o que não é número', () => {
-    assert.equal(nifDigitos('509.123.456'), '509123456');
+    assert.equal(nifDigitos('509.123.457'), '509123457');
     assert.equal(nifDigitos(undefined), '');
   });
 });
@@ -96,13 +116,30 @@ describe('mapaClientes — filtro Gestor', () => {
     assert.ok(r.length > 0);
   });
 
+  it('não confunde nomes por substring ("Ana Silva" ≠ "Joana Silva")', () => {
+    const l = [
+      cli({ id: 'ana', nome: 'Cliente A', responsavelInterno: { nome: 'Ana Silva', initials: 'AS' } }),
+      cli({ id: 'joana', nome: 'Cliente J', responsavelInterno: { nome: 'Joana Silva', initials: 'JS' } }),
+    ];
+    const r = filtrarClientesBase(l, { gestorId: 'col_2', gestorNome: 'Ana Silva' });
+    assert.deepEqual(r.map(c => c.id), ['ana']);
+  });
+
+  it('ignora acentos e maiúsculas no nome do gestor', () => {
+    const l = [cli({ id: 'x', nome: 'X', responsavelInterno: { nome: 'João Costa', initials: 'JC' } })];
+    assert.deepEqual(
+      filtrarClientesBase(l, { gestorId: 'col_3', gestorNome: 'JOAO COSTA' }).map(c => c.id),
+      ['x'],
+    );
+  });
+
   it('ids gravados nas fichas também contam', () => {
     const r = filtrarClientesBase(lista, { gestorId: 'col_1' });
     assert.deepEqual(r.map(c => c.id), ['c']);
   });
 
   it('pesquisa por texto apanha nome, NIF, email e CAE', () => {
-    const l = [cli({ id: 'x', nome: 'Padaria Central', nif: '501222333', caes: '10711', caeDescricao: 'Panificação' })];
+    const l = [cli({ id: 'x', nome: 'Padaria Central', nif: '501222332', caes: '10711', caeDescricao: 'Panificação' })];
     assert.equal(filtrarClientesBase(l, { texto: 'padaria' }).length, 1);
     assert.equal(filtrarClientesBase(l, { texto: '501222' }).length, 1);
     assert.equal(filtrarClientesBase(l, { texto: 'panifica' }).length, 1);

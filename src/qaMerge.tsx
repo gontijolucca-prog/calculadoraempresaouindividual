@@ -19,15 +19,15 @@ const progresso = (t: string) => { const el = document.getElementById('progresso
 
 async function correr() {
   // —— Cenário A: 3 fantasmas do mesmo NIF, um com telefone, outro com email
-  const manter = cli({ id: 'qa_a1', nome: 'QA Fantasma, Lda', nif: '599999991', email: 'geral@qa.pt', createdAt: 1 });
-  const copia1 = cli({ id: 'qa_a2', nome: 'QA Fantasma, Lda', nif: '599999991', telefone: '910000000', createdAt: 2 });
-  const copia2 = cli({ id: 'qa_a3', nome: 'QA Fantasma, Lda', nif: '599999991', createdAt: 3 });
-  const outro = cli({ id: 'qa_b1', nome: 'QA Distinta, Lda', nif: '599999992', createdAt: 4 });
+  const manter = cli({ id: 'qa_a1', nome: 'QA Fantasma, Lda', nif: '599999918', email: 'geral@qa.pt', createdAt: 1 });
+  const copia1 = cli({ id: 'qa_a2', nome: 'QA Fantasma, Lda', nif: '599999918', telefone: '910000000', createdAt: 2 });
+  const copia2 = cli({ id: 'qa_a3', nome: 'QA Fantasma, Lda', nif: '599999918', createdAt: 3 });
+  const outro = cli({ id: 'qa_b1', nome: 'QA Distinta, Lda', nif: '599999926', createdAt: 4 });
   saveClientesCache([manter, copia1, copia2, outro]);
 
   progresso('passo 2: clientesUnicos');
   const u1 = clientesUnicos(listClientesCache());
-  check('fantasmas colapsam numa linha', u1.visiveis.filter(c => c.nif === '599999991').length === 1, `visíveis=${u1.visiveis.length}`);
+  check('fantasmas colapsam numa linha', u1.visiveis.filter(c => c.nif === '599999918').length === 1, `visíveis=${u1.visiveis.length}`);
   check('grupo tem 2 cópias a apagar', u1.grupos[0]?.apagar.length === 2, `apagar=${u1.grupos[0]?.apagar.length}`);
   check('ficha distinta não é tocada', u1.visiveis.some(c => c.id === 'qa_b1'));
 
@@ -45,9 +45,9 @@ async function correr() {
 
   // —— Cenário B: limpeza de fantasmas sem password
   saveClientesCache([
-    cli({ id: 'qa_c1', nome: 'QA Limpeza, Lda', nif: '599999993', createdAt: 1 }),
-    cli({ id: 'qa_c2', nome: 'QA Limpeza, Lda', nif: '599999993', createdAt: 2 }),
-    cli({ id: 'qa_c3', nome: 'QA Com Senha, Lda', nif: '599999994', createdAt: 3 }),
+    cli({ id: 'qa_c1', nome: 'QA Limpeza, Lda', nif: '599999942', createdAt: 1 }),
+    cli({ id: 'qa_c2', nome: 'QA Limpeza, Lda', nif: '599999942', createdAt: 2 }),
+    cli({ id: 'qa_c3', nome: 'QA Com Senha, Lda', nif: '599999950', createdAt: 3 }),
   ]);
   const u2 = clientesUnicos(listClientesCache());
   const candidatos = u2.grupos.flatMap(g => g.apagar);

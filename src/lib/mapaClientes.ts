@@ -10,8 +10,9 @@
  * são escondidas — podem ser clientes diferentes ainda por preencher.
  */
 import type { GabineteCliente } from './gabinete';
+import { nifDigitos, nifIdentificavel } from './nif';
 
-export const nifDigitos = (nif?: string): string => (nif ?? '').replace(/\D/g, '');
+export { nifDigitos };
 
 /** Ordem alfabética pt-PT, sem distinguir maiúsculas. */
 export function ordenarClientes<T extends { nome?: string }>(lista: T[]): T[] {
@@ -27,6 +28,16 @@ export interface ClientesUnicos<T extends GabineteCliente> {
   duplicados: T[];
   /** Grupos com 2+ fichas, para fundir de uma vez. */
   grupos: { nif: string; manter: T; apagar: T[] }[];
+}
+
+/** Nome comparável: sem acentos, minúsculas, espaços colapsados. */
+export function normalizarNome(nome?: string): string {
+  return (nome || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /** Quantos campos úteis estão preenchidos — desempate entre fichas do mesmo NIF. */
@@ -81,14 +92,15 @@ export function filtrarClientesBase<T extends GabineteCliente>(lista: T[], f: Fi
   }
 
   if (f.gestorId) {
-    const alvo = (f.gestorNome || '').toLowerCase();
+    const alvo = normalizarNome(f.gestorNome);
     list = list.filter(c => {
       const ids = [c.responsavelId, c.supervisorId, c.apoioId].filter(Boolean) as string[];
       if (ids.includes(f.gestorId!)) return true;
       if (!alvo) return false;
       const nomes = [c.responsavelInterno?.nome, c.supervisor?.nome, c.apoioAdministrativo?.nome]
         .filter(Boolean) as string[];
-      return nomes.some(n => n.toLowerCase().includes(alvo));
+      // Igualdade, não substring: "Ana Silva" não pode apanhar "Joana Silva".
+      return nomes.some(n => normalizarNome(n) === alvo);
     });
   }
 
@@ -113,7 +125,7 @@ export function clientesUnicos<T extends GabineteCliente>(lista: T[]): ClientesU
   const porNif = new Map<string, T[]>();
   for (const c of ativos) {
     const nif = nifDigitos(c.nif);
-    if (!/^\d{9}$/.test(nif)) continue;
+    if (!nifIdentificavel(nif)) continue;
     const g = porNif.get(nif);
     if (g) g.push(c); else porNif.set(nif, [c]);
   }
@@ -122,7 +134,7 @@ export function clientesUnicos<T extends GabineteCliente>(lista: T[]): ClientesU
   const grupos: { nif: string; manter: T; apagar: T[] }[] = [];
   for (const c of ativos) {
     const nif = nifDigitos(c.nif);
-    if (!/^\d{9}$/.test(nif)) { visiveis.push(c); continue; }
+    if (!nifIdentificavel(nif)) { visiveis.push(c); continue; }
     const g = porNif.get(nif)!;
     if (g.length === 1) { visiveis.push(c); continue; }
     const manter = g.reduce((acc, x) => (x === acc ? acc : melhorFicha(x, acc)), g[0]);

@@ -77,9 +77,12 @@ function calcIMTProgressivo(valor: number, tabela: IMTEscalao[]): number {
 }
 
 function ajustarTabela(tabela: IMTEscalao[], mult: number): IMTEscalao[] {
+  // As tabelas regionais escalam limites E parcelas a abater. Escalar só os
+  // limites deixava a tabela descontínua (salto de ~531 € ao passar o limite).
   return tabela.map(e => ({
     ...e,
     limite: e.limite === Infinity ? Infinity : e.limite * mult,
+    deducao: e.deducao === null ? null : e.deducao * mult,
   }));
 }
 

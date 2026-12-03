@@ -41,6 +41,17 @@ export function alternarId(ativos: string[], id: string): string[] {
  * Fichas repetidas do mesmo NIF que não têm qualquer password no cofre.
  * São as que podem ser apagadas sem perder acesso guardado.
  */
+/** Grupos de fantasmas a fundir, já sem as cópias que guardam password. */
+export function gruposFantasmaSemSenha<T extends { id: string }>(
+  grupos: { nif: string; manter: T; apagar: T[] }[],
+  idsComSenha: Iterable<string | undefined>,
+): { nif: string; manter: T; apagar: T[] }[] {
+  const comSenha = new Set([...idsComSenha].filter(Boolean) as string[]);
+  return grupos
+    .map(g => ({ ...g, apagar: g.apagar.filter(c => !comSenha.has(c.id)) }))
+    .filter(g => g.apagar.length > 0);
+}
+
 export function fantasmasSemSenha<T extends { id: string }>(
   grupos: { apagar: T[] }[],
   idsComSenha: Iterable<string | undefined>,

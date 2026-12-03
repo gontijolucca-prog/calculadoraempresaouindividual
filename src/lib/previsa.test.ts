@@ -53,6 +53,14 @@ function approx(label: string, got: number, exp: number, tol = 0.5) {
   approx('E: TA viatura c/ agravamento (+10 p.p. = 35%)', calcTAVeiculo(v, true), 3500);
 }
 
+// ── E2: fronteiras dos escalões de TA (a lei diz "inferior a") ──
+{
+  const v37500 = { id: 'b1', ano: 2025, combustivel: 'convencional' as const, custoHistorico: 37500, encargos: 10000 };
+  const v45000 = { id: 'b2', ano: 2025, combustivel: 'convencional' as const, custoHistorico: 45000, encargos: 10000 };
+  approx('E2: exatamente 37 500 € → 25% (não 8%)', calcTAVeiculo(v37500, false), 2500);
+  approx('E2: exatamente 45 000 € → 32% (não 25%)', calcTAVeiculo(v45000, false), 3200);
+}
+
 // ── F: viatura elétrica até 62 500 € → 0% de TA ──
 {
   const v = { id: 'e', ano: 2025, combustivel: 'eletrico' as const, custoHistorico: 50000, encargos: 8000 };
@@ -130,6 +138,20 @@ import { reavaliar3PPC } from './previsaCalc';
   const r = reavaliar3PPC(s, 3200);
   if (r.tipo !== 'pagar' || r.valor !== 3200) { fails++; console.error(`✗ PPC pagar: ${r.tipo}`); }
   else console.log('✓ PPC 3.º pago integralmente (diferença ≥ normal)');
+}
+
+// ── PPC: compara com o IRC liquidado, não com as tributações autónomas ──
+{
+  const s = defaultPreviSaState();
+  s.isPME = true; s.regime = 'geral'; s.useRaiCalc = false; s.c701_rai = 40000;
+  s.volumeNegocios = 400000; s.retencoesFonte = 1000; s.periodo = 2026;
+  s.ta_despNaoDocPrincipal = 10000; // +5 000 € de TA
+  s.ppcPago1 = true; s.ppcPago2 = true;
+  const calc = calculate(s);
+  if (Math.abs(calc.c358 - 6000) > 1 || calc.taTotal < 4000) { fails++; console.error('✗ PPC-TA: cenário inesperado'); }
+  const r = reavaliar3PPC(s, 3200); // pagos 6400 ≥ IRC 6000 → suspender
+  if (r.tipo !== 'suspender') { fails++; console.error(`✗ PPC-TA: esperado suspender, obteve ${r.tipo} (${r.valor})`); }
+  else console.log('✓ PPC 3.º suspenso pelo IRC, sem contar a TA');
 }
 
 // PPC arredondamento por excesso: total 9600 → 3200 cada (já exato)

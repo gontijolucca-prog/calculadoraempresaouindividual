@@ -2,7 +2,7 @@
 import {
   resolverPilarLegado, correspondeCelula, obterObrigacaoCelula, estadoCelula,
   deduplicarCelulas, identidadeCelula,
-  proximoEstado, construirObrigacaoDaCelula, chaveCelula, type CellKey,
+  proximoEstado, construirObrigacaoDaCelula, chaveCelula, mesPermitidoNaCelula, type CellKey,
 } from './mapaCelulas';
 import type { Obrigacao } from './gabinete';
 
@@ -183,8 +183,6 @@ const dmrSs = PIP('dmr_ss', ['ss']);
   ok('S: vencimento em fevereiro', d.getMonth() === 1);
 }
 
-if (fails > 0) { console.error(`\n${fails} falha(s)`); process.exit(1); }
-console.log('\nTodos os testes de célula passaram.');
 
 
 // ── K: periodo manda, não o vencimento (bug da célula seguinte)
@@ -199,7 +197,6 @@ console.log('\nTodos os testes de célula passaram.');
   ok('K: legado sem periodo usa o vencimento', correspondeCelula(legado, kFev, ['iva']));
 }
 
-process.exit(fails ? 1 : 0);
 
 // ── Q: IVA trimestral pertence à célula do fim do trimestre, não ao vencimento
 {
@@ -218,3 +215,21 @@ process.exit(fails ? 1 : 0);
   const d = new Date(p.vencimento);
   ok('R: vencimento em maio', d.getMonth() === 4);
 }
+
+// ── S: pilar trimestral só grava nas células de fecho
+{
+  const tri = { id: 'iva_tri', label: 'IVA Trimestral', labelShort: 'IVA Trim.', labelFull: 'IVA Trimestral', tipos: ['iva' as const] };
+  ok('S: janeiro não é célula de fecho', !mesPermitidoNaCelula(tri, 1));
+  ok('S: fevereiro não é célula de fecho', !mesPermitidoNaCelula(tri, 2));
+  ok('S: março é célula de fecho', mesPermitidoNaCelula(tri, 3));
+  ok('S: junho/setembro/dezembro são de fecho', [6, 9, 12].every(m => mesPermitidoNaCelula(tri, m)));
+  const mensal = { id: 'iva', label: 'IVA', labelShort: 'IVA', labelFull: 'IVA', tipos: ['iva' as const] };
+  ok('S: pilar mensal aceita qualquer mês', mesPermitidoNaCelula(mensal, 1) && mesPermitidoNaCelula(mensal, 12));
+  ok('S: construir num mês errado não devia ser chamado, mas grava T1', construirObrigacaoDaCelula(
+    { clienteId: 'c1', mapa: 'quadro', refId: 'iva_tri', ano: 2026, mes: 1 }, tri, { id: 'c1', nome: 'C' },
+  ).periodo === '2026-T1');
+}
+
+if (fails > 0) { console.error(`\n${fails} falha(s)`); process.exit(1); }
+console.log('\nTodos os testes de célula passaram.');
+process.exit(0);

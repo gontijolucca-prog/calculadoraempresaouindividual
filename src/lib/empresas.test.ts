@@ -188,9 +188,9 @@ describe('migrateLegacyProfileIfNeeded', () => {
 describe('dedupeByNif', () => {
   it('mesmo NIF fica o mais recente', () => {
     const out = dedupeByNif([
-      mkEmp({ id: 'old', nif: '123456789', updatedAt: 100 }),
-      mkEmp({ id: 'new', nif: '123 456 789', updatedAt: 200 }),
-      mkEmp({ id: 'other', nif: '987654321', updatedAt: 50 }),
+      mkEmp({ id: 'old', nif: '500123454', updatedAt: 100 }),
+      mkEmp({ id: 'new', nif: '500 123 454', updatedAt: 200 }),
+      mkEmp({ id: 'other', nif: '519999991', updatedAt: 50 }),
     ]);
     assert.deepEqual(out.map(e => e.id).sort(), ['new', 'other']);
   });
@@ -204,8 +204,8 @@ describe('dedupeByNif', () => {
 describe('mergeEmpresasUnion', () => {
   it('junta por id (mais recente vence) e colapsa NIFs', () => {
     const out = mergeEmpresasUnion([
-      [mkEmp({ id: 'x', nif: '111222333', nome: 'Velho', updatedAt: 10 })],
-      [mkEmp({ id: 'x', nif: '111222333', nome: 'Novo', updatedAt: 20 }), mkEmp({ id: 'y', nif: '', updatedAt: 5 })],
+      [mkEmp({ id: 'x', nif: '512345678', nome: 'Velho', updatedAt: 10 })],
+      [mkEmp({ id: 'x', nif: '512345678', nome: 'Novo', updatedAt: 20 }), mkEmp({ id: 'y', nif: '', updatedAt: 5 })],
       null as never, // lixo tolerado
     ]);
     assert.equal(out.length, 2);

@@ -5,6 +5,7 @@ import type { OfficeSettings, EntidadeOutorgante } from './lib/officeSettings';
 import { officeSettingsAreComplete } from './lib/officeSettings';
 import type { HonorariosConfig, TipoEntidadeCliente } from './lib/honorarios';
 import { criarBackupGabinete, descarregarBackup, validarBackup, restaurarBackupGabinete, resumoBackup } from './lib/backupGabinete';
+import { loadOfficeSettings } from './lib/officeSettings';
 import { downloadHonorariosExcel } from './lib/honorariosExcel';
 
 interface Props {
@@ -97,7 +98,7 @@ export default function OfficeSettingsView({ office, onOfficeChange, honorarios,
         {tab === 'honorarios' && (
           <HonorariosForm config={honorarios} onChange={onHonorariosChange} />
         )}
-        {tab === 'backup' && <BackupForm />}
+        {tab === 'backup' && <BackupForm onRestored={(s) => onOfficeChange(s)} />}
       </div>
     </motion.div>
   );
@@ -322,7 +323,7 @@ function EscritorioForm({ office, onChange }: { office: OfficeSettings; onChange
   );
 }
 
-function BackupForm() {
+function BackupForm({ onRestored }: { onRestored: (s: OfficeSettings) => void }) {
   const [aGerar, setAGerar] = useState(false);
   const [aRestaurar, setARestaurar] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'erro'; texto: string } | null>(null);
@@ -364,7 +365,9 @@ function BackupForm() {
     setMsg(null);
     try {
       const r = await restaurarBackupGabinete(previsto.backup);
-      setMsg({ kind: 'ok', texto: `${r.importados} registo(s) restaurados e ${r.empresas} cliente(s) na carteira. A sincronização continua em segundo plano.` });
+      // O restauro repõe também as definições do escritório: refletir já no ecrã.
+      onRestored(loadOfficeSettings());
+      setMsg({ kind: 'ok', texto: `${r.importados} registo(s) restaurados e ${r.empresas} empresa(s) na carteira. A sincronização continua em segundo plano.` });
       setPrevisto(null);
       setNomeFicheiro('');
       if (inputRef.current) inputRef.current.value = '';

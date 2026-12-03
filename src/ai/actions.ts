@@ -117,9 +117,14 @@ export function parseReply(reply: string): { text: string; actions: BotAction[] 
   return { text: text || (actions.length ? 'Com certeza.' : reply.trim()), actions };
 }
 
+const PATHS_PROIBIDOS = new Set(['__proto__', 'prototype', 'constructor']);
+
 /** Deep-set imutável por caminho com pontos (ex.: "custos.mercadorias"). */
 export function setByPath<T extends Record<string, any>>(obj: T, path: string, value: unknown): T {
-  const keys = path.split('.');
+  // O caminho vem do modelo: nunca pode tocar no protótipo nem injetar chaves
+  // especiais. Sem guarda, um caminho como "__proto__.x" alterava a herança.
+  const keys = String(path || '').split('.').map(k => k.trim()).filter(Boolean);
+  if (!keys.length || keys.some(k => PATHS_PROIBIDOS.has(k))) return obj;
   const clone: any = Array.isArray(obj) ? [...(obj as any)] : { ...obj };
   let cur = clone;
   for (let k = 0; k < keys.length - 1; k++) {

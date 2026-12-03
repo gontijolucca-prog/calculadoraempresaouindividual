@@ -75,5 +75,17 @@ function is(label: string, got: unknown, exp: unknown) {
   is('H: sem benefício jovem', r.isentoJovem, false);
 }
 
+// ── I: Madeira — tabela regional escala limites e deduções (continuidade) ──
+{
+  const limiteHppMadeira = 106346 * 1.25; // 132 932,50 €
+  const noLimite = calcIMT(limiteHppMadeira, 'hpp', 'madeira', true, 40);
+  approx('I: Madeira no limite do 1.º escalão = 0', noLimite.imt, 0);
+  const acima = calcIMT(limiteHppMadeira + 0.01, 'hpp', 'madeira', true, 40);
+  approx('I: Madeira logo acima do limite = ~0 (sem salto)', acima.imt, 0, 1);
+  const meio = calcIMT(140000, 'hpp', 'madeira', true, 40);
+  // 2% × 140 000 − 2 126,92×1,25 (2 658,65) = 141,35 €
+  approx('I: Madeira 2.º escalão com dedução escalada', meio.imt, 141.35);
+}
+
 if (fails) { console.error(`\n${fails} caso(s) FALHARAM`); process.exit(1); }
 else console.log('\nTodos os casos golden de IMT passaram.');

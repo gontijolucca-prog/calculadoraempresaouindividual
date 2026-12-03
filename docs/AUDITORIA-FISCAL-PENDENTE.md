@@ -174,3 +174,25 @@ Motor novo `src/lib/enquadramento2026.ts` + vista "Análise completa" no simulad
 - [ ] **Dividendos:** 28% liberatória sobre a parte distribuída; % de lucro retido é input. Sem englobamento opcional modelado.
 - [ ] **Obrigações declarativas/ano:** contagens são ordens de grandeza (ENI simpl.: Mod3+4×SS+IVA; sociedade: Mod22+IES+12×DMR+IVA) — **não exaustivo, rever**.
 - [ ] **CAE → categoria do art. 31.º (sugestão automática):** ao escolher o CAE, a app sugere a categoria do coeficiente quando a lei é explícita — códigos de 4 dígitos da tabela do art. 151.º → 0,75 (al. b)); CAE de agricultura (01–03), indústria (05–33), utilities (35–39), comércio (45–47) e alojamento/restauração (55–56) → 0,15 (al. a)). Construção, transportes e serviços genéricos ficam **sem sugestão** (não há base legal para adivinhar). **Confirmar com a Sandrine:** (1) se a leitura do CAE para “vendas de mercadorias e produtos” está correta em cada divisão; (2) se faz sentido sugerir 0,35 (“outros serviços”) para os CAE de serviços não listados — por agora a app não sugere nada nesses casos.
+
+## Revisão de lógica — 03-12-2026 (corrigido vs pendente)
+
+### Corrigido (com teste)
+- [x] **SS de independente:** o teto de 12×IAS era aplicado aos serviços e às vendas em separado (duplicava o máximo). Passa a ser um só teto sobre a base total. `enquadramento2026.test.ts` E.
+- [x] **SS 1.º ano:** isenção do art. 164.º CRCSPSS não era aplicada no enquadramento (o simulador fiscal já isentava). `ssIndependente(rend, 1)` → 0. Teste F.
+- [x] **IRC simplificado:** subsídios à exploração não entravam na matéria coletável (coeficiente 0,30 existia nos parâmetros mas não era usado). Teste G.
+- [x] **IRS do gerente (enquadramento):** dedução específica fixa em vez de `max(dedução, contribuições SS)`, ao contrário do simulador fiscal. Corrigido.
+- [x] **TA de viaturas (`previsaCalc`):** limites usavam `<=`; a lei diz "inferior a 37.500" / "≥45.000". Fronteiras corrigidas. Teste E2.
+- [x] **PAC:** calculado sobre o lucro antes de prejuízos; passa a usar a mesma base das derramas (lucro tributável após prejuízos).
+- [x] **3.º PPC:** comparação usava `c358 + TA`; passa a usar só o IRC liquidado (`c358`). Teste novo em `previsa.test.ts`.
+- [x] **IMT Madeira/Açores:** a tabela regional escalava os limites mas não as parcelas a abater (salto de ~531 € no limite). Corrigido. Teste I em `imt.test.ts`.
+
+### A validar com a Sandrine (não alterado para não inventar regra)
+- [ ] **Salário do gerente na Lda:** o simulador assume `bruto = necessidade / 0,70` e soma `necessidade × 12` ao líquido, em vez de resolver o bruto que dá exatamente a necessidade depois de SS+IRS. A comparação ENI/Lda pode estar otimista/pessimista conforme o rendimento.
+- [ ] **PPC estimado no simulador fiscal:** usa 25% do IRS do próprio ano como provisão; a regra do art. 105.º é 80%/95% do imposto do ano anterior. Confirmar se é só uma provisão de tesouraria (e ajustar o texto) ou se deve mudar o cálculo.
+- [ ] **IRS Jovem no salário:** o simulador mensal reduz a base e recalcula, sem re-englobar a parte isenta para a taxa; o motor de IRS já faz o cálculo correto. Confirmar qual é a referência.
+- [ ] **Mínimo de existência** não é aplicado nas estimativas anuais do salário/fiscal/enquadramento (o motor de IRS aplica).
+- [ ] **IVA trimestral no Quadro Resumo:** a linha "IVA" é mensal (12 células) mesmo para clientes com regime trimestral; o calendário fiscal gera obrigações `2026-Tn`. Só pilares com "trimestral" no nome gravam em mar/jun/set/dez (agora bloqueado nos outros meses). Decidir se o quadro deve mudar para colunas trimestrais por cliente.
+- [ ] **IVA em viaturas comerciais:** aquisição a 50% e manutenção/combustível a 100% (ou 50% conforme atividade) — confirmar a regra por classificação (mercadorias vs misto) e alinhar o leasing.
+- [ ] **Crédito de IVA:** o saldo é truncado a 0 (`max(0, liquidado − dedutível)`), escondendo IVA a recuperar.
+- [ ] **Limite de 75% dos prejuízos:** aplicado ao saldo total quando `limiteMaisPP` está ligado; os 75% só valem para prejuízos de 2020/2021 (por ano de origem).

@@ -12,9 +12,9 @@
  * (uid/credenciais pertencem às contas, não ao gabinete).
  */
 import { fetchAll, guardarRegistoGabinete } from './gabinete';
-import { listEmpresas, loadEmpresasFromFirestore, type EmpresaRecord } from './empresas';
+import { listEmpresas, loadEmpresasFromFirestore, saveEmpresas, type EmpresaRecord } from './empresas';
 import { getActiveGabineteId, getGabineteMeta } from './gabinetes';
-import { loadOfficeSettings, type OfficeSettings } from './officeSettings';
+import { loadOfficeSettings, saveOfficeSettings, type OfficeSettings } from './officeSettings';
 
 export const BACKUP_FORMATO = 'estudo360-backup';
 export const BACKUP_VERSAO = 1;
@@ -34,6 +34,9 @@ export const BACKUP_COLS = [
   'modelos',
   'envios',
   'tempos',
+  // meta guarda o catálogo de obrigações/pilares personalizados — sem isto, um
+  // restauro deixava as células dessas linhas invisíveis.
+  'meta',
 ] as const;
 
 export type BackupCol = (typeof BACKUP_COLS)[number];
@@ -155,6 +158,31 @@ export function validarBackup(dados: unknown): ValidacaoBackup {
   return { ok: true, backup: b as GabineteBackup };
 }
 
+/**
+ * Uma cópia de segurança recupera a carteira SEM apagar o que já existe: junta
+ * por id, adiciona o que falta e mantém a versão local quando o id já existe
+ * (pode ter edições mais recentes). Nunca cria registos sem id.
+ */
+export function mesclarEmpresasRestauro(
+  existentes: EmpresaRecord[],
+  backup: EmpresaRecord[],
+): { lista: EmpresaRecord[]; adicionadas: number } {
+  const byId = new Map<string, EmpresaRecord>();
+  for (const e of existentes) if (e?.id) byId.set(e.id, e);
+  let adicionadas = 0;
+  for (const b of backup) {
+    if (!b?.id || byId.has(b.id)) continue;
+    byId.set(b.id, b);
+    adicionadas++;
+  }
+  return { lista: [...byId.values()], adicionadas };
+}
+
+/** `deletedAt` só se preserva quando a cópia é do mesmo gabinete. */
+export function preservarLixeira(backupGabineteId: string | undefined, atualId: string): boolean {
+  return !!backupGabineteId && backupGabineteId === atualId;
+}
+
 export interface ResultadoRestauro {
   importados: number;
   porColecao: Record<string, number>;
@@ -162,14 +190,15 @@ export interface ResultadoRestauro {
 }
 
 /**
- * Escreve o conteúdo no gabinete ativo.
- * `substituir` remove do cache os registos que não existem na cópia (o
- * servidor só perde os que forem apagados explicitamente, por isso é preciso
- * confirmar antes na UI).
+ * Escreve o conteúdo no gabinete ativo, por junção:
+ *  - coleções: cada registo da cópia substitui o de mesmo id;
+ *  - carteira: adiciona as empresas que faltam, mantém as atuais;
+ *  - escritório: aplica os campos que a cópia traz;
+ *  - Lixeira: preservada apenas quando a cópia é do mesmo gabinete.
+ * Nada é apagado por um restauro.
  */
 export async function restaurarBackupGabinete(
   backup: GabineteBackup,
-  opcoes: { substituir?: boolean } = {},
 ): Promise<ResultadoRestauro> {
   const gabineteId = getActiveGabineteId();
   if (!gabineteId) throw new BackupError('Não há um gabinete ativo. Escolha um gabinete primeiro.');
@@ -179,6 +208,9 @@ export async function restaurarBackupGabinete(
 
   const porColecao: Record<string, number> = {};
   let importados = 0;
+  // Cópia do mesmo gabinete: a Lixeira faz parte do estado e é preservada.
+  // Cópia de outro gabinete: `deletedAt` não viaja (os ids são de outro sítio).
+  const mesmoGabinete = preservarLixeira(backup.gabinete?.id, gabineteId);
 
   for (const col of BACKUP_COLS) {
     const lista = backup.colecoes?.[col];
@@ -186,16 +218,31 @@ export async function restaurarBackupGabinete(
     for (const item of lista) {
       const registo = item as Record<string, unknown>;
       const id = String(registo.id);
-      // Nunca copiar `deletedAt` de outro gabinete: um registo apagado na
-      // origem voltaria apagado aqui e pareceria perdido.
-      const { deletedAt: _ignorado, ...semLixeira } = registo;
-      guardarRegistoGabinete(col, id, semLixeira);
+      if (mesmoGabinete) {
+        guardarRegistoGabinete(col, id, registo);
+      } else {
+        const { deletedAt: _ignorado, ...semLixeira } = registo;
+        guardarRegistoGabinete(col, id, semLixeira);
+      }
     }
     porColecao[col] = lista.length;
     importados += lista.length;
   }
 
-  return { importados, porColecao, empresas: backup.empresas?.length ?? 0 };
+  // Carteira de clientes: reposta por junção, sem apagar empresas atuais.
+  let empresas = listEmpresas().length;
+  if (Array.isArray(backup.empresas) && backup.empresas.length) {
+    const { lista, adicionadas } = mesclarEmpresasRestauro(listEmpresas(), backup.empresas);
+    if (adicionadas > 0) saveEmpresas(lista);
+    empresas = lista.length;
+  }
+
+  // Definições do escritório: só os campos presentes na cópia.
+  if (backup.escritorio && typeof backup.escritorio === 'object') {
+    saveOfficeSettings({ ...loadOfficeSettings(), ...backup.escritorio });
+  }
+
+  return { importados, porColecao, empresas };
 }
 
 /** Resumo legível para a UI, sem listar tudo. */
@@ -215,6 +262,7 @@ export function resumoBackup(backup: GabineteBackup): Array<{ label: string; val
     modelos: 'Modelos de comunicação',
     envios: 'Envios',
     tempos: 'Tempos',
+    meta: 'Catálogo de obrigações e pilares',
   };
   return Object.entries(backup.contagens || {})
     .filter(([, n]) => typeof n === 'number')

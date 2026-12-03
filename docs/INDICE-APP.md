@@ -70,11 +70,61 @@ Serve para testar sem esquecer nenhum sítio.
 - Teste de estrutura: `src/lib/guiasEstrutura.test.ts`.
 - Verificação ao vivo: os 106 alvos têm de existir no ecrã correspondente (ver `docs/QA-GUIAS.md`).
 
-## 6. Verificação automática
+## 6. Dados — onde fica o quê
+
+### No browser (localStorage)
+
+| Chave (prefixo `estudo360:v1:`) | Âmbito | Conteúdo |
+|---|---|---|
+| `empresas:<gabinete>` | gabinete | Carteira de empresas + simulações + SAF-T |
+| `currentEmpresaId:<gabinete>` | gabinete | Empresa ativa |
+| `gabinete:<gabinete>:<coleção>` | gabinete | `clientes`, `obrigacoes`, `tarefas`, `cofre`, `colaboradores`, `documentos`, `actas`, `conversas`, `envios`, `tempos`, `meta` |
+| `gabinete:activeId` | conta | Gabinete escolhido |
+| `officeSettings` / `honorariosConfig` | conta | Identidade e preços do escritório |
+| `clientProfile` | conta (legado) | Perfil do cliente antes do multi-empresa — só fallback |
+| `auditQueue` / `syncOutbox` | conta | Fila de auditoria e escritas offline |
+
+### Firestore
+
+- `empresas/{uid}` — carteira (SAF-T não viaja: limite de 1 MiB).
+- `gabinetes/{id}` — metadados, membros, cargos personalizados.
+- `gabinete/{gabineteId}/{coleção}` — as coleções operacionais acima + `alertasGeral`, `contactosGeral`, `ocorrencias`, `modelos`.
+- `ai_suggestions` — sugestões do AI Contabilista para revisão.
+
+## 7. Permissões (matriz)
+
+| Ação | Admin | Contabilista | Estagiária |
+|---|---|---|---|
+| Trabalho do dia (tarefas, contactos, documentos) | ✓ | ✓ | ✓ |
+| Criar/editar clientes | ✓ | ✓ | — |
+| Gerir obrigações e mapas | ✓ | ✓ | — |
+| Ver cofre | ✓ | ✓ | — |
+| Editar cofre | ✓ | ✓ | — |
+| Apagar / restaurar | ✓ | ✓ | — |
+| Apagar definitivamente (Lixeira) | ✓ | — | — |
+| Gerir equipa / acessos / gabinete | ✓ | — | — |
+
+Cargos personalizados (`custom:*`) usam a lista de permissões gravada no
+gabinete. Se o cargo já não existir, o utilizador fica **sem cargo** (nunca cai
+em contabilista). Código: `lib/permissions.ts`; teste: `permissions.test.ts`.
+
+## 8. Invariantes e QA
+
+- **`docs/QA-LOGICA.md`** — 26 regras que a app tem de cumprir, com o teste de
+  cada uma e o que ainda aguarda a contabilista.
+- **`docs/QA-GUIAS.md`** — como verificar os 106 passos dos 31 guias.
+- **`docs/QA-FANTASMAS.md`** — teste de integração `qa-merge.html` (clientes
+  fantasma) no browser.
+
+## 9. Verificação automática
 
 ```bash
-npm test          # 30 grupos de testes
-npm run build     # build de produção
+npx tsc --noEmit  # tipos
+npm test          # todos os ficheiros *.test.ts (lib, deck, functions)
+npx vite build    # build de produção
 ```
 
-QA no navegador: `qa-merge.html` (clientes fantasma) — ver `docs/QA-FANTASMAS.md`.
+Testes novos desta revisão: `nif`, `agendaCalendario`, `simsPersistencia`,
+`tarefaEdit`, `lixeira`, `aiActions`, `cofreDedupe` (sites), `mapaCelulas`
+(fronteiras trimestrais), `imt` (Madeira), `enquadramento2026` (SS/subsídios),
+`previsa` (TA/PPC), `backupGabinete` (restauro por junção).

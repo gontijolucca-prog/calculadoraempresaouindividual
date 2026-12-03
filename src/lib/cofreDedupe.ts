@@ -75,6 +75,10 @@ export function gruposCofreDuplicadas<T extends CofreItemMin>(entradas: T[]): Co
     // Utilizadores diferentes = contas diferentes, não são duplicados.
     const users = new Set(lista.map((e) => norm(e.username)).filter(Boolean));
     if (users.size > 1) continue;
+    // Sites diferentes com o mesmo título = serviços diferentes. Apagar um
+    // deles podia perder a única password desse serviço.
+    const urls = new Set(lista.map((e) => norm(e.url)).filter(Boolean));
+    if (urls.size > 1) continue;
 
     const ordenadas = [...lista].sort((a, b) => {
       const diff = pontuacao(b) - pontuacao(a);
