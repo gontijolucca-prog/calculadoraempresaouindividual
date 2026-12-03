@@ -54,7 +54,10 @@ const base: FinanciamentoInput = {
   const leasing = calcularModo('leasing', base);
   const renting = calcularModo('renting', { ...base, incluiManutencao: true, incluiSeguro: true });
   ok('C: leasing tem mensalidade', leasing.mensalidade > 0);
-  ok('C: renting inclui serviços → mensalidade calculada igual, mas custo extra menor', renting.custoTotal <= leasing.custoTotal + 1);
+  // Renting com serviços incluídos: a mensalidade sobe (não são grátis) e o
+  // total excede o leasing exatamente pelo custo desses serviços no prazo.
+  approx('C: serviços incluídos pagam-se na renda (total igual)', renting.custoTotal, leasing.custoTotal, 1);
+  ok('C: mensalidade do renting é maior', renting.mensalidade > leasing.mensalidade);
   // Num ligeiro comercial, a renda com fatura discriminada dá IVA; sem discriminar não dá.
   const comercial = { ...base, fiscal: { category: 'comercial' as const, engineType: 'diesel' } };
   const comDiscrim = calcularModo('leasing', { ...comercial, rentingDiscriminada: true });

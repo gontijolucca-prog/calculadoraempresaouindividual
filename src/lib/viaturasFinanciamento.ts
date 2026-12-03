@@ -174,11 +174,15 @@ export function calcularModo(modo: ModoAquisicao, input: FinanciamentoInput): Fi
     taBaseAnual = v.totalEncsTA;
   } else {
     const manual = input.mensalidadeManual && input.mensalidadeManual > 0 ? input.mensalidadeManual : 0;
-    const mensalidadeCalculada = pmt(precoBruto, entrada, input.tanPercent, n, residual);
+    const pmtVeiculo = pmt(precoBruto, entrada, input.tanPercent, n, residual);
+    // Se a renda inclui manutenção/seguro, esses serviços fazem parte da
+    // mensalidade — antes eram excluídos dos encargos e ficavam "grátis".
+    const servicosMensais = ((incluiManut ? input.maintenanceCost : 0) + (incluiSeguro ? input.insuranceCost : 0)) / 12;
+    const mensalidadeCalculada = pmtVeiculo + servicosMensais;
     mensalidade = manual || mensalidadeCalculada;
     cashInicial = entrada;
     custoTotal = entrada + mensalidade * n + residual + encargosPrazo;
-    jurosTotais = Math.max(0, mensalidade * n + residual - (precoBruto - entrada));
+    jurosTotais = Math.max(0, pmtVeiculo * n + residual - (precoBruto - entrada));
     const rendaNaoIva = mensalidade * n;
     ivaDedutivel = (rendaNaoIva / (1 + IVA)) * IVA * ivaRendaDedutivel(viaturaInput, discrim) + enc.ivaOperacional * anos;
     // Renda aceite limitada pela depreciação fiscal do prazo (as rendas substituem a depreciação).
