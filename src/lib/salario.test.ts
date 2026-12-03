@@ -118,5 +118,14 @@ const run = (p: Partial<SalarioParams> = {}) => calcSalarioLiquido({ ...base, ..
   approx('H: acerto = estimado − retido', r.acertoEstimado, r.irsAnualEstimado - r.retencaoAnual);
 }
 
+// ── Caso I: mínimo de existência (14×SMN) nunca é tributado ──
+{
+  const noMinimo = run({ salarioBruto: 920 }); // 920 × 14 = 12 880
+  approx('I: salário no mínimo de existência → IRS anual 0', noMinimo.irsAnualEstimado, 0);
+  const acima = run({ salarioBruto: 1000 }); // 14 000 → no máximo 1 120 de IRS
+  const ok = acima.irsAnualEstimado <= 14000 - 12880 + 0.01;
+  eq('I: acima do mínimo paga só o excedente', ok, true);
+}
+
 if (fails) { console.error(`\n${fails} caso(s) FALHARAM`); process.exit(1); }
 else console.log('\nTodos os casos golden de Salário passaram.');

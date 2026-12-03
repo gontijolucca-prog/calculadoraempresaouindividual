@@ -33,11 +33,14 @@ const base: FinanciamentoInput = {
 {
   const compra = calcularModo('compra', base);
   is('B: compra sem mensalidade', compra.mensalidade, 0);
-  approx('B: compra cash inicial = preço', compra.cashInicial, 30000, 0.01);
-  approx('B: compra custo = preço + encargos 5 anos', compra.custoTotal, 30000 + (1230 + 500 + 1230) * 5, 1);
+  // preço 30 000 sem IVA → desembolso 36 900 (IVA não dedutível num ligeiro a gasóleo)
+  approx('B: compra cash inicial = preço + IVA', compra.cashInicial, 36900, 0.01);
+  approx('B: compra custo = preço c/ IVA + encargos 5 anos', compra.custoTotal, 36900 + (1230 + 500 + 1230) * 5, 1);
+
+  approx('B: custo líquido inclui o IVA não dedutível', compra.custoLiquido, compra.custoTotal - compra.ivaDedutivel, 0.01);
 
   const credito = calcularModo('credito', base);
-  approx('B: crédito mensalidade', credito.mensalidade, 463.9, 0.6);
+  approx('B: crédito mensalidade (capital c/ IVA)', credito.mensalidade, 597.38, 0.6);
   approx('B: crédito cash inicial = entrada', credito.cashInicial, 6000, 0.01);
   ok('B: crédito custa mais que a compra', credito.custoTotal > compra.custoTotal);
   ok('B: crédito tem juros', credito.jurosTotais > 3000);

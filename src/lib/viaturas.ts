@@ -87,6 +87,13 @@ export function calcViatura(s: ViaturaInput): ViaturaResult {
   // Renting: se fatura não discriminada, nada é dedutível
   if (ivaRegime === 'leasing' && rentingDiscriminada === false) ivaAquisicaoDedRate = 0;
   const ivaAquisicaoDedutivel = totalIvaAquisicao * ivaAquisicaoDedRate;
+  // Custo para TA e amortização: o IVA que NÃO é dedutível faz parte do custo
+  // de aquisição. Com o preço só líquido, um diesel de 40 000 € (IVA 0%
+  // dedutível) era tratado como 40 000 € em vez de 49 200 €.
+  // Em leasing o veículo não é adquirido — mantém-se o valor da renda/base.
+  const custoAquisicaoTA = ivaRegime === 'normal'
+    ? price + totalIvaAquisicao * (1 - ivaAquisicaoDedRate)
+    : price;
 
   let maintIvaDedRate = 0;
   if (isExemptActivityIva || isComercialIsento) {
@@ -126,8 +133,8 @@ export function calcViatura(s: ViaturaInput): ViaturaResult {
   if (isExemptTAActivity) limit = Infinity;
   if (isComercialIsento) limit = Infinity;
 
-  const depAnualTotal = price * 0.25;
-  const depAceite = limit === Infinity ? depAnualTotal : Math.min(price, limit) * 0.25;
+  const depAnualTotal = custoAquisicaoTA * 0.25;
+  const depAceite = limit === Infinity ? depAnualTotal : Math.min(custoAquisicaoTA, limit) * 0.25;
   const depNaoAceite = Math.max(0, depAnualTotal - depAceite);
 
   let taRate = 0;
@@ -150,20 +157,20 @@ export function calcViatura(s: ViaturaInput): ViaturaResult {
       if (engineType === 'electric' || engineType === 'hydrogen') {
         taRate = 0;
       } else if (phevValid) {
-        taRate = price < 30000 ? 0.05 : 0.10;
+        taRate = custoAquisicaoTA < 30000 ? 0.05 : 0.10;
       } else if (isGnv || engineType === 'lpg') {
-        taRate = price < 30000 ? 0.075 : 0.15;
+        taRate = custoAquisicaoTA < 30000 ? 0.075 : 0.15;
       } else {
-        taRate = price < 30000 ? 0.10 : 0.20;
+        taRate = custoAquisicaoTA < 30000 ? 0.10 : 0.20;
       }
     } else {
       // IRC: 3 escalões; PHEV e GNV reduzidas; elétrico 10% acima 62.5k
       if (engineType === 'electric' || engineType === 'hydrogen') {
-        taRate = price > 62500 ? 0.10 : 0;
+        taRate = custoAquisicaoTA > 62500 ? 0.10 : 0;
       } else if (phevValid || isGnv) {
-        taRate = price < 37500 ? 0.025 : (price < 45000 ? 0.075 : 0.15);
+        taRate = custoAquisicaoTA < 37500 ? 0.025 : (custoAquisicaoTA < 45000 ? 0.075 : 0.15);
       } else {
-        taRate = price < 37500 ? 0.08 : (price < 45000 ? 0.25 : 0.32);
+        taRate = custoAquisicaoTA < 37500 ? 0.08 : (custoAquisicaoTA < 45000 ? 0.25 : 0.32);
       }
       if (s.agravamentoTA && taRate > 0) taRate += 0.10;
     }
@@ -172,7 +179,7 @@ export function calcViatura(s: ViaturaInput): ViaturaResult {
     taValue = 0;
   }
 
-  const isElecTaxed = (engineType === 'electric' || engineType === 'hydrogen') && price > 62500 && !exemptTA && regime === 'irc';
+  const isElecTaxed = (engineType === 'electric' || engineType === 'hydrogen') && custoAquisicaoTA > 62500 && !exemptTA && regime === 'irc';
   return {
     ivaAquisicaoDedutivel,
     ivaRecupManutencao,

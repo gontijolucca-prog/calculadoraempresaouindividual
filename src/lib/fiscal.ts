@@ -210,7 +210,10 @@ export function compararEniLda(i: FiscalInput): FiscalResult {
   const depsDeduction = calcDependentsDeduction(i.nrDependentes);
   const eniIRS = Math.max(0, eniIRS_Total - eniIRS_Current - depsDeduction);
 
-  const ppc = eniIRS * 0.25;
+  // PPC do ano seguinte: 80% do imposto deste ano (VN ≤ 500 k€), em 3
+  // prestações. Não é 25% — esse valor não corresponde a nenhuma regra e
+  // subestimava a tesouraria. Acerta-se na declaração anual.
+  const ppc = eniIRS * 0.80;
   const retencaoFonte = i.isServices ? i.rev * 0.115 : 0;
   const eniNet = i.rev - costsEniOutPocket - eniSS - eniIRS;
   const eniCashFlow = eniNet - totalInv;
@@ -221,7 +224,11 @@ export function compararEniLda(i: FiscalInput): FiscalResult {
   const ldaSSCompany = grossSalaryYr * SS_RATE_EMPLOYER; // 23,75%
   const ldaSSManager = grossSalaryYr * SS_RATE_EMPLOYEE; // 11%
   // Cat. A: deduz a dedução específica (8,54×IAS) ou as contribuições SS, se superiores.
-  const ldaIRSManager = calculateIRS(Math.max(0, grossSalaryYr - Math.max(DED_ESPECIFICA_CAT_A_2026, ldaSSManager)));
+  // O gerente tem os mesmos dependentes que o ENI no cenário comparado.
+  const ldaIRSManager = Math.max(
+    0,
+    calculateIRS(Math.max(0, grossSalaryYr - Math.max(DED_ESPECIFICA_CAT_A_2026, ldaSSManager))) - depsDeduction,
+  );
   const profit = i.rev - costsLdaOutPocket - dpNaoAceite - grossSalaryYr - ldaSSCompany;
 
   let irc = 0;

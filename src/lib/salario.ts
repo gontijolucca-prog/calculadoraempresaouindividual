@@ -18,7 +18,7 @@ import {
 } from './pt2026';
 // Fator regional dos ESCALÕES ANUAIS de IRS (Açores 0,80 / Madeira 0,70) — usado
 // apenas na estimativa do IRS anual; a retenção mensal usa as tabelas regionais próprias.
-import { REGIOES } from './irs';
+import { REGIOES, MINIMO_EXISTENCIA_TITULAR, MINIMO_EXISTENCIA_DEPENDENTE } from './irs';
 import { calcRetencaoMensal, calcRetencaoSubsidio, type SituacaoFamiliarRF } from './retencao';
 import type { RegiaoRF } from './retencaoTabelas';
 
@@ -172,6 +172,14 @@ export function calcSalarioLiquido(p: SalarioParams): SalarioResult {
   if (pctJovem > 0) {
     const isencao = calcIRSJovem(p.anosAtividade, baseIRSAnual, p.idade);
     irsAnualEstimado = Math.min(irsAnualEstimado, Math.max(0, irsAnual(baseIRSAnual - isencao)));
+  }
+  // Mínimo de existência (art. 70.º CIRS): o imposto nunca pode consumir o
+  // rendimento abaixo de 14×SMN (+ dependentes). Faltava nesta estimativa.
+  const minimoExistencia = MINIMO_EXISTENCIA_TITULAR + p.nrDependentes * MINIMO_EXISTENCIA_DEPENDENTE;
+  if (brutoAnual > 0 && brutoAnual <= minimoExistencia) {
+    irsAnualEstimado = 0;
+  } else if (brutoAnual > minimoExistencia) {
+    irsAnualEstimado = Math.min(irsAnualEstimado, Math.max(0, brutoAnual - minimoExistencia));
   }
   const acertoEstimado = irsAnualEstimado - retencaoAnual;
 

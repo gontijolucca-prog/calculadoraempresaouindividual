@@ -186,6 +186,10 @@ Motor novo `src/lib/enquadramento2026.ts` + vista "Análise completa" no simulad
 - [x] **PAC:** calculado sobre o lucro antes de prejuízos; passa a usar a mesma base das derramas (lucro tributável após prejuízos).
 - [x] **3.º PPC:** comparação usava `c358 + TA`; passa a usar só o IRC liquidado (`c358`). Teste novo em `previsa.test.ts`.
 - [x] **IMT Madeira/Açores:** a tabela regional escalava os limites mas não as parcelas a abater (salto de ~531 € no limite). Corrigido. Teste I em `imt.test.ts`.
+- [x] **TA/amortização de viaturas:** o custo usado era o preço líquido; o IVA não dedutível passa a fazer parte da base (TA, limites e amortização). `viaturas.test.ts`.
+- [x] **Financiamento de viaturas:** o desembolso e o capital financiado passam a ser com IVA; o custo líquido desconta só o IVA recuperado. `viaturasFinanciamento.test.ts`.
+- [x] **PPC no simulador fiscal:** 25% → 80% do IRS do ano; dependentes abatem também ao IRS do gerente. `fiscal.test.ts`.
+- [x] **Mínimo de existência no salário:** 14×SMN + dependentes limita o IRS anual estimado. `salario.test.ts`.
 
 ### A validar com a Sandrine (não alterado para não inventar regra)
 - [ ] **Salário do gerente na Lda:** o simulador assume `bruto = necessidade / 0,70` e soma `necessidade × 12` ao líquido, em vez de resolver o bruto que dá exatamente a necessidade depois de SS+IRS. A comparação ENI/Lda pode estar otimista/pessimista conforme o rendimento.

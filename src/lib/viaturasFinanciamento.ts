@@ -137,8 +137,16 @@ export function calcularModo(modo: ModoAquisicao, input: FinanciamentoInput): Fi
   // Base fiscal sem IVA dedutível; o desembolso mantém o IVA.
   const encargoFiscalPrazo = Math.max(0, enc.custo - enc.ivaOperacional) * anos;
 
-  const depAnualAceite = Math.min(input.preco, v.limit === Infinity ? input.preco : v.limit) * TAXA_DEPRECIACAO;
-  const depAceitePrazo = Math.min(input.preco, depAnualAceite * anos);
+  // O preço é introduzido SEM IVA. O desembolso e o capital financiado são com
+  // IVA; só a parte dedutível é recuperada. Antes, um diesel de 30 000 € tinha
+  // um custo total de 30 000 € e um "IVA recuperado" de 0 — o custo real era
+  // 36 900 €, escondido do comparador.
+  const precoBruto = input.preco * (1 + IVA);
+  const ivaNaoDedutivel = Math.max(0, input.preco * IVA - v.ivaAquisicaoDedutivel);
+  const custoAquisicao = input.preco + ivaNaoDedutivel;
+
+  const depAnualAceite = Math.min(custoAquisicao, v.limit === Infinity ? custoAquisicao : v.limit) * TAXA_DEPRECIACAO;
+  const depAceitePrazo = Math.min(custoAquisicao, depAnualAceite * anos);
 
   let mensalidade = 0;
   let jurosTotais = 0;
@@ -149,15 +157,15 @@ export function calcularModo(modo: ModoAquisicao, input: FinanciamentoInput): Fi
   let taBaseAnual = 0;
 
   if (modo === 'compra') {
-    cashInicial = input.preco;
-    custoTotal = input.preco + encargosPrazo;
+    cashInicial = precoBruto;
+    custoTotal = precoBruto + encargosPrazo;
     // IVA da aquisição só uma vez; manutenção/combustível repetem-se por ano.
     ivaDedutivel = v.ivaAquisicaoDedutivel + (v.ivaRecupManutencao + v.ivaRecupCombustivel) * anos;
     gastoAceite = depAceitePrazo + encargoFiscalPrazo;
     taBaseAnual = v.totalEncsTA;
   } else if (modo === 'credito') {
-    mensalidade = pmt(input.preco, entrada, input.tanPercent, n, residual);
-    jurosTotais = Math.max(0, mensalidade * n + residual - (input.preco - entrada));
+    mensalidade = pmt(precoBruto, entrada, input.tanPercent, n, residual);
+    jurosTotais = Math.max(0, mensalidade * n + residual - (precoBruto - entrada));
     cashInicial = entrada;
     custoTotal = entrada + mensalidade * n + residual + encargosPrazo;
     ivaDedutivel = v.ivaAquisicaoDedutivel + (v.ivaRecupManutencao + v.ivaRecupCombustivel) * anos;
@@ -166,11 +174,11 @@ export function calcularModo(modo: ModoAquisicao, input: FinanciamentoInput): Fi
     taBaseAnual = v.totalEncsTA;
   } else {
     const manual = input.mensalidadeManual && input.mensalidadeManual > 0 ? input.mensalidadeManual : 0;
-    const mensalidadeCalculada = pmt(input.preco, entrada, input.tanPercent, n, residual);
+    const mensalidadeCalculada = pmt(precoBruto, entrada, input.tanPercent, n, residual);
     mensalidade = manual || mensalidadeCalculada;
     cashInicial = entrada;
     custoTotal = entrada + mensalidade * n + residual + encargosPrazo;
-    jurosTotais = Math.max(0, mensalidade * n + residual - (input.preco - entrada));
+    jurosTotais = Math.max(0, mensalidade * n + residual - (precoBruto - entrada));
     const rendaNaoIva = mensalidade * n;
     ivaDedutivel = (rendaNaoIva / (1 + IVA)) * IVA * ivaRendaDedutivel(viaturaInput, discrim) + enc.ivaOperacional * anos;
     // Renda aceite limitada pela depreciação fiscal do prazo (as rendas substituem a depreciação).

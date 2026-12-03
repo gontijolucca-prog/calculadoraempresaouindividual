@@ -32,6 +32,7 @@ const base: FiscalInput = {
   approx('A: Lda IRC (15% sobre 500)', r.lda.irc, 75);
   approx('A: Lda líquido (lucro retido)', r.lda.net, 24425);
   approx('A: Lda líquido (lucro distribuído −28%)', r.lda.netDistribuido, 24306);
+  approx('A: PPC = 80% do IRS do ano (não 25%)', r.ppc, r.eni.irs * 0.80);
 }
 
 // ── B: derrama municipal 1,5% sobre lucro maior ──
@@ -113,6 +114,14 @@ const base: FiscalInput = {
   approx('I: RC com acréscimo regra 15%', semCustos.eni.rendColetavel, 40412.91);
   const comCustos = compararEniLda({ ...base, isServices: true, rev: 50000, fixedMo: 3000 });
   check('I: com custos reais >15%, sem acréscimo', comCustos.eni.rendColetavel < 40000);
+}
+
+// ── J: dependentes abatem também ao IRS do gerente na Lda ──
+{
+  const sem = compararEniLda(base);
+  const com = compararEniLda({ ...base, nrDependentes: 2 });
+  approx('J: IRS do gerente desce com 2 dependentes', sem.lda.irs - com.lda.irs, 1200);
+  check('J: IRS do gerente nunca fica negativo', com.lda.irs >= 0);
 }
 
 if (fails) { console.error(`\n${fails} caso(s) FALHARAM`); process.exit(1); }

@@ -31,6 +31,10 @@ a regra for quebrada. Correr tudo: `npm test` (ou `npx tsc --noEmit` primeiro).
 | 24 | Tabela de IMT regional escala limites **e** deduções (sem saltos) | `lib/imt.ts` | `imt.test.ts` (I) |
 | 25 | Caminhos do AI Contabilista não tocam no protótipo (`__proto__`/constructor) | `ai/actions.ts` | `aiActions.test.ts` |
 | 26 | Testes de IVA trimestral correm mesmo (sem `process.exit` a meio) | `mapaCelulas.test.ts` | execução completa |
+| 27 | TA e amortização usam o custo com o IVA **não dedutível** (preço líquido + IVA não recuperado) | `lib/viaturas.ts` | `viaturas.test.ts` |
+| 28 | Financiamento: desembolso e capital com IVA; custo líquido = bruto − IVA recuperado | `lib/viaturasFinanciamento.ts` | `viaturasFinanciamento.test.ts` |
+| 29 | PPC = 80% do IRS do ano (não 25%) e dependentes abatem ao IRS do gerente | `lib/fiscal.ts` | `fiscal.test.ts` (A, J) |
+| 30 | Mínimo de existência (14×SMN + dependentes) limita o IRS anual do salário | `lib/salario.ts` | `salario.test.ts` (I) |
 
 ## O que ainda depende da contabilista
 

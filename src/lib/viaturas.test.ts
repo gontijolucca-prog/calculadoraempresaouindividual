@@ -25,17 +25,18 @@ const base: ViaturaInput = {
 // ── A: passageiros diesel 40 000 € (escalão TA 25%, IVA aquisição 0) ──
 {
   const r = calcViatura(base);
-  approx('A: taxa TA', r.taRate, 0.25);
-  approx('A: TA', r.taValue, 3211.25);
+  // IVA 0% dedutível → custo para TA = 40 000 + 9 200 = 49 200 (escalão 32%)
+  approx('A: taxa TA', r.taRate, 0.32);
+  approx('A: TA', r.taValue, 4846.40);
   approx('A: IVA aquisição (diesel passageiros = 0)', r.ivaAquisicaoDedutivel, 0);
-  approx('A: depreciação não aceite (limite 25k)', r.depNaoAceite, 3750);
+  approx('A: depreciação não aceite (49 200 − 25 000)×25%', r.depNaoAceite, 6050);
 }
 
 // ── B: mesma viatura com prejuízo fiscal → TA +10 p.p. (25% → 35%) ──
 {
   const r = calcViatura({ ...base, agravamentoTA: true });
-  approx('B: taxa TA agravada', r.taRate, 0.35);
-  approx('B: TA agravada', r.taValue, 4495.75);
+  approx('B: taxa TA agravada', r.taRate, 0.42);
+  approx('B: TA agravada', r.taValue, 6360.90);
 }
 
 // ── C: elétrico 50 000 € → TA 0% e IVA aquisição 100% (≤62.500) ──
@@ -116,8 +117,9 @@ const base: ViaturaInput = {
 // ── L: GPL passageiros 40 000 € → TA 25%, dep não aceite 625, IVA aquisição 0 (>37,5k) ──
 {
   const r = calcViatura({ ...base, engineType: 'lpg', price: 40000 });
-  approx('L: GPL TA 25% (37,5k-45k)', r.taRate, 0.25);
-  approx('L: GPL dep não aceite (40k-37,5k)×25% =625', r.depNaoAceite, 625);
+  // Sem IVA dedutível, o custo sobe para 49 200 → escalão 32%
+  approx('L: GPL TA 32%', r.taRate, 0.32);
+  approx('L: GPL dep não aceite (49 200 − 37 500)×25%', r.depNaoAceite, 2925);
   approx('L: GPL IVA aquisição 0 (>37,5k)', r.ivaAquisicaoDedutivel, 0);
 }
 

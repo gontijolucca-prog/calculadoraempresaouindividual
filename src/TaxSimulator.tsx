@@ -517,7 +517,7 @@ export default function TaxSimulator({ initialState, onStateChange, profile }: P
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {results.ppc > 0 && (
             <div className="bg-amber-50 border border-amber-200 rounded-[16px] p-5">
-              <div className="text-amber-800 font-[800] flex items-center gap-2 mb-2 text-[13px]"><Calculator size={15}/> Pagamentos por Conta (PPC) <Tip>Adiantamento do IRS do ano seguinte, estimado em 25% do IRS deste ano e pago em 3 prestações (julho, setembro e dezembro). É um adiantamento — acerta-se na declaração anual.</Tip></div>
+              <div className="text-amber-800 font-[800] flex items-center gap-2 mb-2 text-[13px]"><Calculator size={15}/> Pagamentos por Conta (PPC) <Tip>Adiantamento do IRS do ano seguinte, estimado em 80% do IRS deste ano e pago em 3 prestações (julho, setembro e dezembro). É um adiantamento — acerta-se na declaração anual.</Tip></div>
               <p className="text-[12px] text-amber-900 font-[500] mb-3">Pagamentos antecipados em julho, setembro e dezembro.</p>
               <div className="grid grid-cols-2 gap-2">
                 <div className="bg-white p-2 rounded-[8px] border border-amber-100 text-center">
