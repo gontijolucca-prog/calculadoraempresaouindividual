@@ -20,13 +20,13 @@ Esperado: **12/12 · TODOS OS TESTES PASSARAM**.
 4. Os dados das cópias (ex.: telefone) passam para a ficha.
 5. As cópias ficam *soft-deleted* (recuperáveis na Lixeira).
 6. Depois da fusão, o mapa mostra 2 clientes (não 4).
-7. A limpeza de fantasmas sem password só apanha cópias repetidas.
+7. A fusão de fantasmas sem password só apanha cópias repetidas e move os registos para a ficha que fica.
 8. Um cliente com password no cofre nunca é apagado.
 9. A limpeza é reversível (Lixeira).
 
 ## Última execução
 
-03-12-2026 — 12/12 verdes (Chromium, localhost), commit anterior ao deploy desta pasta.
+03-12-2026 — 12/12 verdes (Chromium, localhost), depois da segunda revisão de lógica.
 
 ## Limites
 
