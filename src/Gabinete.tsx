@@ -36,6 +36,7 @@ import { gruposCofreDuplicadas } from './lib/cofreDedupe';
 import { clientesUnicos, filtrarClientesBase, nomeGestor } from './lib/mapaClientes';
 import { alternarId, fantasmasSemSenha, filtrarLinhasObrigacao } from './lib/obrigacoesUi';
 import { rotuloAcesso, urlCurto } from './lib/cofreRotulos';
+import { filtrarCofre } from './lib/cofreFiltro';
 import { apagarClientesFantasma, fundirClientesFantasma } from './lib/dedupeAcao';
 import type { ViewKey } from './lib/guias';
 import { GabineteGallery, GABINET_FUNCTIONS, type GabTab, type GabineteTab } from './GabineteHub';
@@ -2042,20 +2043,15 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
     return m;
   }, [unicosCofre]);
 
-  const filtered = useMemo(()=> {
-    const s=q.toLowerCase().trim();
-    let lista = cofre;
-    if (filtroCliente) {
-      const nomeCli = (unicosCofre.visiveis.find(c => c.id === filtroCliente)?.nome || '').trim().toLowerCase();
-      lista = lista.filter((c) => {
-        if (c.clienteId) return (idUnico.get(c.clienteId) ?? c.clienteId) === filtroCliente;
-        const nome = (c.clienteNome || '').trim().toLowerCase();
-        return !!nome && !!nomeCli && nome === nomeCli;
-      });
-    }
-    if (s) lista = lista.filter(c=> [c.titulo,c.username,c.clienteNome,c.categoria,c.url,c.notas].join(' ').toLowerCase().includes(s));
-    return [...lista].sort((a,b)=> (a.titulo||'').localeCompare(b.titulo||''));
-  }, [cofre,q,filtroCliente,idUnico]);
+  const filtered = useMemo(
+    () => filtrarCofre(cofre, {
+      pesquisa: q,
+      clienteId: filtroCliente || undefined,
+      clienteNome: filtroCliente ? unicosCofre.visiveis.find(c => c.id === filtroCliente)?.nome : undefined,
+      idUnico,
+    }),
+    [cofre, q, filtroCliente, idUnico, unicosCofre],
+  );
   const clientesCofre = useMemo(
     () => unicosCofre.visiveis.map(c => [c.id, c.nome] as [string, string]),
     [unicosCofre],
