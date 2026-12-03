@@ -2448,7 +2448,7 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
                   <div className="text-[11px] font-semibold text-zinc-500 mb-1.5">Nome de utilizador</div>
                   <div className="bg-[#ECEEF1] rounded-full px-4 py-2.5 flex items-center justify-between gap-2">
                     <span className={`text-sm truncate ${selected.username ? '' : 'text-zinc-400'}`}>{selected.username || 'Sem utilizador'}</span>
-                    {selected.username && <button onClick={()=>handleCopy(selected.username!)} className="shrink-0 p-1 hover:bg-black/5 rounded-full"><Copy className="w-4 h-4 text-zinc-600" /></button>}
+                    {selected.username && <button onClick={()=>handleCopy(selected.username!)} aria-label="Copiar utilizador" className="shrink-0 p-1 hover:bg-black/5 rounded-full"><Copy className="w-4 h-4 text-zinc-600" /></button>}
                   </div>
                 </div>
                 <div>
@@ -2462,8 +2462,8 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
                   <div className="bg-[#ECEEF1] rounded-full px-4 py-2.5 flex items-center justify-between gap-2">
                     <span className="text-sm font-mono tracking-widest truncate">{plain ? plain : '••••••••••••'}</span>
                     <span className="flex items-center gap-1 shrink-0">
-                      <button onClick={() => { void handleReveal(); }} className="p-1 hover:bg-black/5 rounded-full">{plain ? <EyeOff className="w-4 h-4 text-zinc-600" /> : <Eye className="w-4 h-4 text-zinc-600" />}</button>
-                      {plain && <button onClick={()=>handleCopy(plain)} className="p-1 hover:bg-black/5 rounded-full"><Copy className="w-4 h-4 text-zinc-600" /></button>}
+                      <button onClick={() => { void handleReveal(); }} aria-label={plain ? 'Esconder password' : 'Mostrar password'} className="p-1 hover:bg-black/5 rounded-full">{plain ? <EyeOff className="w-4 h-4 text-zinc-600" /> : <Eye className="w-4 h-4 text-zinc-600" />}</button>
+                      {plain && <button onClick={()=>handleCopy(plain)} aria-label="Copiar password" className="p-1 hover:bg-black/5 rounded-full"><Copy className="w-4 h-4 text-zinc-600" /></button>}
                     </span>
                   </div>
                 </div>
