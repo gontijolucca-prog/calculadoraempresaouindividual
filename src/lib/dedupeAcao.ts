@@ -8,7 +8,8 @@ import {
   saveEmpresasToFirestore,
 } from './empresas';
 import { gruposDuplicadas, juntarEmpresas } from './empresasDedupe';
-import { listClientesCache, upsertCliente, fundirClientesDuplicados, type GabineteCliente } from './gabinete';
+import { listClientesCache, upsertCliente, fundirClientesDuplicados, deleteCliente, type GabineteCliente } from './gabinete';
+import { apagarFichas, fundirFantasmas, type GrupoFantasmas, type ResultadoFusaoFantasmas } from './fantasmas';
 
 export interface ResultadoFusao {
   apagadas: number;
@@ -68,19 +69,19 @@ export async function fundirEmpresasDuplicadas(nif: string, manterId: string): P
   return { apagadas: apagar.length, fichasReapontadas, registosMovidos };
 }
 
-/** Funde fichas fantasma do gabinete (mesmo NIF) — usado pelos mapas. */
+/**
+ * Funde fichas fantasma do gabinete (mesmo NIF) — usado pelos mapas.
+ * A orquestração vive em `fantasmas.ts` (testada); aqui só se liga ao Firestore.
+ */
 export async function fundirClientesFantasma(
-  grupos: { nif: string; manter: GabineteCliente; apagar: GabineteCliente[] }[],
-): Promise<{ grupos: number; apagadas: number; movidos: number }> {
-  let gruposFeitos = 0, apagadas = 0, movidos = 0;
-  for (const g of grupos) {
-    const ids = g.apagar.map(x => x.id).filter(Boolean);
-    if (!g.manter?.id || ids.length === 0) continue;
-    movidos += await fundirClientesDuplicados(g.manter.id, ids);
-    apagadas += ids.length;
-    gruposFeitos++;
-  }
-  return { grupos: gruposFeitos, apagadas, movidos };
+  grupos: GrupoFantasmas<GabineteCliente>[],
+): Promise<ResultadoFusaoFantasmas> {
+  return fundirFantasmas(grupos, (manterId, apagarIds) => fundirClientesDuplicados(manterId, apagarIds));
+}
+
+/** Apaga (soft delete) fichas fantasma sem password no cofre. */
+export async function apagarClientesFantasma(candidatos: GabineteCliente[]): Promise<{ apagadas: number; falhas: string[] }> {
+  return apagarFichas(candidatos, (id) => deleteCliente(id));
 }
 
 /** Corre a fusão para os grupos indicados (nif → id que fica). */

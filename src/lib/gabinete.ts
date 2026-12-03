@@ -10,6 +10,7 @@ import {
 } from 'firebase/firestore';
 import { db, auth } from './firebase';
 import { loadFromStorage, saveToStorage } from './storage';
+import { fundirFichas } from './gabineteMerge';
 import { logAudit } from './audit';
 import { beginWrite, endWrite, enqueueOp, listOps, dropOp, bumpTries, saveOps, clearSyncError, mergeQueueAfterFlush } from './sync';
 import { tarefaFromAssunto, type AssuntoLegacy } from './gabineteSelectors';
@@ -908,28 +909,7 @@ export async function fundirClientesDuplicados(manterId: string, apagarIds: stri
   if (!manter || !ids.size) return 0;
 
   const outros = clientes.filter((c) => ids.has(c.id));
-  const merged = { ...manter } as GabineteCliente & Record<string, unknown>;
-  const mergedRec = merged as unknown as Record<string, unknown>;
-  for (const o of outros) {
-    for (const [k, v] of Object.entries(o as unknown as Record<string, unknown>)) {
-      const atual = mergedRec[k];
-      const vazio = atual === undefined || atual === null || atual === '' || (Array.isArray(atual) && atual.length === 0);
-      if (vazio && v !== undefined && v !== null && v !== '') mergedRec[k] = v;
-    }
-  }
-  const unir = (campo: 'tags' | 'projectos' | 'gerentes') => {
-    const set = new Set([...(manter[campo] ?? []), ...outros.flatMap((o) => o[campo] ?? [])]);
-    if (set.size) merged[campo] = [...set];
-  };
-  unir('tags'); unir('projectos'); unir('gerentes');
-  // Contactos e situação: concatena (são listas de itens, não conjuntos).
-  const contactos = [...(manter.contactos ?? []), ...outros.flatMap((o) => o.contactos ?? [])];
-  if (contactos.length) merged.contactos = contactos;
-  const situacao = [...(manter.situacaoAtual ?? []), ...outros.flatMap((o) => o.situacaoAtual ?? [])];
-  if (situacao.length) merged.situacaoAtual = situacao;
-
-  merged.empresaId = manter.empresaId ?? outros.find((o) => o.empresaId)?.empresaId;
-  merged.createdAt = Math.min(manter.createdAt, ...outros.map((o) => o.createdAt));
+  const merged = fundirFichas(manter, outros);
   logAudit('merge_cliente', manter.nome || manter.id, { absorvidos: [...ids] }, manterId);
   await upsertCliente(merged as GabineteCliente);
 

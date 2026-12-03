@@ -1,0 +1,37 @@
+# QA — clientes fantasma (duplicados do mesmo NIF)
+
+Teste de integração que corre o **código real** da app (não uma cópia) contra o
+cache local do browser, sem tocar na cloud.
+
+## Como correr
+
+```bash
+npm run dev
+# abrir http://localhost:3000/qa-merge.html
+```
+
+Esperado: **12/12 · TODOS OS TESTES PASSARAM**.
+
+## O que verifica
+
+1. `clientesUnicos` colapsa 3 fichas do mesmo NIF numa linha.
+2. O grupo identifica as 2 cópias a apagar e não toca em fichas distintas.
+3. `fundirClientesDuplicados` mantém viva a ficha que fica.
+4. Os dados das cópias (ex.: telefone) passam para a ficha.
+5. As cópias ficam *soft-deleted* (recuperáveis na Lixeira).
+6. Depois da fusão, o mapa mostra 2 clientes (não 4).
+7. A limpeza de fantasmas sem password só apanha cópias repetidas.
+8. Um cliente com password no cofre nunca é apagado.
+9. A limpeza é reversível (Lixeira).
+
+## Última execução
+
+03-12-2026 — 12/12 verdes (Chromium, localhost), commit anterior ao deploy desta pasta.
+
+## Limites
+
+- Não exercita o Firestore (sem auth em localhost); as escritas remotas ficam na
+  outbox, como quando se está offline.
+- A fusão real em produção usa ainda a mesma função; a garantia de dados vem dos
+  testes puros de `fundirFichas` (preenchimento de vazios, uniões, createdAt) e
+  deste teste de integração.

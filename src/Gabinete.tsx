@@ -36,7 +36,7 @@ import { gruposCofreDuplicadas } from './lib/cofreDedupe';
 import { clientesUnicos, filtrarClientesBase, nomeGestor } from './lib/mapaClientes';
 import { alternarId, fantasmasSemSenha, filtrarLinhasObrigacao } from './lib/obrigacoesUi';
 import { rotuloAcesso, urlCurto } from './lib/cofreRotulos';
-import { fundirClientesFantasma } from './lib/dedupeAcao';
+import { apagarClientesFantasma, fundirClientesFantasma } from './lib/dedupeAcao';
 import type { ViewKey } from './lib/guias';
 import { GabineteGallery, GABINET_FUNCTIONS, type GabTab, type GabineteTab } from './GabineteHub';
 import VisaoGeralView from './VisaoGeralView';
@@ -348,7 +348,8 @@ function AvisoFichasDuplicadas({ grupos }: { grupos: { nif: string; manter: Gabi
     setAFundir(true);
     try {
       const r = await fundirClientesFantasma(grupos);
-      notificar(r.apagadas === 1 ? '1 ficha fundida.' : `${r.apagadas} fichas fundidas.`);
+      const feito = r.apagadas === 1 ? '1 ficha fundida.' : `${r.apagadas} fichas fundidas.`;
+      notificar(r.falhas.length ? `${feito} ${r.falhas.length} grupo(s) falharam — ver Lixeira.` : feito);
     } catch (e) {
       notificar('Falhou ao fundir: ' + String(e), 'erro');
     } finally {
@@ -2071,12 +2072,12 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
     const nomes = [...new Set(fantasmas.map(c => c.nome))].slice(0, 3).join(', ');
     if (!confirm(`${n} ficha(s) repetida(s) sem passwords no cofre: ${nomes}.\n\nApagar? Vão para a Lixeira — pode restaurar.`)) return;
     setLimpandoFantasmas(true);
-    let ok = 0;
     try {
-      for (const c of fantasmas) {
-        try { await deleteCliente(c.id); ok++; } catch {}
-      }
-      notificar(ok === 1 ? '1 ficha fantasma apagada (na Lixeira).' : `${ok} fichas fantasma apagadas (na Lixeira).`);
+      const r = await apagarClientesFantasma(fantasmas);
+      const feito = r.apagadas === 1 ? '1 ficha fantasma apagada (na Lixeira).' : `${r.apagadas} fichas fantasma apagadas (na Lixeira).`;
+      notificar(r.falhas.length ? `${feito} ${r.falhas.length} falharam.` : feito);
+    } catch (e) {
+      notificar('Falhou ao limpar fantasmas: ' + String(e), 'erro');
     } finally {
       setLimpandoFantasmas(false);
     }
