@@ -31,10 +31,15 @@ function resolveTarget(alvo: { sel?: string; texto?: string }): HTMLElement | nu
       const txt = el.textContent?.trim().toLowerCase() ?? '';
       const ph = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
         ? (el.placeholder ?? '').toLowerCase() : '';
-      if ((txt.length > 0 && txt.includes(t)) || (ph.length > 0 && ph.includes(t))) {
+      // aria-label e title contam: são o nome que o utilizador vê em botões de
+      // ícone (histórico, fechar, etc.) e antes ficavam de fora dos guias.
+      const aria = (el.getAttribute('aria-label') ?? '').toLowerCase();
+      const title = (el.getAttribute('title') ?? '').toLowerCase();
+      const bate = (txt && txt.includes(t)) || (ph && ph.includes(t)) || (aria && aria.includes(t)) || (title && title.includes(t));
+      if (bate) {
         const r = el.getBoundingClientRect();
         if (r.width <= 0 || r.height <= 0) return;
-        const len = txt.length || ph.length;
+        const len = (txt && txt.includes(t) ? txt.length : ph && ph.includes(t) ? ph.length : aria && aria.includes(t) ? aria.length : title.length);
         if (len < bestLen) { best = el; bestLen = len; }
       }
     });
@@ -117,8 +122,11 @@ export default function GuiaSistema({
   }, [tourView, onEnd, clearTimers]);
 
   const guia = tourView ? GUIAS[tourView] : null;
+  // O <main> tem data-view="gabinete" para todas as tabs; os guias das tabs
+  // (gab-mapa-rh…) usam o mesmo contentor, senão o 1.º passo não encontrava alvo.
+  const viewDoAlvo = tourView?.startsWith('gab-') ? 'gabinete' : tourView;
   const passos = guia
-    ? [{ titulo: guia.titulo, corpo: guia.intro, alvo: { sel: `[data-view="${tourView}"]` } }, ...guia.passos]
+    ? [{ titulo: guia.titulo, corpo: guia.intro, alvo: { sel: `[data-view="${viewDoAlvo}"]` } }, ...guia.passos]
     : [];
 
   // Navegação do tour

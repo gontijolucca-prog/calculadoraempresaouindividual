@@ -1610,7 +1610,7 @@ function AgendaView({ tarefas, obrigacoes, alertas, clientes }: { tarefas: Taref
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold capitalize flex items-center gap-2"><Calendar className="w-5 h-5 text-[var(--accent)]" /> {mesLabel}</h2>
+        <h2 data-guia="agenda-mes" className="text-lg font-bold capitalize flex items-center gap-2"><Calendar className="w-5 h-5 text-[var(--accent)]" /> {mesLabel}</h2>
         <div className="flex gap-1">
           <button onClick={() => setCur(d => { const n=new Date(d); n.setMonth(n.getMonth()-1); return n; })} className="p-2 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50"><ChevronLeft className="w-4 h-4" /></button>
           <button onClick={() => { const n=new Date(); n.setDate(1); setCur(n); setSel(n.getDate()); }} className="px-3 py-2 rounded-xl border border-zinc-200 bg-white text-sm hover:bg-zinc-50">Hoje</button>
@@ -1645,7 +1645,7 @@ function AgendaView({ tarefas, obrigacoes, alertas, clientes }: { tarefas: Taref
           </div>
         </div>
         <div className="bg-white rounded-2xl border border-zinc-200 p-4">
-          <h3 className="font-semibold flex items-center gap-2">{sel ? `${sel} de ${mesLabel}` : 'Seleciona um dia'} {sel && <span className="text-xs font-normal text-zinc-500">({(selEvents.tarefas.length+selEvents.obrs.length+selEvents.alertas.length)} itens)</span>}</h3>
+          <h3 data-guia="agenda-dia" className="font-semibold flex items-center gap-2">{sel ? `${sel} de ${mesLabel}` : 'Seleciona um dia'} {sel && <span className="text-xs font-normal text-zinc-500">({(selEvents.tarefas.length+selEvents.obrs.length+selEvents.alertas.length)} itens)</span>}</h3>
           {!sel ? <div className="py-12 text-center text-sm text-zinc-500">Clique num dia do calendário</div> : (selEvents.tarefas.length+selEvents.obrs.length+selEvents.alertas.length===0 ? <div className="py-12 text-center text-sm text-zinc-500 border-2 border-dashed border-zinc-200 rounded-xl mt-3">Nada para este dia. Cria uma tarefa para {sel}/{cur.getMonth()+1}</div> : (
             <div className="space-y-2 mt-3">
               {selEvents.tarefas.map(t=> (
@@ -1849,7 +1849,7 @@ function TarefasView({ tarefas, clientes, obrigacoes, activeEmpresaId, activeEmp
           )}
         </div>
       ) : (
-        <div className="bg-white rounded-2xl border border-zinc-200 overflow-hidden">
+        <div data-guia="tarefas-board" className="bg-white rounded-2xl border border-zinc-200 overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-zinc-50 text-zinc-600 text-xs"><tr><th className="text-left px-4 py-2.5 font-semibold">Tarefa</th><th className="text-left px-3 py-2.5 font-semibold">Cliente</th><th className="text-left px-3 py-2.5 font-semibold">Prioridade</th><th className="text-left px-3 py-2.5 font-semibold">Estado</th><th className="text-left px-3 py-2.5 font-semibold">Vencimento</th><th className="text-right px-4 py-2.5 font-semibold">Ação</th></tr></thead>
@@ -2043,11 +2043,15 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
   const filtered = useMemo(()=> {
     const s=q.toLowerCase().trim();
     let lista = cofre;
-    if (filtroCliente) lista = lista.filter((c) => {
-      if (!c.clienteId) return (c.clienteNome || '') === filtroCliente;
-      return (idUnico.get(c.clienteId) ?? c.clienteId) === filtroCliente;
-    });
-    if (s) lista = lista.filter(c=> [c.titulo,c.username,c.clienteNome,c.categoria,c.url].join(' ').toLowerCase().includes(s));
+    if (filtroCliente) {
+      const nomeCli = (unicosCofre.visiveis.find(c => c.id === filtroCliente)?.nome || '').trim().toLowerCase();
+      lista = lista.filter((c) => {
+        if (c.clienteId) return (idUnico.get(c.clienteId) ?? c.clienteId) === filtroCliente;
+        const nome = (c.clienteNome || '').trim().toLowerCase();
+        return !!nome && !!nomeCli && nome === nomeCli;
+      });
+    }
+    if (s) lista = lista.filter(c=> [c.titulo,c.username,c.clienteNome,c.categoria,c.url,c.notas].join(' ').toLowerCase().includes(s));
     return [...lista].sort((a,b)=> (a.titulo||'').localeCompare(b.titulo||''));
   }, [cofre,q,filtroCliente,idUnico]);
   const clientesCofre = useMemo(
@@ -2225,8 +2229,12 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
         cipher: cipherExistente,
         updatedAt: Date.now(),
       } as unknown as CofreEntrada;
-      await upsertCofre(entry);
-      setEditing(false); setShowSecret(false); setSelectedId(entry.id); setForm({ categoria:'AT' });
+      try {
+        await upsertCofre(entry);
+        setEditing(false); setShowSecret(false); setSelectedId(entry.id); setForm({ categoria:'AT' });
+      } catch (e) {
+        notificar('Não foi possível guardar: ' + (e instanceof Error ? e.message : String(e)), 'erro');
+      }
       return;
     }
     if (!finalSeg || finalSeg === '—' || finalSeg === '-' || finalSeg === '...') return notificar('Password é obrigatória', 'erro');
@@ -2254,8 +2262,12 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
       updatedAt: Date.now(),
       createdBy: 'local',
     } as unknown as CofreEntrada;
-    await upsertCofre(entry);
-    setEditing(false); setShowSecret(false); setSelectedId(entry.id); setForm({ categoria:'AT' });
+    try {
+      await upsertCofre(entry);
+      setEditing(false); setShowSecret(false); setSelectedId(entry.id); setForm({ categoria:'AT' });
+    } catch (e) {
+      notificar('Não foi possível guardar: ' + (e instanceof Error ? e.message : String(e)), 'erro');
+    }
   };
   const handleDelete = async (id: string) => {
     if (!canDelete) return notificar('Sem permissão para apagar entradas do cofre.', 'erro');
@@ -2488,6 +2500,19 @@ function CofreView({ cofre, clientes, canDelete = true }: { cofre:CofreEntrada[]
           <div className="space-y-3">
             <div className="font-semibold">{selected.titulo}</div>
             <div className="text-sm text-zinc-600">{selected.username || '—'}</div>
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-zinc-100 px-3 py-2">
+              <span className={`truncate text-sm ${plain ? 'font-mono' : 'tracking-widest'}`}>{plain || '••••••••••'}</span>
+              <span className="flex shrink-0 items-center gap-1">
+                <button type="button" onClick={() => void handleReveal()} aria-label={plain ? 'Esconder password' : 'Mostrar password'} className="p-1.5 rounded-full hover:bg-black/5">
+                  {plain ? <EyeOff className="w-4 h-4 text-zinc-600" /> : <Eye className="w-4 h-4 text-zinc-600" />}
+                </button>
+                {plain && (
+                  <button type="button" onClick={() => void handleCopy(plain)} aria-label="Copiar password" className="p-1.5 rounded-full hover:bg-black/5">
+                    <Copy className="w-4 h-4 text-zinc-600" />
+                  </button>
+                )}
+              </span>
+            </div>
             {!('cipher' in (selected as unknown as Record<string, unknown>)) && !!(selected as unknown as { segredo?: string }).segredo && (
               <div className="mt-2 text-[11px] font-[700] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
                 Guardada em texto simples (entrada antiga). Edite e guarde para cifrar com a passphrase.

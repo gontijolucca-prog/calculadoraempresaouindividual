@@ -59,9 +59,9 @@ export const GUIAS: Record<ViewKey, Guia> = {
     acao: 'Crie o primeiro cliente à mão ou importe um SAF-T — leva menos de 1 minuto.',
     passos: [
       { titulo: 'A carteira de clientes', corpo: 'Aqui estão todas as empresas do escritório. Cada uma tem o seu perfil e os seus dados — não há mistura entre clientes.', alvo: { texto: 'CRM · Carteira' } },
-      { titulo: 'Criar cliente à mão', corpo: 'Regista um cliente novo sem ficheiros: preenche o perfil (nome, NIF, atividade) e os simuladores ficam prontos a trabalhar.', alvo: { texto: 'Inserir à mão' } },
-      { titulo: 'Importar do SAF-T', corpo: 'Importa a contabilidade real do cliente a partir do ficheiro SAF-T. O perfil e campos como NIF, morada e atividade são preenchidos automaticamente.', alvo: { texto: 'Tenho o ficheiro SAF-T' } },
-      { titulo: 'Abrir um cliente', corpo: 'Ao abrir, carregas o perfil, o PreviSa e o estado de todos os simuladores daquele cliente — como ficaram na última sessão.', alvo: { texto: 'Abrir' } },
+      { titulo: 'Criar cliente à mão', corpo: 'Regista um cliente novo sem ficheiros: preenche o perfil (nome, NIF, atividade) e os simuladores ficam prontos a trabalhar.', alvo: { texto: 'Novo cliente' } },
+      { titulo: 'Importar do SAF-T', corpo: 'Importa a contabilidade real do cliente a partir do ficheiro SAF-T. O perfil e campos como NIF, morada e atividade são preenchidos automaticamente.', alvo: { texto: 'Importar SAF-T' } },
+      { titulo: 'Abrir um cliente', corpo: 'Ao abrir, carregas o perfil, o PreviSa e o estado de todos os simuladores daquele cliente — como ficaram na última sessão.', alvo: { texto: 'Ficha do cliente' } },
       { titulo: 'Histórico de simulações', corpo: 'Cada simulação guardada fica no histórico do cliente e pode ser restaurada — útil para comparar cenários (ex: antes/depois de alterações).', alvo: { texto: 'Histórico de simulações' } },
     ],
   },
@@ -84,9 +84,10 @@ export const GUIAS: Record<ViewKey, Guia> = {
     intro: 'Compara enquadramentos (ENI vs sociedade) e estima a carga fiscal total do negócio. O ponto de partida de qualquer estudo.',
     acao: 'Preenche o volume de negócios e compara o ENI com a sociedade.',
     passos: [
-      { titulo: 'O negócio', corpo: 'Preenche o volume de negócios, as despesas e o enquadramento (trabalhador independente em regime simplificado ou empresa). É a base de tudo.', alvo: { texto: 'Folha 2 — O Negócio' } },
-      { titulo: 'Regimes em comparação', corpo: 'O simulador compara o regime simplificado do ENI com o enquadramento societário, para veres qual é mais eficiente para o cliente.', alvo: { texto: 'Trabalhador Independente (ENI — simplificado)' } },
-      { titulo: 'Repor valores', corpo: 'O botão "Repor" volta a colocar os valores iniciais — útil para recomeçar o cenário sem perder o perfil do cliente.', alvo: { texto: 'Repor' } },
+      { titulo: 'O promotor', corpo: 'Folha 1: quem é o cliente, o que faz hoje e quanto ganha. Serve para comparar o que tem com o que pode vir a ter.', alvo: { texto: 'Folha 1 — Dados do Promotor' } },
+      { titulo: 'O negócio', corpo: 'Folha 2: o volume de vendas, o que vende (bens ou serviços) e o público. É daqui que sai a faturação prevista do primeiro ano.', alvo: { texto: 'Folha 2 — O Negócio' } },
+      { titulo: 'Investimento inicial', corpo: 'Folha 3: quanto custa arrancar — obras, equipamento, stock. Entra no cálculo do dinheiro necessário.', alvo: { texto: 'Folha 3 — Investimento Inicial' } },
+      { titulo: 'Custos do negócio', corpo: 'Folha 4: contabilidade, seguros e outros custos fixos. No fim, carregar em Simular compara o custo total como independente e como sociedade.', alvo: { texto: 'Simular' } },
     ],
   },
 
@@ -95,10 +96,10 @@ export const GUIAS: Record<ViewKey, Guia> = {
     intro: 'Tributação autónoma (TA) e deduções de IVA de viaturas da empresa. As regras mudam consoante o tipo de viatura, o valor e o combustível.',
     acao: 'Escolha o tipo de viatura e veja a tributação autónoma na hora.',
     passos: [
-      { titulo: 'Tipo de viatura', corpo: 'Escolha a viatura (ligeira, elétrica, PHEV, comercial…) — a taxa de tributação autónoma e o limite de dedução de IVA dependem disto.', alvo: { texto: 'Como foi adquirida a viatura?' } },
+      { titulo: 'Tipo de viatura', corpo: 'Escolha a viatura (ligeira, elétrica, PHEV, comercial…) — a taxa de tributação autónoma e o limite de dedução de IVA dependem disto.', alvo: { texto: 'Categoria do Veículo' } },
       { titulo: 'Motor e combustível', corpo: 'Gasolina, gasóleo, elétrico ou híbrido: cada um tem tratamento diferente na TA e na dedução do IVA do combustível (o gasóleo tem limites próprios).', alvo: { texto: 'Motor / Combustível' } },
-      { titulo: 'Custos anuais', corpo: 'Seguro, portagens, manutenção e combustível com IVA — o simulador separa o que é dedutível e aplica a TA sobre o valor de aquisição.', alvo: { texto: 'Seguro & Portagens (anual c/ IVA)' } },
-      { titulo: 'Resultados', corpo: 'Vês a TA devida, o IVA dedutível e o custo fiscal real da viatura — incluindo limites de depreciação (ex: €25.000/€50.000 consoante o tipo).', alvo: { texto: 'Combustível / Carga (anual c/ IVA)' } },
+      { titulo: 'Custos anuais', corpo: 'Seguro, portagens, manutenção e combustível com IVA — o simulador separa o que é dedutível e aplica a TA sobre o valor de aquisição.', alvo: { texto: 'ENCARGOS ANUAIS (COM IVA)' } },
+      { titulo: 'Resultados', corpo: 'Vês a TA devida, o IVA dedutível e o custo fiscal real da viatura — incluindo limites de depreciação (ex: €25.000/€50.000 consoante o tipo).', alvo: { texto: 'Simular' } },
     ],
   },
 
@@ -108,9 +109,9 @@ export const GUIAS: Record<ViewKey, Guia> = {
     acao: 'Indique o número de funcionários e compare ticket vs salário.',
     passos: [
       { titulo: 'Equipa', corpo: 'Indique o número de funcionários e o número de viaturas (para o caso de optar por outra forma de compensação).', alvo: { texto: 'Número de funcionários' } },
-      { titulo: 'Tipo de ticket', corpo: 'Ticket Restaurant, Educação, Infância, Saúde, Oferta ou Car — cada um tem regras próprias de isenção e beneficiários.', alvo: { texto: 'Tipo de Ticket e Beneficiários' } },
-      { titulo: 'Comparação salarial', corpo: 'A grande mais-valia: o custo para a empresa do ticket vs. o custo de dar o mesmo valor em salário (com IRS e SS).', alvo: { texto: 'Ticket vs. Equivalente Salarial' } },
-      { titulo: 'Resultados', corpo: 'Vês o custo anual total e a poupança por colaborador. Os valores respeitam os limites 2026 (ex: €10,46/dia em cartão).', alvo: { texto: 'Resultados do Simulador de Tickets' } },
+      { titulo: 'Tipo de ticket', corpo: 'Ticket Restaurant, Educação, Infância, Saúde, Oferta ou Car — cada um tem regras próprias de isenção e beneficiários.', alvo: { texto: 'Tipo de Ticket' } },
+      { titulo: 'Comparação salarial', corpo: 'A grande mais-valia: o custo para a empresa do ticket vs. o custo de dar o mesmo valor em salário (com IRS e SS).', alvo: { texto: 'Modalidade de Pagamento' } },
+      { titulo: 'Resultados', corpo: 'Vês o custo anual total e a poupança por colaborador. Os valores respeitam os limites 2026 (ex: €10,46/dia em cartão).', alvo: { texto: 'Simular' } },
     ],
   },
 
@@ -131,8 +132,8 @@ export const GUIAS: Record<ViewKey, Guia> = {
     acao: 'Abre o PreviSa do cliente — os rácios usam os dados de lá.',
     passos: [
       { titulo: 'Autonomia financeira', corpo: 'Percentagem do ativo financiada por capitais próprios. Quanto maior, menos dependente de dívida. Valores saudáveis acima de ~30%.', alvo: { texto: 'Autonomia Financeira' } },
-      { titulo: 'Margem líquida', corpo: 'Resultado líquido sobre o volume de negócios — diz quanto sobra de cada euro vendido depois de todos os custos e impostos.', alvo: { texto: 'Margem Líquida' } },
-      { titulo: 'Meses de autonomia', corpo: 'Quantos meses a empresa consegue operar só com a tesouraria atual, sem novas receitas — o clássico teste de sobrevivência.', alvo: { texto: 'Meses de Autonomia' } },
+      { titulo: 'Margem líquida', corpo: 'Resultado líquido sobre o volume de negócios — diz quanto sobra de cada euro vendido depois de todos os custos e impostos.', alvo: { texto: 'Rentabilidade' } },
+      { titulo: 'Meses de autonomia', corpo: 'Quantos meses a empresa consegue operar só com a tesouraria atual, sem novas receitas — o clássico teste de sobrevivência.', alvo: { texto: 'Simular' } },
     ],
   },
 
@@ -141,9 +142,9 @@ export const GUIAS: Record<ViewKey, Guia> = {
     intro: 'Simula a aquisição de imóveis pela empresa (vs. pessoalmente) — com as vantagens de proteção patrimonial e os custos de transmissão.',
     acao: 'Introduz o valor do imóvel para comparar comprar na empresa vs a título pessoal.',
     passos: [
-      { titulo: 'Valor e tipo de imóvel', corpo: 'Define o valor de aquisição e o tipo de imóvel (habitação, comércio/serviços, outros) — cada tipo tem regras de IMT e imposto de selo diferentes.', alvo: { texto: 'Introduza o valor do imóvel' } },
-      { titulo: 'Proteção patrimonial', corpo: 'Imóvel da empresa fica protegido de credores pessoais do sócio — uma das grandes vantagens de comprar pela sociedade.', alvo: { texto: 'Imóvel protegido de credores pessoais do sócio' } },
-      { titulo: 'Custos de transmissão', corpo: 'O simulador compara os custos (IMT, selo, registo) de comprar pela empresa vs. a título pessoal.', alvo: { texto: 'Sem custos iniciais de transmissão' } },
+      { titulo: 'Valor e tipo de imóvel', corpo: 'Define o valor de aquisição e o tipo de imóvel (habitação, comércio/serviços, outros) — cada tipo tem regras de IMT e imposto de selo diferentes.', alvo: { texto: 'Valor do Imóvel (€)' } },
+      { titulo: 'Proteção patrimonial', corpo: 'Imóvel da empresa fica protegido de credores pessoais do sócio — uma das grandes vantagens de comprar pela sociedade.', alvo: { texto: 'Tipo de Uso' } },
+      { titulo: 'Custos de transmissão', corpo: 'O simulador compara os custos (IMT, selo, registo) de comprar pela empresa vs. a título pessoal.', alvo: { texto: 'Simular' } },
     ],
   },
 
@@ -152,9 +153,9 @@ export const GUIAS: Record<ViewKey, Guia> = {
     intro: 'Calcula o IMT e o Imposto de Selo na compra de imóveis, incluindo isenções (habitação própria e permanente, IMT Jovem) e prédios urbanos.',
     acao: 'Introduz o valor e a finalidade para ver o IMT e o imposto de selo.',
     passos: [
-      { titulo: 'Valor e tipo de imóvel', corpo: 'Escolha o valor e a finalidade (habitação, comércio, terrenos…). As taxas de IMT são progressivas e por escalões.', alvo: { texto: 'Valor e Tipo de Imóvel' } },
-      { titulo: 'Isenções', corpo: 'Isenção de IMT e selo na compra de habitação própria e permanente (com limites de valor) e reduções do IMT Jovem.', alvo: { texto: 'Isento de IMT e Imposto de Selo' } },
-      { titulo: 'Resultado', corpo: 'O simulador devolve o IMT, o imposto de selo (0,8% + taxas adicionais conforme o caso) e o custo total da aquisição.', alvo: { texto: 'IMT Jovem — Redução parcial' } },
+      { titulo: 'Valor e tipo de imóvel', corpo: 'Escolha o valor e a finalidade (habitação, comércio, terrenos…). As taxas de IMT são progressivas e por escalões.', alvo: { texto: 'Valor de Aquisição (€)' } },
+      { titulo: 'Isenções', corpo: 'Isenção de IMT e selo na compra de habitação própria e permanente (com limites de valor) e reduções do IMT Jovem.', alvo: { texto: 'Primeira habitação (HPP)' } },
+      { titulo: 'Resultado', corpo: 'O simulador devolve o IMT, o imposto de selo (0,8% + taxas adicionais conforme o caso) e o custo total da aquisição.', alvo: { texto: 'Simular' } },
     ],
   },
 
@@ -163,11 +164,11 @@ export const GUIAS: Record<ViewKey, Guia> = {
     intro: 'Do bruto ao líquido: IRS (retenção na fonte, com IRS Jovem e estado civil), Segurança Social (11%) e subsídios — incluindo o custo total para o empregador.',
     acao: 'Preenche o bruto anual e o estado civil para ver o líquido mês a mês.',
     passos: [
-      { titulo: 'Salário e estado civil', corpo: 'Bruto anual, estado civil (1 ou 2 titulares) e dependentes — a retenção de IRS depende de tudo isto.', alvo: { texto: 'Salário Bruto e Estado Civil' } },
-      { titulo: 'Subsídios e duodécimos', corpo: 'Subsídios de férias e Natal (pagos juntos ou em duodécimos) alteram a retenção e o líquido mensal.', alvo: { texto: 'Subsídios' } },
-      { titulo: 'Composição mensal', corpo: 'Repartição mês a mês: bruto, IRS retido, SS (11% para o trabalhador) e líquido final.', alvo: { texto: 'Composição Mensal' } },
-      { titulo: 'Custo para o empregador', corpo: 'A empresa paga mais 23,75% de TSU sobre o bruto (+ seguro de trabalho). Vês o custo total real do colaborador.', alvo: { texto: 'Custo Total Mensal' } },
-      { titulo: 'IRS Jovem', corpo: 'Se elegível, o benefício do IRS Jovem reduz a retenção — o simulador mostra o efeito mensal.', alvo: { texto: 'Benefício IRS Jovem (mensal)' } },
+      { titulo: 'Salário e estado civil', corpo: 'Bruto anual, estado civil (1 ou 2 titulares) e dependentes — a retenção de IRS depende de tudo isto.', alvo: { texto: 'Salário Bruto Mensal (€)' } },
+      { titulo: 'Subsídios e duodécimos', corpo: 'Subsídios de férias e Natal (pagos juntos ou em duodécimos) alteram a retenção e o líquido mensal.', alvo: { texto: 'Duodécimos' } },
+      { titulo: 'Composição mensal', corpo: 'Repartição mês a mês: bruto, IRS retido, SS (11% para o trabalhador) e líquido final.', alvo: { texto: 'Simular' } },
+      { titulo: 'Custo para o empregador', corpo: 'A empresa paga mais 23,75% de TSU sobre o bruto (+ seguro de trabalho). Vês o custo total real do colaborador.', alvo: { texto: 'Simular' } },
+      { titulo: 'IRS Jovem', corpo: 'Se elegível, o benefício do IRS Jovem reduz a retenção — o simulador mostra o efeito mensal.', alvo: { texto: 'IRS Jovem (≤35 anos)' } },
     ],
   },
 
@@ -176,10 +177,10 @@ export const GUIAS: Record<ViewKey, Guia> = {
     intro: 'Apuramento do IRS anual: rendimento coletável, coleta (escalões 2026), deduções à coleta, retenções e o resultado final (a pagar ou reembolso).',
     acao: 'Preenche os rendimentos para ver se fica a pagar ou com reembolso.',
     passos: [
-      { titulo: 'Rendimento coletável', corpo: 'Parte do rendimento que é efetivamente tributada, depois das deduções específicas (ex: €4.587,09 na Categoria A em 2026).', alvo: { texto: 'Coletável' } },
-      { titulo: 'Deduções à coleta', corpo: 'Despesas de saúde, educação, habitação, lares e dependentes reduzem a coleta — até aos limites legais por categoria.', alvo: { texto: 'Deduções' } },
-      { titulo: 'Retenções e PPC', corpo: 'O que já foi retido na fonte (e pagamentos por conta) abate ao imposto devido no fim do ano.', alvo: { texto: 'Retenções' } },
-      { titulo: 'Resultado', corpo: 'A pagar ou reembolso — o número que o cliente quer saber. Inclui estimativa com as regras 2026.', alvo: { texto: 'Estimativa de reembolso' } },
+      { titulo: 'Rendimento coletável', corpo: 'Parte do rendimento que é efetivamente tributada, depois das deduções específicas (ex: €4.587,09 na Categoria A em 2026).', alvo: { texto: 'Rend. trabalho bruto (€)' } },
+      { titulo: 'Deduções à coleta', corpo: 'Despesas de saúde, educação, habitação, lares e dependentes reduzem a coleta — até aos limites legais por categoria.', alvo: { texto: 'Despesas dedutíveis (anuais)' } },
+      { titulo: 'Retenções e PPC', corpo: 'O que já foi retido na fonte (e pagamentos por conta) abate ao imposto devido no fim do ano.', alvo: { texto: 'Pagamentos por conta (€)' } },
+      { titulo: 'Resultado', corpo: 'A pagar ou reembolso — o número que o cliente quer saber. Inclui estimativa com as regras 2026.', alvo: { texto: 'Simular' } },
     ],
   },
 
@@ -188,11 +189,11 @@ export const GUIAS: Record<ViewKey, Guia> = {
     intro: 'Previsão de IRC/Modelo 22 para o período: parte-se do resultado contabilístico, ajusta-se (acréscimos e deduções) e apura-se a matéria coletável e o imposto.',
     acao: 'Preenche o ponto de partida para apurar o IRC estimado do período.',
     passos: [
-      { titulo: 'Ponto de partida', corpo: 'Resultado contabilístico (ou lucro tributável do exercício anterior) + acréscimos e deduções extracontabilísticas — o coração do apuramento.', alvo: { texto: 'Ponto de partida, acréscimos e deduções.' } },
-      { titulo: 'Matéria coletável', corpo: 'Sobre o lucro tributável aplicam-se os prejuízos fiscais dedutíveis (com limites) e a taxa de IRC por ano (2026: 20% continente + derrama).', alvo: { texto: 'Apuramento da Matéria Coletável' } },
-      { titulo: 'Prejuízos por ano de origem', corpo: 'Os prejuízos fiscais são deduzidos por ordem de antiguidade (regra FIFO) — o simulador respeita os limites por ano de origem.', alvo: { texto: 'Prejuízos fiscais e benefícios.' } },
-      { titulo: 'Imposto final', corpo: 'IRC + derrama estadual + derrama municipal, menos retenções e pagamentos por conta → IRC a pagar ou a recuperar.', alvo: { texto: 'Cálculo do Imposto (IRC a pagar / a recuperar)' } },
-      { titulo: 'Alertas de validação', corpo: 'O PreviSa avisa quando há valores inconsistentes (ex: prejuízo que excede o limite) antes de fechares o cenário.', alvo: { texto: 'Alertas validação' } },
+      { titulo: 'Ponto de partida', corpo: 'Resultado contabilístico (ou lucro tributável do exercício anterior) + acréscimos e deduções extracontabilísticas — o coração do apuramento.', alvo: { texto: 'Q07 Apuramento' } },
+      { titulo: 'Matéria coletável', corpo: 'Sobre o lucro tributável aplicam-se os prejuízos fiscais dedutíveis (com limites) e a taxa de IRC por ano (2026: 20% continente + derrama).', alvo: { texto: 'Q09 Mat. Coletável' } },
+      { titulo: 'Prejuízos por ano de origem', corpo: 'Os prejuízos fiscais são deduzidos por ordem de antiguidade (regra FIFO) — o simulador respeita os limites por ano de origem.', alvo: { texto: 'TA' } },
+      { titulo: 'Imposto final', corpo: 'IRC + derrama estadual + derrama municipal, menos retenções e pagamentos por conta → IRC a pagar ou a recuperar.', alvo: { texto: 'Q10 Cálculo' } },
+      { titulo: 'Alertas de validação', corpo: 'O PreviSa avisa quando há valores inconsistentes (ex: prejuízo que excede o limite) antes de fechares o cenário.', alvo: { texto: 'Simular' } },
     ],
   },
 
@@ -213,8 +214,8 @@ export const GUIAS: Record<ViewKey, Guia> = {
     acao: 'Confirme os dados do escritório — entram automaticamente nos documentos.',
     passos: [
       { titulo: 'Dados do escritório', corpo: 'Nome, NIF, contactos e morada — aparecem automaticamente nos documentos e propostas gerados.', alvo: { texto: 'Dados do Escritório' } },
-      { titulo: 'Contabilista responsável', corpo: 'Diretor técnico/contabilista certificado que assina — incluído na declaração de responsabilidade.', alvo: { texto: 'Contabilista Responsável (Diretor Técnico)' } },
-      { titulo: 'Funcionários e honorários', corpo: 'Custo mensal por funcionário e catálogo de serviços com preços — usados para estimar honorários nas propostas.', alvo: { texto: 'Funcionários' } },
+      { titulo: 'Contabilista responsável', corpo: 'Diretor técnico/contabilista certificado que assina — incluído na declaração de responsabilidade.', alvo: { texto: 'Nome do Contabilista' } },
+      { titulo: 'Funcionários e honorários', corpo: 'Custo mensal por funcionário e catálogo de serviços com preços — usados para estimar honorários nas propostas.', alvo: { texto: 'Tabela de Honorários' } },
       { titulo: 'Branding', corpo: 'A cor principal personaliza os documentos gerados com a identidade do escritório.', alvo: { texto: 'Cor primária do branding' } },
     ],
   },
@@ -236,7 +237,7 @@ export const GUIAS: Record<ViewKey, Guia> = {
     passos: [
       { titulo: '1 · Empresa', corpo: 'Escolha o cliente a que o documento diz respeito — os dados vêm do perfil e do PreviSa dele.', alvo: { texto: '1 · Empresa' } },
       { titulo: '2 · Documento', corpo: 'Seleciona o documento (Demonstração de Resultados, Balanço, Fluxos de Caixa, Ata de AG, Declaração de Responsabilidade…) e exporta.', alvo: { texto: '2 · Documento' } },
-      { titulo: 'Modelo 22', corpo: 'O PreviSa gera o resumo do Modelo 22 numa folha, com os resultados e valores finais — pronto a enviar para o cliente ou para a AT.', alvo: { texto: 'Previsão — Modelo 22 (PDF)' } },
+      { titulo: 'Modelo 22', corpo: 'O PreviSa gera o resumo do Modelo 22 numa folha, com os resultados e valores finais — pronto a enviar para o cliente ou para a AT.', alvo: { texto: 'Imprimir / Guardar PDF' } },
     ],
   },
 
@@ -256,7 +257,7 @@ export const GUIAS: Record<ViewKey, Guia> = {
     acao: 'Crie a primeira tarefa ou guarde o primeiro acesso no cofre.',
     passos: [
       { titulo: 'Mapa Fiscal', corpo: 'O quadro cruza clientes (linhas) com os meses do ano (colunas). Cada célula guarda uma obrigação: clicar alterna entre vazio, concluído (✓) e não concluído (✕).', alvo: { texto: 'Mapa Fiscal' } },
-      { titulo: 'Filtros', corpo: 'Filtra por cliente, gestor, estado, regime e período. "Limpar" repõe o quadro completo — os filtros não alteram os dados, só a vista.', alvo: { texto: 'Limpar' } },
+      { titulo: 'Filtros', corpo: 'Filtra por cliente, gestor, estado, regime e período. "Limpar" repõe o quadro completo — os filtros não alteram os dados, só a vista.', alvo: { texto: 'Gestor' } },
       { titulo: 'Mapa de contabilidade', corpo: 'Separador próprio, com as 7 fases da contabilidade por cliente e o ano inteiro colorido por fase — do documento em falta ao balancete.', alvo: { texto: 'Mapa de contabilidade' } },
     ],
   },
@@ -286,8 +287,8 @@ export const GUIAS: Record<ViewKey, Guia> = {
     intro: 'Calendário mensal de tudo o que vence: tarefas e obrigações fiscais juntas. Clica num dia para ver o detalhe e criar novas tarefas.',
     acao: 'Navega no calendário e clica num dia com eventos para ver os detalhes.',
     passos: [
-      { titulo: 'Calendário mensal', corpo: 'Vês o mês inteiro com os dias que têm tarefas (âmbar) e obrigações (verde). O dia de hoje fica destacado.', alvo: { texto: 'Agenda' } },
-      { titulo: 'Detalhe do dia', corpo: 'Ao clicar num dia, vê à direita todas as tarefas e obrigações desse dia — com cliente, prioridade e estado.', alvo: { texto: 'Seleciona um dia' } },
+      { titulo: 'Calendário mensal', corpo: 'Vês o mês inteiro com os dias que têm tarefas (âmbar) e obrigações (verde). O dia de hoje fica destacado.', alvo: { sel: '[data-guia="agenda-mes"]' } },
+      { titulo: 'Detalhe do dia', corpo: 'Ao clicar num dia, vê à direita todas as tarefas e obrigações desse dia — com cliente, prioridade e estado.', alvo: { sel: '[data-guia="agenda-dia"]' } },
       { titulo: 'Navegação', corpo: 'Muda de mês com as setas ou volta a "Hoje" num clique. A agenda é live — outra colaboradora vê logo o que criares.', alvo: { texto: 'Hoje' } },
     ],
   },
@@ -300,7 +301,7 @@ export const GUIAS: Record<ViewKey, Guia> = {
     passos: [
       { titulo: 'Colunas do Kanban', corpo: 'Arrasta o trabalho pela vida útil: A fazer → Em curso → Feito. A coluna Atrasada marca o que passou do prazo.', alvo: { texto: 'A fazer' } },
       { titulo: 'Criar tarefa', corpo: 'Título, cliente (opcional), prazo, prioridade e tipo. O botão "Feito" fecha a tarefa com registo de data.', alvo: { texto: 'Nova tarefa' } },
-      { titulo: 'Obrigações automáticas', corpo: 'As obrigações fiscais geradas dos clientes aparecem aqui como tarefas do tipo obrigação — não precisa de as criar à mão.', alvo: { texto: 'obrigacao' } },
+      { titulo: 'Obrigações automáticas', corpo: 'As obrigações fiscais geradas dos clientes aparecem aqui como tarefas do tipo obrigação — não precisa de as criar à mão.', alvo: { sel: '[data-guia="tarefas-board"]' } },
     ],
   },
 
@@ -323,7 +324,7 @@ export const GUIAS: Record<ViewKey, Guia> = {
     intro: 'Senhas e acessos do escritório, cifrados no browser. Revelar pede a passphrase do cofre — uma vez por sessão.',
     acao: 'Guarda o primeiro acesso.',
     passos: [
-      { titulo: 'Guardar acesso', corpo: 'Título, categoria (AT/SS/Banco/…), cliente opcional, utilizador e password. A password é cifrada antes de sair do browser.', alvo: { texto: 'Guardar primeiro' } },
+      { titulo: 'Guardar acesso', corpo: 'Título, categoria (AT/SS/Banco/…), cliente opcional, utilizador e password. A password é cifrada antes de sair do browser.', alvo: { texto: 'Adicionar' } },
       { titulo: 'Encontrar e revelar', corpo: 'Pesquisa por título, cliente ou utilizador. Para ver a password de uma entrada, usa o ícone do olho e introduz a passphrase: fica desbloqueado até fechar o separador. A vista fica registada na auditoria.', alvo: { texto: 'Pesquisar passwords' } },
     ],
   },
@@ -337,7 +338,7 @@ export const GUIAS: Record<ViewKey, Guia> = {
       { titulo: 'Dados da viatura', corpo: 'Comece pela categoria e pelo motor. É daqui que saem o IVA recuperável e a tributação autónoma.', alvo: { texto: 'Dados da viatura' } },
       { titulo: 'Categoria', corpo: 'Ligeiros de passageiros, comerciais e motas têm regras diferentes de dedução de IVA e de tributação autónoma.', alvo: { texto: 'Categoria' } },
       { titulo: 'Regime da compra', corpo: 'Compra nova com IVA, bens em 2.ª mão ou locação/leasing/renting — cada regime tem tratamento fiscal próprio.', alvo: { texto: 'Regime de IVA' } },
-      { titulo: 'IVA recuperável', corpo: 'O resultado mostra o IVA que a empresa recupera e o custo depois de impostos.', alvo: { texto: 'IVA recuperável' } },
+      { titulo: 'IVA recuperável', corpo: 'O resultado mostra o IVA que a empresa recupera e o custo depois de impostos.', alvo: { texto: 'Regime de IVA' } },
     ],
   },
 
@@ -346,9 +347,9 @@ export const GUIAS: Record<ViewKey, Guia> = {
     intro: 'Reparte um gasto (ou um proveito) por vários anos: o simulador calcula o reconhecimento de cada ano e o saldo a 31 de dezembro.',
     acao: 'Introduza um seguro anual e veja o valor diferido no fim do ano.',
     passos: [
-      { titulo: 'O que é um custo diferido', corpo: 'Gasto pago antecipadamente (ou proveito recebido antes) que pertence a mais do que um período contabilístico.', alvo: { texto: 'Gasto pago antecipadamente' } },
+      { titulo: 'O que é um custo diferido', corpo: 'Gasto pago antecipadamente (ou proveito recebido antes) que pertence a mais do que um período contabilístico.', alvo: { texto: 'Descrição' } },
       { titulo: 'Datas e valor', corpo: 'Data de início, data de termo e valor total definem o número de dias e a repartição diária.', alvo: { texto: 'Data de início' } },
-      { titulo: 'Mapa por ano', corpo: 'A tabela mostra dias, valor reconhecido e o que fica diferido em cada ano.', alvo: { texto: 'Saldo a 31 de dezembro' } },
+      { titulo: 'Mapa por ano', corpo: 'A tabela mostra dias, valor reconhecido e o que fica diferido em cada ano.', alvo: { texto: 'Valor total (€)' } },
       { titulo: 'Exportar', corpo: 'O botão Descarregar PDF leva o mapa com o cabeçalho do escritório.', alvo: { texto: 'Descarregar PDF' } },
     ],
   },
@@ -358,9 +359,9 @@ export const GUIAS: Record<ViewKey, Guia> = {
     intro: 'A proposta comercial do cliente: mensalidade, serviços incluídos e extra, condições e prazos — pronta a imprimir.',
     acao: 'Gere a proposta de um cliente e envia-lhe o PDF.',
     passos: [
-      { titulo: 'Mensalidade', corpo: 'A mensalidade sem IVA e o total com IVA aparecem no topo; o equivalente anual ajuda o cliente a comparar.', alvo: { texto: 'Mensal c/ IVA' } },
-      { titulo: 'Serviços extra', corpo: 'As linhas a zero passam para serviços extra opcionais; as restantes entram na mensalidade.', alvo: { texto: 'Serviços extra opcionais' } },
-      { titulo: 'Imprimir', corpo: 'Imprimir proposta gera o PDF final com o branding do escritório.', alvo: { texto: 'Imprimir proposta' } },
+      { titulo: 'Mensalidade', corpo: 'A mensalidade sem IVA e o total com IVA aparecem no topo; o equivalente anual ajuda o cliente a comparar.', alvo: { texto: 'Nova proposta' } },
+      { titulo: 'Serviços extra', corpo: 'As linhas a zero passam para serviços extra opcionais; as restantes entram na mensalidade.', alvo: { texto: 'As minhas propostas' } },
+      { titulo: 'Imprimir', corpo: 'Imprimir proposta gera o PDF final com o branding do escritório.', alvo: { texto: 'Completar agora' } },
     ],
   },
 
@@ -370,8 +371,8 @@ export const GUIAS: Record<ViewKey, Guia> = {
     acao: 'Marque um mês como concluído e confirme que fica gravado.',
     passos: [
       { titulo: 'Uma linha por cliente', corpo: 'Cada cliente tem a sua linha; as colunas são os 12 meses do ano.', alvo: { texto: 'Mapa Fiscal' } },
-      { titulo: 'Marcar o mês', corpo: 'Clicar na célula alterna entre concluído e não concluído. Grava logo no gabinete.', alvo: { texto: 'Colapsar todos' } },
-      { titulo: 'Gerir as obrigações do quadro', corpo: 'Escolha que obrigações aparecem como colunas do quadro.', alvo: { texto: 'Gerir obrigações do quadro' } },
+      { titulo: 'Marcar o mês', corpo: 'Clicar na célula alterna entre concluído e não concluído. Grava logo no gabinete.', alvo: { texto: 'JAN' } },
+      { titulo: 'Gerir as obrigações do quadro', corpo: 'Escolha que obrigações aparecem como colunas do quadro.', alvo: { texto: 'Gerir obrigações' } },
     ],
   },
 
@@ -381,8 +382,8 @@ export const GUIAS: Record<ViewKey, Guia> = {
     acao: 'Percorra o mapa de um cliente e marque a primeira fase como concluída.',
     passos: [
       { titulo: 'Filtros', corpo: 'Ano, trimestre, cliente, gestor e grupo reduzem o mapa ao que quer ver.', alvo: { texto: 'Trimestre' } },
-      { titulo: 'As 7 fases', corpo: 'Cada linha é um pilar; cada célula tem três estados (—, ✓, ✕).', alvo: { texto: '7 fases' } },
-      { titulo: 'Pilares à medida', corpo: 'Gerir pilares permite acrescentar ou remover fases do mapa.', alvo: { texto: 'Gerir pilares — Mapa de Controlo' } },
+      { titulo: 'As 7 fases', corpo: 'Cada linha é um pilar; cada célula tem três estados (—, ✓, ✕).', alvo: { texto: 'Tipo de tarefa' } },
+      { titulo: 'Pilares à medida', corpo: 'Gerir pilares permite acrescentar ou remover fases do mapa.', alvo: { texto: 'Gerir pilares' } },
       { titulo: 'Exportar', corpo: 'Imprimir e Exportar CSV levam o mapa tal como está no ecrã.', alvo: { texto: 'Exportar CSV' } },
     ],
   },
@@ -393,7 +394,7 @@ export const GUIAS: Record<ViewKey, Guia> = {
     acao: 'Escolha um cliente e marque uma entrega de RH do mês.',
     passos: [
       { titulo: 'Filtros', corpo: 'Ano, trimestre, cliente e responsável reduzem a lista.', alvo: { texto: 'Pesquisar cliente' } },
-      { titulo: 'As 6 colunas', corpo: 'Cada coluna é uma entrega de RH e a célula regista se está feita.', alvo: { texto: 'Gerir pilares — Mapa RH' } },
+      { titulo: 'As 6 colunas', corpo: 'Cada coluna é uma entrega de RH e a célula regista se está feita.', alvo: { texto: 'Gerir pilares' } },
       { titulo: 'Exportar', corpo: 'Imprimir e Exportar CSV levam o mapa como está.', alvo: { texto: 'Exportar CSV' } },
     ],
   },
