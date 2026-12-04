@@ -8,6 +8,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Briefcase, UserCircle2, CheckSquare, CalendarClock, KeyRound, LayoutGrid, CornerDownLeft } from 'lucide-react';
 import { listEmpresas } from '../lib/empresas';
+import { empresasUnicas } from '../lib/empresasDedupe';
 import { listClientesCache, listTarefasCache, listObrigacoesCache, listCofreCache } from '../lib/gabinete';
 import { can, type PermissionAction } from '../lib/permissions';
 import type { GabineteRole } from '../lib/gabinetes';
@@ -119,7 +120,7 @@ export function construirIndice(
 ): ResultadoBusca[] {
   const out: ResultadoBusca[] = [];
 
-  for (const e of listEmpresas()) {
+  for (const e of empresasUnicas(listEmpresas())) {
     out.push({
       id: `emp:${e.id}`,
       tipo: 'empresa',

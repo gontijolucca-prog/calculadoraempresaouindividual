@@ -109,6 +109,21 @@ export default function EmpresasList({ onNavigate, onSelect, onNovaEmpresaManual
   // ── Duplicadas (mesmo NIF em registos separados) ──────────────────────────
   const duplicadas = useMemo(() => gruposDuplicadas(empresas), [empresas]);
   const totalApagar = duplicadas.reduce((s, g) => s + g.empresas.length - 1, 0);
+  // Enquanto não fundir, a lista mostra só um cartão por cliente (o mais
+  // recente, que é o escolhido por omissão no diálogo). Os restantes continuam
+  // no diálogo "Empresas duplicadas" para revisão.
+  const idsOcultosDup = useMemo(() => {
+    const ocultos = new Set<string>();
+    for (const g of duplicadas) {
+      const manter = [...g.empresas].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+      for (const e of g.empresas) if (e.id !== manter.id) ocultos.add(e.id);
+    }
+    return ocultos;
+  }, [duplicadas]);
+  const filteredVisiveis = useMemo(
+    () => filtered.filter((e) => !idsOcultosDup.has(e.id)),
+    [filtered, idsOcultosDup],
+  );
   const [showDup, setShowDup] = useState(false);
   const [escolhasDup, setEscolhasDup] = useState<Record<string, string>>({});
   const [aLimparDup, setALimparDup] = useState(false);
@@ -119,7 +134,7 @@ export default function EmpresasList({ onNavigate, onSelect, onNovaEmpresaManual
     const inicial: Record<string, string> = {};
     for (const g of duplicadas) {
       // Por omissão fica a mais recente — a mesma que a sincronização elegia.
-      inicial[g.nif] = [...g.empresas].sort((a, b) => b.updatedAt - a.updatedAt)[0].id;
+      inicial[g.chave] = [...g.empresas].sort((a, b) => b.updatedAt - a.updatedAt)[0].id;
     }
     setEscolhasDup(inicial);
     setErroDup(null);
@@ -286,11 +301,11 @@ export default function EmpresasList({ onNavigate, onSelect, onNovaEmpresaManual
         </div>
 
         {/* Lista */}
-        {filtered.length === 0 ? (
+        {filteredVisiveis.length === 0 ? (
           <EmptyState onNova={startNova} hasQuery={query.length > 0} />
         ) : (
           <ul className="grid grid-cols-1 gap-3" role="list">
-            {filtered.map(emp => (
+            {filteredVisiveis.map(emp => (
               <EmpresaCard
                 key={emp.id}
                 emp={emp}
@@ -311,7 +326,7 @@ export default function EmpresasList({ onNavigate, onSelect, onNovaEmpresaManual
         )}
 
         <p className="mt-8 text-[11px] text-[#64748B] font-[500]">
-          {empresas.length} empresa{empresas.length === 1 ? '' : 's'} guardada{empresas.length === 1 ? '' : 's'} · sincronizado na nuvem
+          {empresas.length - idsOcultosDup.size} empresa{empresas.length - idsOcultosDup.size === 1 ? '' : 's'} guardada{empresas.length - idsOcultosDup.size === 1 ? '' : 's'} · sincronizado na nuvem
         </p>
       </div>
 
@@ -358,16 +373,21 @@ export default function EmpresasList({ onNavigate, onSelect, onNovaEmpresaManual
               <p className="text-[13px] text-[#6B7280] font-[500] leading-relaxed">
                 Nenhum dado se perde: o registo que fica herda o SAF-T, o histórico de simulações
                 e os dados em falta. As tarefas, obrigações e documentos do gabinete passam para a ficha que fica.
+                {duplicadas.some((g) => g.fraco) && (
+                  <span className="block mt-1 font-[700] text-amber-700">
+                    Há grupos sem NIF, só com o mesmo nome — confirma que são mesmo o mesmo cliente antes de fundir.
+                  </span>
+                )}
               </p>
 
               <div className="mt-4 space-y-3 overflow-y-auto min-h-0 -mx-1 px-1">
                 {duplicadas.map((g) => {
-                  const manterId = escolhasDup[g.nif] ?? g.empresas[0].id;
+                  const manterId = escolhasDup[g.chave] ?? g.empresas[0].id;
                   const r = resumoFusao(g, manterId);
                   return (
-                    <fieldset key={g.nif} className="rounded-[14px] border border-[#E2E8F0] p-3.5">
+                    <fieldset key={g.chave} className="rounded-[14px] border border-[#E2E8F0] p-3.5">
                       <legend className="px-1.5 text-[11px] font-[800] uppercase tracking-[1.5px] text-[#6B7280]">
-                        NIF {g.nif} · escolhe o registo que fica
+                        {g.nif ? `NIF ${g.nif}` : 'Mesmo nome'} · {g.fraco ? 'possível duplicado — confirma' : 'escolhe o registo que fica'}
                       </legend>
                       <div className="space-y-2">
                         {g.empresas.map((e) => {
@@ -382,9 +402,9 @@ export default function EmpresasList({ onNavigate, onSelect, onNovaEmpresaManual
                             >
                               <input
                                 type="radio"
-                                name={`dup-${g.nif}`}
+                                name={`dup-${g.chave.replace(/[^a-zA-Z0-9_-]+/g, '-')}`}
                                 checked={sel}
-                                onChange={() => setEscolhasDup((c) => ({ ...c, [g.nif]: e.id }))}
+                                onChange={() => setEscolhasDup((c) => ({ ...c, [g.chave]: e.id }))}
                                 className="mt-0.5 accent-[var(--accent)]"
                               />
                               <span className="flex-1 min-w-0">

@@ -3,6 +3,7 @@ import {
   FileDown, FileText, Download, Printer, Building2, ChevronDown, Pencil,
   Calculator, FileSignature, Package, Search, Check, Loader2,
 } from 'lucide-react';
+import { empresasUnicas } from './lib/empresasDedupe';
 import { listEmpresas, upsertEmpresa, SAFT_REPARSE_REV, type EmpresaRecord } from './lib/empresas';
 import { parseSAFT } from './lib/saft';
 import { loadFromStorage, saveToStorage } from './lib/storage';
@@ -103,7 +104,7 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
   /** Documento a pré-selecionar (vindo do dropdown "Relatórios" da sidebar). */
   initialDocId?: string | null;
 }) {
-  const [empresas, setEmpresas] = useState<EmpresaRecord[]>(() => listEmpresas());
+  const [empresas, setEmpresas] = useState<EmpresaRecord[]>(() => empresasUnicas(listEmpresas()));
   // Pré-seleção: 1.º a empresa ativa ("a trabalhar"), 2.º a última escolhida
   // neste ecrã (sobrevive a refresh), 3.º a primeira da lista.
   const [empresaId, setEmpresaId] = useState<string>(() => {
@@ -181,12 +182,12 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
         ...(prof.contabilidadeAbertura || !r.contabilidadeAbertura ? {} : { contabilidadeAbertura: r.contabilidadeAbertura }),
       };
       upsertEmpresa({ ...emp, profile: novoProfile, saftReprocessadoEm: Date.now(), saftReparseRev: SAFT_REPARSE_REV });
-      setEmpresas(listEmpresas());
+      setEmpresas(empresasUnicas(listEmpresas()));
     } catch {
       // SAF-T guardado ilegível — marca como processado para não repetir o
       // parse a cada visita; o import manual continua disponível.
       upsertEmpresa({ ...emp, saftReprocessadoEm: Date.now(), saftReparseRev: SAFT_REPARSE_REV });
-      setEmpresas(listEmpresas());
+      setEmpresas(empresasUnicas(listEmpresas()));
     }
     // Deps deliberadamente só [emp?.id]: o efeito é one-shot por empresa (o
     // guard saftReprocessadoEm impede repetição) e emp?.id é o proxy correto

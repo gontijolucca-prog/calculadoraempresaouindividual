@@ -9,30 +9,115 @@
 // NIF (recém-criadas, por preencher) nunca são tocadas — podem ser clientes
 // distintos.
 import type { EmpresaRecord } from './empresas';
-import { nifDigitos, nifIdentificavel } from './nif';
+import { nifDigitos, nifAgrupavel } from './nif';
+import { normalizarNome } from './mapaClientes';
 
 export interface GrupoDuplicadas {
+  /** Chave estável do grupo (para a UI e para a fusão). */
+  chave: string;
+  /** NIF do grupo; '' quando o grupo é por nome/contacto. */
   nif: string;
+  motivo: 'nif' | 'contacto' | 'nome';
+  /** true = só o nome em comum, sem NIF nem contacto. */
+  fraco: boolean;
   empresas: EmpresaRecord[];
 }
 
+const emailNorm = (e?: string): string => (e || '').trim().toLowerCase();
+const telNorm = (t?: string): string => {
+  const d = (t || '').replace(/\D/g, '');
+  return d.length >= 9 ? d.slice(-9) : '';
+};
+const contacto = (e: EmpresaRecord): { email: string; tel: string; nome: string } => {
+  const p = (e.profile ?? {}) as Record<string, unknown>;
+  return {
+    email: emailNorm(typeof p.email === 'string' ? p.email : ''),
+    tel: telNorm(typeof p.telefone === 'string' ? p.telefone : ''),
+    nome: normalizarNome(e.nome),
+  };
+};
+const genericos = new Set(['cliente', 'clientes', 'sem nome', 'consumidor final', 'desconhecido', 'empresa']);
+const nomeServe = (n: string): boolean => n.length >= 3 && !genericos.has(n);
 
-/** Grupos de 2+ empresas com o mesmo NIF válido. Ordem: do mais antigo ao mais recente. */
+/**
+ * Grupos de 2+ empresas que são o mesmo cliente:
+ *  - mesmo NIF de 9 dígitos (sem exigir checksum — um erro no dígito de
+ *    controlo não pode fazer o cliente aparecer duas vezes);
+ *  - sem NIF, mesma ficha ligada por email/telefone;
+ *  - sem NIF, mesmo nome (marcado como fraco, para confirmação).
+ */
 export function gruposDuplicadas(list: EmpresaRecord[]): GrupoDuplicadas[] {
   const porNif = new Map<string, EmpresaRecord[]>();
   for (const e of list) {
-    const nif = nifDigitos(e.nif);
-    if (!nifIdentificavel(nif)) continue;
-    const grupo = porNif.get(nif);
-    if (grupo) grupo.push(e); else porNif.set(nif, [e]);
+    const nif = nifAgrupavel(e.nif);
+    if (!nif) continue;
+    const g = porNif.get(nif);
+    if (g) g.push(e); else porNif.set(nif, [e]);
   }
-  return [...porNif.entries()]
-    .filter(([, empresas]) => empresas.length > 1)
-    .map(([nif, empresas]) => ({
-      nif,
-      empresas: [...empresas].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)),
-    }))
-    .sort((a, b) => a.empresas[0].createdAt - b.empresas[0].createdAt);
+
+  type Grupo = { nif: string; membros: EmpresaRecord[] };
+  const gruposNif: Grupo[] = [...porNif.entries()].map(([nif, membros]) => ({ nif, membros }));
+  const porEmail = new Map<string, Grupo[]>();
+  const porTel = new Map<string, Grupo[]>();
+  const porNome = new Map<string, Grupo[]>();
+  const push = <V>(m: Map<string, V[]>, k: string, v: V) => { const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); };
+  for (const g of gruposNif) {
+    for (const e of g.membros) {
+      const c = contacto(e);
+      if (c.email) push(porEmail, c.email, g);
+      if (c.tel) push(porTel, c.tel, g);
+      if (c.nome) push(porNome, c.nome, g);
+    }
+  }
+
+  const pendentes: EmpresaRecord[] = [];
+  for (const e of list) {
+    if (nifAgrupavel(e.nif)) continue;
+    const c = contacto(e);
+    let alvo: Grupo | undefined;
+    if (c.email && porEmail.get(c.email)?.length === 1) alvo = porEmail.get(c.email)![0];
+    else if (c.tel && porTel.get(c.tel)?.length === 1) alvo = porTel.get(c.tel)![0];
+    else if (!c.email && !c.tel && nomeServe(c.nome) && porNome.get(c.nome)?.length === 1) alvo = porNome.get(c.nome)![0];
+    if (alvo) alvo.membros.push(e);
+    else pendentes.push(e);
+  }
+
+  const fracos = new Map<string, EmpresaRecord[]>();
+  for (const e of pendentes) {
+    const c = contacto(e);
+    if (!nomeServe(c.nome)) continue;
+    const chave = c.email ? `nome:${c.nome}|email:${c.email}` : c.tel ? `nome:${c.nome}|tel:${c.tel}` : `nome:${c.nome}`;
+    push(fracos, chave, e);
+  }
+
+  const grupos: GrupoDuplicadas[] = [];
+  for (const g of gruposNif) {
+    if (g.membros.length < 2) continue;
+    grupos.push({
+      chave: `nif:${g.nif}`, nif: g.nif, motivo: 'nif', fraco: false,
+      empresas: [...g.membros].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)),
+    });
+  }
+  for (const [chave, membros] of fracos) {
+    if (membros.length < 2) continue;
+    const c = contacto(membros[0]);
+    const temContacto = !!c.email || !!c.tel;
+    grupos.push({
+      chave, nif: '', motivo: temContacto ? 'contacto' : 'nome', fraco: !temContacto,
+      empresas: [...membros].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)),
+    });
+  }
+  return grupos.sort((a, b) => (a.empresas[0].createdAt || 0) - (b.empresas[0].createdAt || 0));
+}
+
+/** Lista para seletores: um registo por cliente (o mais recente do grupo). */
+export function empresasUnicas(list: EmpresaRecord[]): EmpresaRecord[] {
+  const ocultos = new Set<string>();
+  for (const g of gruposDuplicadas(list)) {
+    const manter = [...g.empresas].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    for (const e of g.empresas) if (e.id !== manter.id) ocultos.add(e.id);
+  }
+  return list.filter((e) => !ocultos.has(e.id));
 }
 
 const vazio = (v: unknown) =>

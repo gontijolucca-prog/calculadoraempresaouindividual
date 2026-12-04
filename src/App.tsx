@@ -38,6 +38,7 @@ import {
   upsertAutoSimulacao,
   SAFT_REPARSE_REV,
 } from './lib/empresas';
+import { empresasUnicas } from './lib/empresasDedupe';
 import type { SimulationRecord, EmpresaRecord } from './lib/empresas';
 import type { DiagnosticoState } from './DiagnosticoAutonomia';
 import type { ImoveisState } from './ImoveisEmpresa';
@@ -1793,11 +1794,11 @@ function AppContent() {
         setView(target as ViewType);
       }
     },
-    listClients: () => listEmpresas().map((e) => ({ id: e.id, name: e.nome || 'Sem nome' })),
+    listClients: () => empresasUnicas(listEmpresas()).map((e) => ({ id: e.id, name: e.nome || 'Sem nome' })),
     selectClient: (name) => {
       const q = name.trim().toLowerCase();
       if (!q) return { ok: false };
-      const all = listEmpresas();
+      const all = empresasUnicas(listEmpresas());
       const hit = all.find((e) => (e.nome || '').toLowerCase() === q)
         ?? all.find((e) => (e.nome || '').toLowerCase().includes(q));
       if (!hit) return { ok: false };

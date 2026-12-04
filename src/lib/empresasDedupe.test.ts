@@ -29,12 +29,37 @@ describe('gruposDuplicadas', () => {
     assert.deepEqual(grupos[0].empresas.map((e) => e.id), ['a', 'b', 'g']);
   });
 
-  it('não agrupa NIF de preenchimento nem checksum inválido', () => {
+  it('não agrupa o NIF de preenchimento 123456789', () => {
     const grupos = gruposDuplicadas([
       emp({ id: 'a', nif: '123456789' }),
       emp({ id: 'b', nif: '123456789' }),
+    ]);
+    assert.equal(grupos.length, 0);
+  });
+
+  it('agrupa o mesmo NIF mesmo com o checksum errado', () => {
+    const grupos = gruposDuplicadas([
       emp({ id: 'c', nif: '509123450' }),
-      emp({ id: 'd', nif: '509123450' }),
+      emp({ id: 'd', nif: '509 123 450' }),
+    ]);
+    assert.equal(grupos.length, 1);
+    assert.deepEqual(grupos[0].empresas.map(e => e.id), ['c', 'd']);
+  });
+
+  it('sem NIF, o mesmo nome (com pontuação diferente) agrupa e fica marcado fraco', () => {
+    const grupos = gruposDuplicadas([
+      emp({ id: 'a', nif: '', nome: 'Atlântico, Lda' }),
+      emp({ id: 'b', nif: '', nome: 'Atlântico Lda' }),
+    ]);
+    assert.equal(grupos.length, 1);
+    assert.equal(grupos[0].fraco, true);
+    assert.equal(grupos[0].nif, '');
+  });
+
+  it('sem NIF, mesmo nome mas emails diferentes são clientes distintos', () => {
+    const grupos = gruposDuplicadas([
+      emp({ id: 'a', nif: '', nome: 'Padaria Central', profile: { email: 'x@a.pt' } as never }),
+      emp({ id: 'b', nif: '', nome: 'Padaria Central', profile: { email: 'y@a.pt' } as never }),
     ]);
     assert.equal(grupos.length, 0);
   });
@@ -106,7 +131,7 @@ describe('juntarEmpresas', () => {
 describe('resumoFusao', () => {
   it('conta simulações ganhas e avisa quando o SAF-T só existe nos outros', () => {
     const grupo = {
-      nif: '500123454',
+      chave: 'nif:500123454', nif: '500123454', motivo: 'nif' as const, fraco: false,
       empresas: [
         emp({ id: 'a', nif: '500123454', simulacoes: [{ id: '1', tipo: 'irs', label: 'IRS', createdAt: 1, resumo: '', state: {} }] }),
         emp({ id: 'b', nif: '500123454', saftXml: '<A/>', simulacoes: [{ id: '2', tipo: 'irs', label: 'IRS', createdAt: 2, resumo: '', state: {} }] }),

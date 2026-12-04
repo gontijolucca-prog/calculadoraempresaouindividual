@@ -63,14 +63,116 @@ describe('mapaClientes — fantasmas duplicados', () => {
     assert.equal(r.grupos.length, 0);
   });
 
-  it('NIF com dígito de controlo errado nunca esconde clientes', () => {
+  it('NIFs errados DIFERENTES nunca escondem clientes', () => {
     const lista = [
       cli({ id: 'a', nome: 'Cliente A', ...base, nif: '509123450' }),
-      cli({ id: 'b', nome: 'Cliente B', ...base, nif: '509123450' }),
+      cli({ id: 'b', nome: 'Cliente B', ...base, nif: '509123451' }),
     ];
     const r = clientesUnicos(lista);
     assert.equal(r.visiveis.length, 2);
     assert.equal(r.grupos.length, 0);
+  });
+
+  it('o MESMO NIF com checksum errado continua a ser o mesmo cliente', () => {
+    const lista = [
+      cli({ id: 'a', nome: 'Cliente A', ...base, nif: '509123450' }),
+      cli({ id: 'b', nome: 'Cliente A', ...base, nif: '509 123 450' }),
+    ];
+    const r = clientesUnicos(lista);
+    assert.equal(r.visiveis.length, 1);
+    assert.equal(r.grupos.length, 1);
+  });
+
+  it('cópia sem NIF com o mesmo nome de um único cliente com NIF colapsa', () => {
+    const lista = [
+      cli({ id: 'com-nif', nome: 'Atlântico, Lda', ...base }),
+      cli({ id: 'sem-nif', nome: 'Atlântico, Lda', nif: '' }),
+    ];
+    const r = clientesUnicos(lista);
+    assert.equal(r.visiveis.length, 1);
+    assert.equal(r.visiveis[0].id, 'com-nif');
+    assert.equal(r.idUnico.get('sem-nif'), 'com-nif');
+  });
+
+  it('cópia sem NIF liga por email mesmo com nome diferente', () => {
+    const lista = [
+      cli({ id: 'com-nif', nome: 'Atlântico, Lda', ...base, email: 'geral@atlantico.pt' }),
+      cli({ id: 'sem-nif', nome: 'Atlântico', nif: '', email: 'GERAL@atlantico.pt' }),
+    ];
+    assert.equal(clientesUnicos(lista).visiveis.length, 1);
+  });
+
+  it('sem NIF: mesmo nome e email colapsa; emails diferentes não', () => {
+    const iguais = [
+      cli({ id: 'a', nome: 'Padaria Central', nif: '', email: 'x@padaria.pt' }),
+      cli({ id: 'b', nome: 'Padaria Central', nif: '', email: 'x@padaria.pt' }),
+    ];
+    assert.equal(clientesUnicos(iguais).visiveis.length, 1);
+    const diferentes = [
+      cli({ id: 'a', nome: 'Padaria Central', nif: '', email: 'x@padaria.pt' }),
+      cli({ id: 'b', nome: 'Padaria Central', nif: '', email: 'y@padaria.pt' }),
+    ];
+    assert.equal(clientesUnicos(diferentes).visiveis.length, 2);
+  });
+
+  it('dois NIFs válidos diferentes com o mesmo nome são clientes distintos', () => {
+    const lista = [
+      cli({ id: 'a', nome: 'Silva, Lda', nif: '509123457' }),
+      cli({ id: 'b', nome: 'Silva, Lda', nif: '518123456' }),
+    ];
+    assert.equal(clientesUnicos(lista).visiveis.length, 2);
+  });
+
+  it('mistura realista: uma com NIF e duas sem NIF ficam numa só linha', () => {
+    const lista = [
+      cli({ id: 'boa', nome: 'Sandrine, Lda', ...base, email: 'geral@sandrine.pt' }),
+      cli({ id: 'sem1', nome: 'Sandrine Lda', nif: '' }),
+      cli({ id: 'sem2', nome: 'SANDRINE, LDA', nif: '', email: 'geral@sandrine.pt' }),
+    ];
+    const r = clientesUnicos(lista);
+    assert.equal(r.visiveis.length, 1);
+    assert.equal(r.visiveis[0].id, 'boa');
+    assert.equal(r.idUnico.get('sem1'), 'boa');
+    assert.equal(r.idUnico.get('sem2'), 'boa');
+  });
+
+  it('NIF com prefixo +351 conta como o mesmo', () => {
+    const lista = [
+      cli({ id: 'a', nome: 'ACME', ...base }),
+      cli({ id: 'b', nome: 'ACME', nif: '+351 509 123 457' }),
+    ];
+    assert.equal(clientesUnicos(lista).visiveis.length, 1);
+  });
+
+  it('pontuação diferente não separa o mesmo nome', () => {
+    const lista = [
+      cli({ id: 'a', nome: 'Sandrine, Lda', nif: '' }),
+      cli({ id: 'b', nome: 'Sandrine Lda', nif: '' }),
+    ];
+    const r = clientesUnicos(lista);
+    assert.equal(r.visiveis.length, 1);
+    assert.equal(r.grupos[0].fraco, true);
+  });
+
+  it('nome genérico não agrupa clientes diferentes', () => {
+    const lista = [
+      cli({ id: 'a', nome: 'Cliente', nif: '' }),
+      cli({ id: 'b', nome: 'Cliente', nif: '' }),
+      cli({ id: 'c', nome: 'Consumidor Final', nif: '' }),
+      cli({ id: 'd', nome: 'Consumidor Final', nif: '' }),
+    ];
+    assert.equal(clientesUnicos(lista).visiveis.length, 4);
+  });
+
+  it('sem NIF nem contacto: mesmo nome colapsa mas fica marcado como fraco', () => {
+    const lista = [
+      cli({ id: 'a', nome: 'Maria Santos', nif: '' }),
+      cli({ id: 'b', nome: 'Maria Santos', nif: '' }),
+    ];
+    const r = clientesUnicos(lista);
+    assert.equal(r.visiveis.length, 1);
+    assert.equal(r.grupos[0].fraco, true);
+    assert.equal(r.grupos[0].motivo, 'nome');
   });
 
   it('NIF com pontuação conta como o mesmo', () => {

@@ -9,6 +9,8 @@ import {
 } from './empresas';
 import { gruposDuplicadas, juntarEmpresas } from './empresasDedupe';
 import { listClientesCache, upsertCliente, fundirClientesDuplicados, deleteCliente, type GabineteCliente } from './gabinete';
+import { nifDigitos } from './nif';
+import { normalizarNome } from './mapaClientes';
 import { apagarFichas, fundirFantasmas, type GrupoFantasmas, type ResultadoFusaoFantasmas } from './fantasmas';
 
 export interface ResultadoFusao {
@@ -17,10 +19,10 @@ export interface ResultadoFusao {
   registosMovidos: number;
 }
 
-/** Funde todas as empresas do grupo com este NIF no registo `manterId`. */
-export async function fundirEmpresasDuplicadas(nif: string, manterId: string): Promise<ResultadoFusao> {
+/** Funde todas as empresas do grupo (`chave`) no registo `manterId`. */
+export async function fundirEmpresasDuplicadas(chave: string, manterId: string): Promise<ResultadoFusao> {
   const list = listEmpresas();
-  const grupo = gruposDuplicadas(list).find((g) => g.nif === nif);
+  const grupo = gruposDuplicadas(list).find((g) => g.chave === chave);
   const vazio: ResultadoFusao = { apagadas: 0, fichasReapontadas: 0, registosMovidos: 0 };
   if (!grupo) return vazio;
 
@@ -49,14 +51,22 @@ export async function fundirEmpresasDuplicadas(nif: string, manterId: string): P
   }
 
   let registosMovidos = 0;
-  const clientesNif = listClientesCache().filter(
-    (c) => !c.deletedAt && (c.nif ?? '').replace(/\D/g, '') === nif,
-  );
-  if (clientesNif.length > 1) {
-    const base = clientesNif.find((c) => c.empresaId === manter.id) ?? clientesNif[0];
+  // Encontrar as fichas do gabinete deste grupo: por empresaId (o laço fiável),
+  // pelo NIF do grupo, ou pelo nome quando o grupo é fraco (sem NIF).
+  const idsEmpresas = new Set(grupo.empresas.map((e) => e.id));
+  const nomeGrupo = normalizarNome(manter.nome);
+  const clientesGrupo = listClientesCache().filter((c) => !c.deletedAt && (
+    (!!c.empresaId && idsEmpresas.has(c.empresaId)) ||
+    (!!grupo.nif && nifDigitos(c.nif) === grupo.nif) ||
+    (grupo.fraco && normalizarNome(c.nome) === nomeGrupo)
+  ));
+  if (clientesGrupo.length > 1) {
+    const base = clientesGrupo.find((c) => c.empresaId === manter.id)
+      ?? clientesGrupo.find((c) => nifDigitos(c.nif) === grupo.nif)
+      ?? clientesGrupo[0];
     registosMovidos = await fundirClientesDuplicados(
       base.id,
-      clientesNif.filter((c) => c.id !== base.id).map((c) => c.id),
+      clientesGrupo.filter((c) => c.id !== base.id).map((c) => c.id),
     );
   }
 
@@ -92,8 +102,8 @@ export async function limparDuplicadas(escolhas: Record<string, string>): Promis
   registosMovidos: number;
 }> {
   let gruposFeitos = 0, apagadas = 0, fichasReapontadas = 0, registosMovidos = 0;
-  for (const [nif, manterId] of Object.entries(escolhas)) {
-    const r = await fundirEmpresasDuplicadas(nif, manterId);
+  for (const [chave, manterId] of Object.entries(escolhas)) {
+    const r = await fundirEmpresasDuplicadas(chave, manterId);
     if (r.apagadas) gruposFeitos++;
     apagadas += r.apagadas;
     fichasReapontadas += r.fichasReapontadas;

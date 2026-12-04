@@ -35,8 +35,11 @@ function norm(s?: string): string {
     .trim();
 }
 
-function chaveEmpresa(e: CofreItemMin): string {
-  const id = (e.clienteId || '').trim();
+function chaveEmpresa(e: CofreItemMin, idUnico?: Map<string, string>): string {
+  const bruto = (e.clienteId || '').trim();
+  // Uma entrada gravada com o id de uma cópia do mesmo cliente tem de cair no
+  // mesmo grupo que a entrada da ficha que fica.
+  const id = bruto ? (idUnico?.get(bruto) ?? bruto) : '';
   if (id) return `id:${id}`;
   const nome = norm(e.clienteNome);
   return nome ? `nome:${nome}` : 'sem-cliente';
@@ -58,12 +61,15 @@ function pontuacao(e: CofreItemMin): number {
 }
 
 /** Agrupa entradas repetidas e devolve quem fica e quem sai. */
-export function gruposCofreDuplicadas<T extends CofreItemMin>(entradas: T[]): CofreGrupoDuplicado<T>[] {
+export function gruposCofreDuplicadas<T extends CofreItemMin>(
+  entradas: T[],
+  idUnico?: Map<string, string>,
+): CofreGrupoDuplicado<T>[] {
   const mapa = new Map<string, T[]>();
   for (const e of entradas) {
     const titulo = norm(e.titulo);
     if (!titulo) continue;
-    const chave = `${chaveEmpresa(e)}|${norm(e.categoria)}|${titulo}`;
+    const chave = `${chaveEmpresa(e, idUnico)}|${norm(e.categoria)}|${titulo}`;
     const lista = mapa.get(chave);
     if (lista) lista.push(e);
     else mapa.set(chave, [e]);
@@ -102,8 +108,11 @@ export function gruposCofreDuplicadas<T extends CofreItemMin>(entradas: T[]): Co
 }
 
 /** Ids das entradas repetidas que podem ser apagadas (mantém sempre uma por grupo). */
-export function idsCofreDuplicadasParaApagar<T extends CofreItemMin>(entradas: T[]): string[] {
-  return gruposCofreDuplicadas(entradas).flatMap((g) => g.apagar.map((e) => e.id));
+export function idsCofreDuplicadasParaApagar<T extends CofreItemMin>(
+  entradas: T[],
+  idUnico?: Map<string, string>,
+): string[] {
+  return gruposCofreDuplicadas(entradas, idUnico).flatMap((g) => g.apagar.map((e) => e.id));
 }
 
 /** Texto curto para o botão: "2 duplicadas" / "1 duplicada". */

@@ -28,7 +28,26 @@ const REPETIDO = /^(\d)\1{8}$/;
 const SEQUENCIAL = new Set(['123456789', '987654321']);
 // 999999990 = "consumidor final" do SAF-T: pode repetir-se em centenas de
 // fichas importadas e não identifica ninguém.
-const RESERVADOS = new Set(['999999990']);
+const RESERVADOS = new Set(['999999990', '999999999', '000000000']);
+
+/**
+ * Número com 9 dígitos que serve para AGRUPAR visualmente — sem exigir o dígito
+ * de controlo. Duas fichas com o mesmo número mas um erro de digitação no
+ * checksum continuam a ser o mesmo cliente; exigir checksum aqui fazia os
+ * duplicados voltarem a aparecer nos mapas.
+ *
+ * Devolve o número normalizado (ou null). Aceita o prefixo +351/00351.
+ */
+export function nifAgrupavel(nif?: string | null): string | null {
+  let n = nifDigitos(nif);
+  if (n.length > 9) {
+    if (n.startsWith('00351')) n = n.slice(-9);
+    else if (n.startsWith('351')) n = n.slice(-9);
+  }
+  if (!/^\d{9}$/.test(n)) return null;
+  if (REPETIDO.test(n) || SEQUENCIAL.has(n) || RESERVADOS.has(n)) return null;
+  return n;
+}
 
 /**
  * NIF que serve para identificar o mesmo cliente.

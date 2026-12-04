@@ -119,3 +119,18 @@ describe('cofreDedupe — sites diferentes', () => {
     assert.equal(grupos[0].apagar.length, 1);
   });
 });
+
+describe('cofreDedupe — ids fantasma', () => {
+  const a = { id: 'a', titulo: 'Portal', categoria: 'AT', clienteId: 'ghost', username: 'x', url: 'https://x.pt', segredo: '1' };
+  const b = { id: 'b', titulo: 'Portal', categoria: 'AT', clienteId: 'keeper', username: 'x', url: 'https://x.pt', segredo: '2' };
+
+  it('sem mapa de ids são clientes diferentes', () => {
+    assert.equal(gruposCofreDuplicadas([a, b]).length, 0);
+  });
+
+  it('com o mapa ghost→keeper são a mesma conta', () => {
+    const r = gruposCofreDuplicadas([a, b], new Map([['ghost', 'keeper']]));
+    assert.equal(r.length, 1);
+    assert.equal(r[0].apagar.length, 1);
+  });
+});

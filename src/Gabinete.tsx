@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useCallback, useMemo, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Search, Plus, Users, CheckSquare, Calendar, Lock, Building2, Trash2, Eye, EyeOff, Copy, Shield, AlertTriangle, ArrowRight, Sparkles, ChevronLeft, ChevronRight, Clock, Briefcase, MessageSquare, X, Send, Archive, Share2, Pencil, ListChecks } from 'lucide-react';
 import { useGabineteClientes, useGabineteTarefas, useGabineteObrigacoes, useGabineteCofre, useGabineteContactosGeral, useGabineteAlertas, useGabineteOcorrencias, useGabineteDocumentos, useGabineteColaboradores } from './lib/useGabinete';
@@ -81,6 +81,12 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
   const ocorrenciasAll = useGabineteOcorrencias();
   const documentosAll = useGabineteDocumentos();
   const clientes = useMemo(() => filterActive(clientesAll), [clientesAll]);
+  // Uma só fonte de verdade para todos os menus: os mapas já colapsavam
+  // duplicados, mas tarefas, cofre e agenda recebiam a lista crua.
+  const unicosG = useMemo(() => clientesUnicos(clientes), [clientes]);
+  const idUnico = unicosG.idUnico;
+  const clientesVisiveis = unicosG.visiveis;
+  const resolverId = useCallback((id?: string | null) => (id ? (idUnico.get(id) ?? id) : id), [idUnico]);
   const tarefasRaw = useMemo(() => filterActive(tarefasAll), [tarefasAll]);
   const obrigacoesRaw = useMemo(() => filterActive(obrigacoesAll), [obrigacoesAll]);
   const contactosAllAtivos = useMemo(() => filterActive(contactosAll), [contactosAll]);
@@ -93,20 +99,29 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
   const activeClienteId = useMemo(() => {
     if (!activeEmpresaId) return null;
     const c = clientesAll.find(x => x.id === activeEmpresaId || x.empresaId === activeEmpresaId);
-    return c?.id ?? activeEmpresaId;
-  }, [activeEmpresaId, clientesAll]);
-  const tarefas = useMemo(() => activeClienteId ? tarefasRaw.filter(t => !t.clienteId || t.clienteId === activeClienteId) : tarefasRaw, [tarefasRaw, activeClienteId]);
-  const obrigacoes = useMemo(() => activeClienteId ? obrigacoesRaw.filter(o => !o.clienteId || o.clienteId === activeClienteId) : obrigacoesRaw, [obrigacoesRaw, activeClienteId]);
-  const contactosF = useMemo(() => activeClienteId ? contactosAllAtivos.filter(c => c.clienteId === activeClienteId) : contactosAllAtivos, [contactosAllAtivos, activeClienteId]);
-  const alertasF = useMemo(() => activeClienteId ? alertasAllAtivos.filter(a => a.clienteId === activeClienteId) : alertasAllAtivos, [alertasAllAtivos, activeClienteId]);
-  const ocorrenciasF = useMemo(() => activeClienteId ? ocorrenciasAllAtivas.filter(o => o.clienteId === activeClienteId) : ocorrenciasAllAtivas, [ocorrenciasAllAtivas, activeClienteId]);
-  const documentosF = useMemo(() => activeClienteId ? documentosAllAtivos.filter(d => d.clienteId === activeClienteId) : documentosAllAtivos, [documentosAllAtivos, activeClienteId]);
+    return resolverId(c?.id ?? activeEmpresaId) ?? null;
+  }, [activeEmpresaId, clientesAll, resolverId]);
+  const tarefas = useMemo(() => activeClienteId ? tarefasRaw.filter(t => !t.clienteId || resolverId(t.clienteId) === activeClienteId) : tarefasRaw, [tarefasRaw, activeClienteId, resolverId]);
+  const obrigacoes = useMemo(() => activeClienteId ? obrigacoesRaw.filter(o => !o.clienteId || resolverId(o.clienteId) === activeClienteId) : obrigacoesRaw, [obrigacoesRaw, activeClienteId, resolverId]);
+  const contactosF = useMemo(() => activeClienteId ? contactosAllAtivos.filter(c => resolverId(c.clienteId) === activeClienteId) : contactosAllAtivos, [contactosAllAtivos, activeClienteId, resolverId]);
+  const alertasF = useMemo(() => activeClienteId ? alertasAllAtivos.filter(a => resolverId(a.clienteId) === activeClienteId) : alertasAllAtivos, [alertasAllAtivos, activeClienteId, resolverId]);
+  const ocorrenciasF = useMemo(() => activeClienteId ? ocorrenciasAllAtivas.filter(o => resolverId(o.clienteId) === activeClienteId) : ocorrenciasAllAtivas, [ocorrenciasAllAtivas, activeClienteId, resolverId]);
+  const documentosF = useMemo(() => activeClienteId ? documentosAllAtivos.filter(d => resolverId(d.clienteId) === activeClienteId) : documentosAllAtivos, [documentosAllAtivos, activeClienteId, resolverId]);
+  // Entradas do cofre guardadas com o id de uma cópia passam a apontar para a
+  // ficha que fica — senão a mesma conta aparece duas vezes e o filtro falha.
+  const cofreResolvido = useMemo(
+    () => cofre.map(e => {
+      const alvo = e.clienteId ? idUnico.get(e.clienteId) : undefined;
+      return alvo ? { ...e, clienteId: alvo } : e;
+    }),
+    [cofre, idUnico],
+  );
   // Mapas: todos os clientes ou só o que está a trabalhar.
   const mapasComAmbito = tab === 'dashboard' || tab === 'mapa-controlo' || tab === 'mapa-rh' || tab === 'obrigacoes';
   const soClienteAtivo = ambitoMapas === 'ativo' && !!activeClienteId;
   const clientesMapas = useMemo(
-    () => (soClienteAtivo ? clientes.filter((c) => c.id === activeClienteId) : clientes),
-    [clientes, soClienteAtivo, activeClienteId],
+    () => (soClienteAtivo ? clientesVisiveis.filter((c) => c.id === activeClienteId) : clientesVisiveis),
+    [clientesVisiveis, soClienteAtivo, activeClienteId],
   );
   const tarefasMapas = soClienteAtivo ? tarefas : tarefasRaw;
   const obrigacoesMapas = soClienteAtivo ? obrigacoes : obrigacoesRaw;
@@ -260,6 +275,13 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
         </div>
       )}
 
+      {/* Duplicados visíveis em qualquer menu (antes só aparecia no Mapa Fiscal). */}
+      {unicosG.grupos.length > 0 && (
+        <div className="mx-auto max-w-[1400px] px-4 sm:px-6 pt-3">
+          <AvisoFichasDuplicadas grupos={unicosG.grupos} canMerge={can(effectiveRole, 'editar-clientes')} />
+        </div>
+      )}
+
       <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6">
         {mapasComAmbito && (
           <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -286,16 +308,16 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
         {tab === 'gallery' && <GabineteGallery onOpen={goFunction} />}
         {tab !== 'gallery' && (
           <>
-            {tab === 'visao-geral' && (!activeEmpresaId ? <EscolherCliente clientes={clientes} onSelect={onSelectEmpresa} onGoEmpresas={onGoEmpresas} /> : <VisaoGeralView cliente={clienteAtivo} contactos={contactosF} alertas={alertasF} ocorrencias={ocorrenciasF} tarefas={tarefas} obrigacoes={obrigacoes} cofre={cofre} documentos={documentosF} colaboradores={colaboradores} role={effectiveRole} onGo={(tab)=>setTab(tab as GabineteTab)} onOpenCofre={()=>setTab('cofre')} />)}
-            {tab === 'dashboard' && <Dashboard clientes={clientesMapas} tarefas={tarefasMapas} obrigacoes={obrigacoesMapas} cofre={cofre} onGo={goFunction} canEdit={can(effectiveRole, 'gerir-obrigacoes')} canMerge={can(effectiveRole, 'editar-clientes')} />}
+            {tab === 'visao-geral' && (!activeEmpresaId ? <EscolherCliente clientes={clientesVisiveis} onSelect={onSelectEmpresa} onGoEmpresas={onGoEmpresas} /> : <VisaoGeralView cliente={clienteAtivo} contactos={contactosF} alertas={alertasF} ocorrencias={ocorrenciasF} tarefas={tarefas} obrigacoes={obrigacoes} cofre={cofreResolvido} documentos={documentosF} colaboradores={colaboradores} role={effectiveRole} onGo={(tab)=>setTab(tab as GabineteTab)} onOpenCofre={()=>setTab('cofre')} />)}
+            {tab === 'dashboard' && <Dashboard clientes={clientesMapas} tarefas={tarefasMapas} obrigacoes={obrigacoesMapas} cofre={cofreResolvido} onGo={goFunction} canEdit={can(effectiveRole, 'gerir-obrigacoes')} canMerge={can(effectiveRole, 'editar-clientes')} />}
             {tab === 'mapa-rh' && <MapaRHView clientes={clientesMapas} obrigacoes={obrigacoesMapas} canEdit={can(effectiveRole, 'gerir-obrigacoes')} />}
             {tab === 'mapa-controlo' && <MapaControloView clientes={clientesMapas} obrigacoes={obrigacoesMapas} canEdit={can(effectiveRole, 'gerir-obrigacoes')} />}
-            {tab === 'tarefas' && (!activeEmpresaId ? <EscolherCliente clientes={clientes} onSelect={onSelectEmpresa} onGoEmpresas={onGoEmpresas} /> : <TarefasView tarefas={tarefas} clientes={clientes} obrigacoes={obrigacoes} activeEmpresaId={activeClienteId} activeEmpresaNome={activeEmpresaNome} canDelete={can(effectiveRole, 'apagar')} canGerirObrigacoes={can(effectiveRole, 'gerir-obrigacoes')} />)}
+            {tab === 'tarefas' && (!activeEmpresaId ? <EscolherCliente clientes={clientesVisiveis} onSelect={onSelectEmpresa} onGoEmpresas={onGoEmpresas} /> : <TarefasView tarefas={tarefas} clientes={clientesVisiveis} obrigacoes={obrigacoes} activeEmpresaId={activeClienteId} activeEmpresaNome={activeEmpresaNome} canDelete={can(effectiveRole, 'apagar')} canGerirObrigacoes={can(effectiveRole, 'gerir-obrigacoes')} />)}
             {tab === 'equipa' && ((can(effectiveRole, 'gerir-equipa') || can(effectiveRole, 'gerir-acessos')) ? <GabineteEquipa role={effectiveRole} /> : <SemPermissao titulo="Equipa" />)}
-            {tab === 'agenda' && <AgendaView tarefas={tarefas} obrigacoes={obrigacoes} alertas={alertasF} clientes={clientes} />}
+            {tab === 'agenda' && <AgendaView tarefas={tarefas} obrigacoes={obrigacoes} alertas={alertasF} clientes={clientesVisiveis} />}
             {tab === 'obrigacoes' && <ObrigacoesView obrigacoes={obrigacoesMapas} clientes={clientesMapas} activeEmpresaId={soClienteAtivo ? activeClienteId : null} canGerirObrigacoes={can(effectiveRole, 'gerir-obrigacoes')} />}
             {tab === 'lixeira' && (can(effectiveRole, 'restaurar') ? <LixeiraView clientesAll={clientesAll} tarefasAll={tarefasAll} obrigacoesAll={obrigacoesAll} contactosAll={contactosAll} alertasAll={alertasAll} ocorrenciasAll={ocorrenciasAll} documentosAll={documentosAll} canPurgar={can(effectiveRole, 'purgar')} /> : <SemPermissao titulo="Lixeira" />)}
-            {tab === 'cofre' && (can(effectiveRole, 'ver-cofre') ? <CofreView cofre={cofre} clientes={clientes} canDelete={can(effectiveRole, 'apagar')} canEdit={can(effectiveRole, 'editar-cofre')} /> : <SemPermissao titulo="Cofre" />)}
+            {tab === 'cofre' && (can(effectiveRole, 'ver-cofre') ? <CofreView cofre={cofreResolvido} clientes={clientes} canDelete={can(effectiveRole, 'apagar')} canEdit={can(effectiveRole, 'editar-cofre')} /> : <SemPermissao titulo="Cofre" />)}
           </>
         )}
       </div>
@@ -343,14 +365,15 @@ const simboloStatus = (s: 'concluido'|'nao_concluido'|'sem_dados') => (s === 'co
  * Aviso de fichas fantasma (mesmo NIF, ids diferentes) escondidas nos mapas.
  * Mostra quantas são e funde-as de uma vez — dados juntam-se na mais completa.
  */
-function AvisoFichasDuplicadas({ grupos, canMerge = true }: { grupos: { nif: string; manter: GabineteCliente; apagar: GabineteCliente[] }[]; canMerge?: boolean }) {
+function AvisoFichasDuplicadas({ grupos, canMerge = true }: { grupos: { nif: string; manter: GabineteCliente; apagar: GabineteCliente[]; fraco?: boolean }[]; canMerge?: boolean }) {
   const [aFundir, setAFundir] = useState(false);
   if (grupos.length === 0) return null;
   const total = grupos.reduce((n, g) => n + g.apagar.length, 0);
   const nomes = [...new Set(grupos.map(g => g.manter.nome))];
   const resumo = nomes.slice(0, 3).join(', ') + (nomes.length > 3 ? ` e mais ${nomes.length - 3}` : '');
+  const fracos = grupos.filter(g => g.fraco).length;
   const fundir = async () => {
-    if (!confirm(`${total} ficha(s) repetida(s) de ${resumo}. Os dados passam para a ficha mais completa e as cópias são apagadas. Continuar?`)) return;
+    if (!confirm(`${total} ficha(s) repetida(s) de ${resumo}. Os dados (tarefas, obrigações, senhas do cofre) passam para a ficha mais completa e as cópias vão para a Lixeira. Continuar?`)) return;
     setAFundir(true);
     try {
       const r = await fundirClientesFantasma(grupos);
@@ -365,7 +388,10 @@ function AvisoFichasDuplicadas({ grupos, canMerge = true }: { grupos: { nif: str
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
       <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-      <span><b>{total}</b> cópia(s) da mesma empresa (mesmo NIF) escondida(s): {resumo}.</span>
+      <span>
+        <b>{total}</b> cópia(s) da mesma empresa escondida(s): {resumo}.
+        {fracos > 0 && <b> {fracos} grupo(s) só com o mesmo nome (sem NIF) — confirma antes de fundir.</b>}
+      </span>
       {canMerge && (
         <button
           type="button"
@@ -624,7 +650,6 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true,
 
   return (
     <div data-print-scope className="space-y-3 print:space-y-2">
-      <AvisoFichasDuplicadas grupos={unicos.grupos} canMerge={canMerge} />
       {/* Barra de filtros — todos combinam (AND), live sem Ok */}
       <div className="bg-white rounded-[10px] border border-zinc-300 shadow-sm overflow-hidden print:shadow-none">
         <div className="px-3 py-2.5 border-b border-zinc-200 bg-[#F8FAFC] grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 items-end">
@@ -2116,7 +2141,7 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
   const fantasmas = useMemo(() => gruposFantasma.flatMap(g => g.apagar), [gruposFantasma]);
   const vaziasCount = useMemo(()=> listCofreVazias().length, [cofre]);
   // Duplicadas = mesmo cliente + mesmo serviço (categoria) + mesmo título.
-  const gruposDup = useMemo(()=> gruposCofreDuplicadas(cofre), [cofre]);
+  const gruposDup = useMemo(()=> gruposCofreDuplicadas(cofre, idUnico), [cofre, idUnico]);
   const dupCount = useMemo(()=> gruposDup.reduce((n,g)=> n + g.apagar.length, 0), [gruposDup]);
   const [limpandoFantasmas, setLimpandoFantasmas] = useState(false);
   const fundirFantasmas = async () => {
