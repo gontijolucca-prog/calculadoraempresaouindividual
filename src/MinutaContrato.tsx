@@ -132,7 +132,7 @@ export default function MinutaContrato({
       {/* Vista de formulário para mobile — layout vertical legível */}
       <div className="mc-mobile-form" style={{ display: 'none', maxWidth: 480, margin: '0 auto', padding: 16 }}>
         <h2 style={{ fontSize: 18, fontWeight: 800, color: C.dark, marginBottom: 12 }}>Contrato de Prestação de Serviços</h2>
-        <p style={{ fontSize: 13, color: C.medium, marginBottom: 16 }}>Escritório: {office.nome || '—'} · Cliente: {profile.nomeCliente || profile.nif || '(NIF)'}</p>
+        <p style={{ fontSize: 13, color: C.medium, marginBottom: 16 }}>Escritório: {office.nome || '—'} · Cliente: {[profile.nomeCliente, profile.nif].filter(Boolean).join(' · ') || '—'}</p>
         <div style={{ background: C.white, borderRadius: 12, padding: 16, border: `1px solid ${C.line}`, fontSize: 14, lineHeight: 1.8, color: C.dark }}>
           <p style={{ marginBottom: 12 }}>Contrato de prestação de serviços contabilísticos entre o escritório e o cliente.</p>
           <p style={{ marginBottom: 12 }}><strong>Objeto:</strong> Prestação de serviços de contabilidade, fiscalidade e administração.</p>

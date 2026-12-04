@@ -144,7 +144,7 @@ export function buildPropostaTailored(input: PropostaTailoredInput): DeckDoc {
       title: 'Próximo passo',
       subtitle: 'Basta responder a esta proposta.',
       items: [
-        { label: 'Email', value: office.email || 'geral@escritorio.pt' },
+        { label: 'Email', value: office.email || '' },
         { label: 'Telefone', value: office.telefone || '—' },
       ],
       body: office.nome || 'Estudo 360',
