@@ -63,8 +63,7 @@ for f in src/lib/*.test.ts src/lib/deck/*.test.ts functions/*.test.ts; do node -
 1. `#/gabinete/agenda` → escolher dia 31, avançar até fevereiro: nunca mostrar
    "31 de fevereiro"; o painel diz "Seleciona um dia".
 2. "Hoje" → dia destacado = dia real.
-3. `#/gabinete/cofre` → "Fundir N fantasmas" (não "Limpar"): confirma que os
-   registos passam para a ficha que fica.
+3. `#/gabinete/cofre` → sem botões de duplicados: as cópias escondem-se sozinhas na lista e os registos passam para a ficha que fica.
 4. `#/empresas` → trocar de empresa → `#/aquisicao`: valores do cliente novo,
    não do anterior.
 5. `#/office-settings` → Backup → exportar, apagar um registo e restaurar:
@@ -75,3 +74,4 @@ for f in src/lib/*.test.ts src/lib/deck/*.test.ts functions/*.test.ts; do node -
 | 40 | Calendário fiscal e tarefas mantêm-se visíveis com cliente ativo; datas em hora local | `Gabinete.tsx`, `gabinete.ts` | verificação no browser |
 | 41 | Cofre no telemóvel tem os mesmos campos do desktop; "Limpar vazias" exige permissão | `Gabinete.tsx` | verificação no browser |
 | 42 | Quota de imagens conta o base64 guardado; falha de quota mostra erro em vez de perder dados | `Gabinete.tsx`, `storage.ts`, `gabinete.ts` | `cofreImagem.test.ts` |
+| 43 | Duplicados fundem-se sozinhos (sem botões): grupos fortes do gabinete e da carteira ao abrir; cópias do cofre escondidas na lista | `Gabinete.tsx`, `EmpresasList.tsx` | verificação no browser + `fantasmas.test.ts`, `empresasDedupe.test.ts` |

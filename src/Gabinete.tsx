@@ -1,7 +1,8 @@
-import React, { useCallback, useMemo, useState, useEffect } from 'react';
+import React, { useCallback, useMemo, useRef, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Search, Plus, Users, CheckSquare, Calendar, Lock, Building2, Trash2, Eye, EyeOff, Copy, Shield, AlertTriangle, ArrowRight, Sparkles, ChevronLeft, ChevronRight, Clock, Briefcase, MessageSquare, X, Send, Archive, Share2, Pencil, ListChecks, Image as ImageIcon, ImagePlus, Download, ZoomIn, ZoomOut } from 'lucide-react';
+import { Search, Plus, CheckSquare, Calendar, Lock, Building2, Trash2, Eye, EyeOff, Copy, Shield, ArrowRight, Sparkles, ChevronLeft, ChevronRight, Clock, Briefcase, MessageSquare, X, Send, Archive, Share2, Pencil, ListChecks, Image as ImageIcon, ImagePlus, Download, ZoomIn, ZoomOut } from 'lucide-react';
 import { useGabineteClientes, useGabineteTarefas, useGabineteObrigacoes, useGabineteCofre, useGabineteContactosGeral, useGabineteAlertas, useGabineteOcorrencias, useGabineteDocumentos, useGabineteColaboradores } from './lib/useGabinete';
+import { fundirClientesFantasma } from './lib/dedupeAcao';
 import { migrarAssuntosParaTarefasV1, linkColaboradorPorEmail, upsertCliente, deleteCliente, restaurarGabineteItem, purgarGabineteItem, purgarClienteDefinitivo, flushOutbox } from './lib/gabinete';
 import { filterActive } from './lib/gabineteSelectors';
 import { diasNoMes, inicioSemanaSegunda, diaValidoNoMes, primeiroDiaDoMes, itensOcultosNoDia } from './lib/agendaCalendario';
@@ -14,7 +15,7 @@ import { auth } from './lib/firebase';
 import {
   upsertTarefa, deleteTarefa, marcarTarefaFeita, newTarefaId,
   upsertObrigacao, deleteObrigacao, listObrigacoesCache,
-  upsertCofre, deleteCofre, registarVistaCofre, newCofreId, listCofreVazias, purgeCofreVazias, apagarCofreDuplicadas,
+  upsertCofre, deleteCofre, registarVistaCofre, newCofreId, listCofreVazias, purgeCofreVazias,
   OBRIGACOES_CATALOGO, OBRIGACOES_CATALOGO_DEFAULT, getCatalogo, setCatalogo, addCatalogoDef, deleteCatalogoDef, resetCatalogo, getQuadroVisiveis, setQuadroVisiveis, getObrigacoesAtivas, setObrigacoesAtivas,
   MAPA_CONTROLO_DEFAULT, MAPA_RH_DEFAULT, getMapaControloPilares, setMapaControloPilares, addMapaControloPilar, deleteMapaControloPilar, resetMapaControloPilares, getMapaControloVisiveis, setMapaControloVisiveis,
   getMapaRHPilares, setMapaRHPilares, addMapaRHPilar, deleteMapaRHPilar, resetMapaRHPilares, getMapaRHVisiveis, setMapaRHVisiveis,
@@ -39,10 +40,9 @@ import { gruposCofreDuplicadas } from './lib/cofreDedupe';
 import { comprimirImagem, urlDaImagem, nomeFicheiroImagem, estimarGuardado, MAX_TOTAL_IMAGENS_BYTES, type ImagemComprimida } from './lib/cofreImagem';
 import { clientesUnicos, filtrarClientesBase, nomeGestor, resolverClientesEmRegistos, unirObrigacoesAtivas } from './lib/mapaClientes';
 import { nifAgrupavel } from './lib/nif';
-import { alternarId, gruposFantasmaSemSenha, filtrarLinhasObrigacao } from './lib/obrigacoesUi';
+import { alternarId, filtrarLinhasObrigacao } from './lib/obrigacoesUi';
 import { rotuloAcesso, urlCurto } from './lib/cofreRotulos';
 import { filtrarCofre } from './lib/cofreFiltro';
-import { fundirClientesFantasma } from './lib/dedupeAcao';
 import type { ViewKey } from './lib/guias';
 import { GabineteGallery, GABINET_FUNCTIONS, type GabTab, type GabineteTab } from './GabineteHub';
 import VisaoGeralView from './VisaoGeralView';
@@ -125,6 +125,7 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
   );
   // Mapas: todos os clientes ou só o que está a trabalhar.
   const mapasComAmbito = tab === 'dashboard' || tab === 'mapa-controlo' || tab === 'mapa-rh' || tab === 'obrigacoes';
+
   const soClienteAtivo = ambitoMapas === 'ativo' && !!activeClienteId;
   // Os mapas mostram as obrigações ativas de TODAS as cópias antes de fundir.
   const clientesMapasBase = useMemo(() => {
@@ -176,6 +177,31 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
   // via "Sem permissão" durante ~1s ao recarregar numa vista restrita.
   const effectiveRole: GabineteRole = role ?? 'estagiaria';
   const rolePronto = role !== null;
+  // Fusão automática de duplicados: sem botões, sem perguntas. Os grupos fortes
+  // (NIF ou contacto em comum) fundem-se sozinhos na ficha mais completa; as
+  // cópias vão para a Lixeira (reversível). Grupos só por nome ficam colapsados
+  // na lista, sem fundir — confirmar à mão seria preciso e o utilizador não quer.
+  const fusaoAutoRef = useRef<string>('');
+  useEffect(() => {
+    if (!can(effectiveRole, 'editar-clientes')) return;
+    const fortes = unicosG.grupos.filter(g => !g.fraco);
+    if (fortes.length === 0) return;
+    const assinatura = fortes.map(g => `${g.manter.id}:${g.apagar.map(a => a.id).join(',')}`).join('|');
+    if (fusaoAutoRef.current === assinatura) return;
+    fusaoAutoRef.current = assinatura;
+    (async () => {
+      try {
+        const r = await fundirClientesFantasma(fortes);
+        if (r.apagadas > 0) {
+          notificar(r.apagadas === 1
+            ? '1 ficha repetida fundida automaticamente.'
+            : `${r.apagadas} fichas repetidas fundidas automaticamente.`);
+        }
+      } catch {
+        fusaoAutoRef.current = '';
+      }
+    })();
+  }, [unicosG, effectiveRole]);
   // Indicador de sincronização — escritas locais primeiro, outbox com repetição.
   const [sync, setSync] = useState<SyncSnapshot>(() => getSyncSnapshot());
   React.useEffect(() => subscribeSync(() => setSync(getSyncSnapshot())), []);
@@ -293,13 +319,6 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
         </div>
       )}
 
-      {/* Duplicados visíveis em qualquer menu (antes só aparecia no Mapa Fiscal). */}
-      {unicosG.grupos.length > 0 && (
-        <div className="mx-auto max-w-[1400px] px-4 sm:px-6 pt-3">
-          <AvisoFichasDuplicadas grupos={unicosG.grupos} canMerge={can(effectiveRole, 'editar-clientes')} />
-        </div>
-      )}
-
       <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6">
         {mapasComAmbito && (
           <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -327,7 +346,7 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
         {tab !== 'gallery' && (
           <>
             {tab === 'visao-geral' && (!activeEmpresaId ? <EscolherCliente clientes={clientesVisiveis} onSelect={onSelectEmpresa} onGoEmpresas={onGoEmpresas} /> : <VisaoGeralView cliente={clienteAtivo} contactos={contactosF} alertas={alertasF} ocorrencias={ocorrenciasF} tarefas={tarefas} obrigacoes={obrigacoes} cofre={cofreResolvido} documentos={documentosF} colaboradores={colaboradores} role={effectiveRole} onGo={(tab)=>setTab(tab as GabineteTab)} onOpenCofre={()=>setTab('cofre')} />)}
-            {tab === 'dashboard' && <Dashboard clientes={clientesMapas} tarefas={tarefasMapas} obrigacoes={obrigacoesMapas} cofre={cofreResolvido} onGo={goFunction} canEdit={can(effectiveRole, 'gerir-obrigacoes')} canMerge={can(effectiveRole, 'editar-clientes')} />}
+            {tab === 'dashboard' && <Dashboard clientes={clientesMapas} tarefas={tarefasMapas} obrigacoes={obrigacoesMapas} cofre={cofreResolvido} onGo={goFunction} canEdit={can(effectiveRole, 'gerir-obrigacoes')} />}
             {tab === 'mapa-rh' && <MapaRHView clientes={clientesMapas} obrigacoes={obrigacoesMapas} canEdit={can(effectiveRole, 'gerir-obrigacoes')} />}
             {tab === 'mapa-controlo' && <MapaControloView clientes={clientesMapas} obrigacoes={obrigacoesMapas} canEdit={can(effectiveRole, 'gerir-obrigacoes')} />}
             {tab === 'tarefas' && (!activeEmpresaId ? <EscolherCliente clientes={clientesVisiveis} onSelect={onSelectEmpresa} onGoEmpresas={onGoEmpresas} /> : <TarefasView tarefas={tarefas} clientes={clientesVisiveis} obrigacoes={obrigacoes} activeEmpresaId={activeClienteId} activeEmpresaNome={activeEmpresaNome} canDelete={can(effectiveRole, 'apagar')} canGerirObrigacoes={can(effectiveRole, 'gerir-obrigacoes')} />)}
@@ -380,75 +399,6 @@ function CampoFiltro({ label, children, className = '' }: { label: string; child
 const simboloStatus = (s: 'concluido'|'nao_concluido'|'sem_dados') => (s === 'concluido' ? '✓' : s === 'nao_concluido' ? '✕' : '—');
 
 /**
- * Aviso de fichas duplicadas (mesmo cliente, ids diferentes) — visível em
- * todos os menus. Funde os grupos fortes de uma vez; os grupos só com o mesmo
- * nome exigem um segundo botão para não juntar clientes distintos por engano.
- */
-function AvisoFichasDuplicadas({ grupos, canMerge = true }: { grupos: { nif: string; manter: GabineteCliente; apagar: GabineteCliente[]; fraco?: boolean; conflitoNif?: boolean; nifs?: string[] }[]; canMerge?: boolean }) {
-  const [aFundir, setAFundir] = useState(false);
-  if (grupos.length === 0) return null;
-  const fortes = grupos.filter(g => !g.fraco);
-  const fracos = grupos.filter(g => g.fraco);
-  const conflitos = grupos.filter(g => g.conflitoNif);
-  const nifsConflito = [...new Set(conflitos.flatMap(g => g.nifs || []).filter(Boolean))];
-  const totalFortes = fortes.reduce((n, g) => n + g.apagar.length, 0);
-  const totalFracos = fracos.reduce((n, g) => n + g.apagar.length, 0);
-  const nomes = [...new Set(grupos.map(g => g.manter.nome))];
-  const resumo = nomes.slice(0, 3).join(', ') + (nomes.length > 3 ? ` e mais ${nomes.length - 3}` : '');
-  const fundir = async (alvos: typeof grupos, rotulo: string) => {
-    const total = alvos.reduce((n, g) => n + g.apagar.length, 0);
-    if (!total) return;
-    const aviso = rotulo === 'fracos'
-      ? `${total} ficha(s) só com o mesmo nome de ${resumo}, sem NIF nem contacto em comum. Confirma que são mesmo o mesmo cliente? Os registos passam para a ficha mais completa e as cópias vão para a Lixeira.`
-      : `${total} ficha(s) repetida(s) de ${resumo}. Os dados (tarefas, obrigações, senhas do cofre) passam para a ficha mais completa e as cópias vão para a Lixeira.`
-        + (nifsConflito.length > 1 ? ` Atenção: os NIFs em conflito (${nifsConflito.join(' / ')}) ficam registados nas notas para confirmares o correto.` : '')
-        + ' Continuar?';
-    if (!confirm(aviso)) return;
-    setAFundir(true);
-    try {
-      const r = await fundirClientesFantasma(alvos);
-      const feito = r.apagadas === 1 ? '1 ficha fundida.' : `${r.apagadas} fichas fundidas.`;
-      notificar(r.falhas.length ? `${feito} ${r.falhas.length} grupo(s) falharam — ver Lixeira.` : feito);
-    } catch (e) {
-      notificar('Falhou ao fundir: ' + String(e), 'erro');
-    } finally {
-      setAFundir(false);
-    }
-  };
-  return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-      <span>
-        {totalFortes > 0 && <><b>{totalFortes}</b> cópia(s) da mesma empresa escondida(s): {resumo}. </>}
-        {totalFracos > 0 && <><b>{totalFracos}</b> possível(eis) duplicado(s) só com o mesmo nome (sem NIF/contacto em comum). </>}
-        {nifsConflito.length > 1 && <b>NIF em conflito: {nifsConflito.join(' / ')} — confirma qual é o correto.</b>}
-        {!totalFortes && !totalFracos && <>Nada a fundir.</>}
-      </span>
-      {canMerge && (
-        <span className="ml-auto flex gap-1.5">
-          {totalFortes > 0 && (
-            <button
-              type="button"
-              disabled={aFundir}
-              onClick={() => void fundir(fortes, 'fortes')}
-              className="px-3 py-1 rounded-full border border-amber-400 bg-white font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
-            >{aFundir ? 'A fundir…' : `Fundir ${totalFortes}`}</button>
-          )}
-          {totalFracos > 0 && (
-            <button
-              type="button"
-              disabled={aFundir}
-              onClick={() => void fundir(fracos, 'fracos')}
-              className="px-3 py-1 rounded-full border border-amber-300 bg-amber-100 font-semibold text-amber-900 hover:bg-amber-200 disabled:opacity-50"
-            >{aFundir ? 'A fundir…' : `Rever ${totalFracos}`}</button>
-          )}
-        </span>
-      )}
-    </div>
-  );
-}
-
-/**
  * Imprime só o mapa/quadro onde o botão vive.
  * O contentor da vista tem `data-print-scope`; o cartão do mapa tem
  * `data-print-map`. Assim o papel leva a tabela e não a app inteira.
@@ -479,7 +429,7 @@ async function limparDuplicadosCelula(
   }
 }
 
-function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true, canMerge = true }: { clientes:GabineteCliente[]; tarefas:Tarefa[]; obrigacoes:Obrigacao[]; cofre:CofreEntrada[]; onGo:(t:GabTab)=>void; canEdit?: boolean; canMerge?: boolean }) {
+function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true }: { clientes:GabineteCliente[]; tarefas:Tarefa[]; obrigacoes:Obrigacao[]; cofre:CofreEntrada[]; onGo:(t:GabTab)=>void; canEdit?: boolean }) {
   const colaboradores = useGabineteColaboradores();
   const meses = ['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'] as const;
 
@@ -1112,7 +1062,6 @@ function MapaControloView({ clientes, obrigacoes, canEdit = true }: { clientes:G
 
   return (
     <div data-print-scope className="space-y-3">
-      <AvisoFichasDuplicadas grupos={unicos.grupos} />
       {/* Filtros — réplica imagem 2 (Nº Mapa, Ano, Trimestre, Cliente, Gestor, Grupo) + ano local */}
       <div className="bg-white rounded-xl border border-zinc-200 shadow-sm p-3 space-y-2.5">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6 items-end">
@@ -1481,7 +1430,6 @@ function MapaRHView({ clientes, obrigacoes, canEdit = true }: { clientes:Gabinet
 
   return (
     <div data-print-scope className="space-y-3">
-      <AvisoFichasDuplicadas grupos={unicos.grupos} />
       {/* Filtros — réplica imagem 2 (Nº Mapa, Ano, Trimestre, Cliente, Gestor, Grupo) + ano local */}
       <div className="bg-white rounded-xl border border-zinc-200 shadow-sm p-3 space-y-2.5">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6 items-end">
@@ -2270,21 +2218,11 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
     () => unicosCofre.visiveis.map(c => [c.id, c.nome] as [string, string]),
     [unicosCofre],
   );
-  // Fantasmas = cópias do mesmo NIF que não guardam nenhuma password. São lixo de
-  // importações antigas. Fundir (em vez de apagar) move tarefas, obrigações e
-  // restantes registos para a ficha que fica — apagar deixava-os órfãos.
-  const gruposFantasma = useMemo(
-    // Só grupos fortes (NIF/contacto); os de nome igual são revistos no aviso global.
-    () => gruposFantasmaSemSenha(unicosCofre.grupos.filter(g => !g.fraco), cofre.map(c => c.clienteId)),
-    [unicosCofre, cofre],
-  );
-  const fantasmas = useMemo(() => gruposFantasma.flatMap(g => g.apagar), [gruposFantasma]);
   const vaziasCount = useMemo(()=> listCofreVazias().length, [cofre]);
   // Duplicadas = mesmo cliente + mesmo serviço (categoria) + mesmo título.
+  // A lista mostra sempre uma entrada por conta — as cópias escondem-se
+  // sozinhas, sem botões nem perguntas.
   const gruposDup = useMemo(()=> gruposCofreDuplicadas(cofre, idUnico), [cofre, idUnico]);
-  const dupCount = useMemo(()=> gruposDup.reduce((n,g)=> n + g.apagar.length, 0), [gruposDup]);
-  // A lista mostra uma entrada por conta; as cópias ficam no diálogo
-  // "Rever duplicadas" até o utilizador confirmar a limpeza.
   const idsDupCofre = useMemo(
     () => new Set(gruposDup.flatMap(g => g.apagar.map(e => e.id))),
     [gruposDup],
@@ -2293,26 +2231,6 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
     () => filtered.filter(e => !idsDupCofre.has(e.id)),
     [filtered, idsDupCofre],
   );
-  const [limpandoFantasmas, setLimpandoFantasmas] = useState(false);
-  const fundirFantasmas = async () => {
-    if (!canDelete) return notificar('Sem permissão para fundir fichas.', 'erro');
-    const n = fantasmas.length;
-    if (!n || limpandoFantasmas) return;
-    const nomes = [...new Set(fantasmas.map(c => c.nome))].slice(0, 3).join(', ');
-    if (!confirm(`${n} ficha(s) repetida(s) sem passwords no cofre: ${nomes}.\n\nFundir na ficha mais completa? Tarefas, obrigações e restantes registos passam para lá; as cópias vão para a Lixeira.`)) return;
-    setLimpandoFantasmas(true);
-    try {
-      const r = await fundirClientesFantasma(gruposFantasma);
-      const feito = r.apagadas === 1 ? '1 ficha fundida.' : `${r.apagadas} fichas fundidas.`;
-      notificar(r.falhas.length ? `${feito} ${r.falhas.length} falharam.` : `${feito} Registos movidos: ${r.movidos}.`);
-    } catch (e) {
-      notificar('Falhou ao fundir fantasmas: ' + String(e), 'erro');
-    } finally {
-      setLimpandoFantasmas(false);
-    }
-  };
-  const [dupModal, setDupModal] = useState(false);
-  const [apagandoDup, setApagandoDup] = useState(false);
   const emTextoSimples = useMemo(
     () => cofre.filter((e) => !(e as unknown as { cipher?: unknown }).cipher && !!((e as unknown as { segredo?: string }).segredo || '').trim()),
     [cofre],
@@ -2612,21 +2530,6 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
     notificar('Entrada do cofre apagada.');
     if (selectedId === id) setSelectedId(filteredVisivel.find(c=>c.id!==id)?.id || null);
   };
-  const handleApagarDuplicadas = async () => {
-    if (!canDelete) return notificar('Sem permissão para apagar entradas do cofre.', 'erro');
-    const ids = gruposDup.flatMap(g=>g.apagar.map(e=>e.id));
-    if (!ids.length || apagandoDup) return;
-    setApagandoDup(true);
-    try {
-      const n = await apagarCofreDuplicadas(ids);
-      setDupModal(false);
-      notificar(n === 1 ? '1 entrada duplicada apagada.' : `${n} entradas duplicadas apagadas.`);
-      if (selectedId && ids.includes(selectedId)) setSelectedId(null);
-    } catch (e) {
-      notificar('Falhou ao apagar duplicadas: ' + String(e), 'erro');
-    } finally { setApagandoDup(false); }
-  };
-
   // vazio total
   if (cofre.length === 0 && !editing) {
     return (
@@ -2687,25 +2590,6 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
             title="Apaga só entradas sem segredo e sem cipher"
             aria-label={purging ? 'A limpar vazias' : `Limpar ${vaziasCount} vazias`}
           ><Trash2 className="w-3.5 h-3.5 sm:mr-1" /><span className="hidden sm:inline">{purging ? 'A limpar...' : `Limpar ${vaziasCount} vazias`}</span></button>
-        )}
-        {fantasmas.length > 0 && canDelete && !editing && (
-          <button
-            type="button"
-            disabled={limpandoFantasmas}
-            onClick={() => void fundirFantasmas()}
-            className="inline-flex px-3 py-2 rounded-full border border-zinc-300 bg-zinc-50 text-zinc-700 text-xs font-semibold hover:bg-zinc-100 disabled:opacity-50"
-            title="Funde fichas repetidas do mesmo NIF sem password no cofre, movendo os registos para a ficha mais completa."
-            aria-label={limpandoFantasmas ? 'A fundir fantasmas' : `Fundir ${fantasmas.length} fantasmas sem password`}
-          ><Users className="w-3.5 h-3.5 sm:mr-1" /><span className="hidden sm:inline">{limpandoFantasmas ? 'A fundir…' : `Fundir ${fantasmas.length} fantasmas`}</span></button>
-        )}
-        {dupCount > 0 && !editing && (
-          <button
-            type="button"
-            onClick={()=>setDupModal(true)}
-            className="inline-flex px-3 py-2 rounded-full border border-rose-300 bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100"
-            title="Entradas repetidas do mesmo serviço para o mesmo cliente"
-            aria-label={`Rever ${dupCount} senhas duplicadas`}
-          ><AlertTriangle className="w-3.5 h-3.5 sm:mr-1" /><span className="hidden sm:inline">{dupCount === 1 ? '1 duplicada' : `${dupCount} duplicadas`}</span></button>
         )}
         {canEdit && <button onClick={startCreate} className="hidden sm:inline-flex px-4 py-2 rounded-full bg-[#0B57D0] text-white text-sm font-medium hover:bg-[#0B4BBA]"><Plus className="w-4 h-4 mr-1.5" /> Adicionar</button>}
         {canEdit && <button onClick={startCreate} className="sm:hidden w-9 h-9 rounded-full bg-[#0B57D0] text-white flex items-center justify-center"><Plus className="w-4 h-4" /></button>}
@@ -2930,33 +2814,6 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
               style={{ width: `${imagemZoom * 100}%`, maxWidth: imagemZoom === 1 ? '100%' : 'none' }}
               className="mx-auto block h-auto rounded-lg bg-white shadow-2xl"
             />
-          </div>
-        </div>
-      )}
-      {dupModal && (
-        <div role="dialog" aria-modal="true" aria-label="Senhas duplicadas" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={()=>{ if(!apagandoDup) setDupModal(false); }}>
-          <div onClick={e=>e.stopPropagation()} className="bg-white rounded-2xl w-full max-w-md shadow-xl flex flex-col max-h-[85vh]">
-            <div className="px-5 pt-5 pb-3 border-b border-zinc-100">
-              <h3 className="font-semibold text-zinc-900">Senhas duplicadas</h3>
-              <p className="mt-1 text-xs text-zinc-600">Mesmo serviço para o mesmo cliente. Em cada grupo fica a entrada mais completa; as restantes são apagadas.</p>
-            </div>
-            <div className="px-5 py-3 overflow-auto space-y-3">
-              {gruposDup.map(g => (
-                <div key={g.chave} className="rounded-xl border border-zinc-200 p-3">
-                  <div className="text-sm font-semibold text-zinc-900 truncate">{g.titulo}</div>
-                  <div className="text-[11px] text-zinc-500 truncate">{g.empresa} • {g.manter.categoria}</div>
-                  <div className="mt-2 text-xs text-emerald-700 truncate">Fica: {g.manter.username || 'sem utilizador'}</div>
-                  <div className="text-xs text-rose-700">Apagar: {g.apagar.length} repetida{g.apagar.length === 1 ? '' : 's'}{g.apagar.some(a=>a.username) ? ` (${g.apagar.map(a=>a.username).filter(Boolean).join(', ')})` : ''}</div>
-                </div>
-              ))}
-            </div>
-            <div className="px-5 py-4 border-t border-zinc-100 flex items-center justify-between gap-2">
-              <span className="text-[11px] text-zinc-500">Ação não reversível</span>
-              <div className="flex gap-2">
-                <button disabled={apagandoDup} onClick={()=>setDupModal(false)} className="px-4 py-2 rounded-full border border-zinc-300 text-sm disabled:opacity-50">Cancelar</button>
-                <button disabled={apagandoDup} onClick={()=>void handleApagarDuplicadas()} className="px-4 py-2 rounded-full bg-rose-600 text-white text-sm font-medium hover:bg-rose-700 disabled:opacity-50">{apagandoDup ? 'A apagar…' : `Apagar ${dupCount}`}</button>
-              </div>
-            </div>
           </div>
         </div>
       )}

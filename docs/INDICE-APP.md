@@ -7,7 +7,7 @@ Serve para testar sem esquecer nenhum sítio.
 
 | Ecrã | Rota | O que faz | Código |
 |---|---|---|---|
-| Lista de Empresas | `#/empresas` | Cartões de clientes: selecionar, simuladores, ficha, SAF-T, histórico, duplicados | `EmpresasList.tsx` |
+| Lista de Empresas | `#/empresas` | Cartões de clientes: selecionar, simuladores, ficha, SAF-T, histórico (duplicadas fundem-se sozinhas) | `EmpresasList.tsx` |
 | Perfil do Cliente | `#/profile` | Ficha em 6 passos (identificação → documentos); alimenta os simuladores | `ClientProfile.tsx` |
 | Histórico | `#/historico` | Simulações guardadas do cliente | `App.tsx` |
 | Exportar | `#/exportar` | Pacote de documentos (balanço, DR, ata, Modelo 22…) | `ExportarRelatorio.tsx` |
@@ -58,8 +58,8 @@ Serve para testar sem esquecer nenhum sítio.
 6. Filtrar por cliente (inclui entradas antigas sem cliente).
 7. Partilhar (cópia para a área de transferência).
 8. Eliminar (confirmação dupla).
-9. Duplicadas: rever e apagar mantendo a mais completa.
-10. Fantasmas: apagar fichas repetidas do mesmo NIF sem password (para a Lixeira).
+9. Duplicadas: escondem-se sozinhas na lista (uma entrada por conta), sem botões.
+10. Fantasmas: fichas repetidas fundem-se sozinhas na ficha mais completa (cópias para a Lixeira).
 11. Cifrar entradas antigas em texto simples.
 12. Telemóvel: ver/copiar a password no painel inferior.
 13. Imagem/mapa de códigos: escolher fotografia, ver pré-visualização, guardar cifrada, ampliar e descarregar.
