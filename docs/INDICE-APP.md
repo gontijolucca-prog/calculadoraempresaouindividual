@@ -11,7 +11,7 @@ Serve para testar sem esquecer nenhum sítio.
 | Perfil do Cliente | `#/profile` | Ficha em 6 passos (identificação → documentos); alimenta os simuladores | `ClientProfile.tsx` |
 | Histórico | `#/historico` | Simulações guardadas do cliente | `App.tsx` |
 | Exportar | `#/exportar` | Pacote de documentos (balanço, DR, ata, Modelo 22…) | `ExportarRelatorio.tsx` |
-| Fazer proposta | `#/proposta` | Propostas de honorários | `Proposta.tsx` |
+| Fazer proposta | `#/proposta` | Propostas de honorários | `PropostaView.tsx` (+ `PropostaEditor.tsx`) |
 | Definições do Escritório | `#/office-settings` | Identidade, honorários, contabilista, backup | `OfficeSettingsView.tsx` |
 
 ## 2. Simuladores (menu Simuladores)
@@ -38,9 +38,9 @@ Serve para testar sem esquecer nenhum sítio.
 |---|---|---|
 | Galeria | Cartões de entrada para todas as funções | `GabineteHub.tsx` |
 | Visão geral | Ficha 360 do cliente ativo | `VisaoGeralView.tsx` |
-| Mapa Fiscal | Quadro cliente × mês; obrigações por empresa | `Gabinete.tsx` (`Dashboard`) |
-| Mapa de contabilidade | 7 fases por cliente e mês | `MapaControloView` |
-| Mapa RH | 6 colunas de RH por mês | `MapaRHView` |
+| Mapa Fiscal | Quadro cliente × mês; obrigações por empresa | `Gabinete.tsx` (função `Dashboard`) |
+| Mapa de contabilidade | 7 fases por cliente e mês | `Gabinete.tsx` (função `MapaControloView`) |
+| Mapa RH | 6 colunas de RH por mês | `Gabinete.tsx` (função `MapaRHView`) |
 | Equipa | Colaboradores e permissões | `GabineteEquipa.tsx` |
 | Tarefas | Lista por urgência/estado (+ obrigações do mês) | `TarefasView` |
 | Agenda | Calendário de tarefas e obrigações | `AgendaView` |
@@ -113,7 +113,7 @@ em contabilista). Código: `lib/permissions.ts`; teste: `permissions.test.ts`.
 
 ## 8. Invariantes e QA
 
-- **`docs/QA-LOGICA.md`** — 30 regras que a app tem de cumprir, com o teste de
+- **`docs/QA-LOGICA.md`** — 36 regras que a app tem de cumprir, com o teste de
   cada uma e o que ainda aguarda a contabilista.
 - **`docs/QA-GUIAS.md`** — como verificar os 106 passos dos 31 guias.
 - **`docs/QA-FANTASMAS.md`** — teste de integração `qa-merge.html` (clientes

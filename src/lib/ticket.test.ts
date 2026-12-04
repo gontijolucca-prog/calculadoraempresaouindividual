@@ -74,5 +74,12 @@ const Ldin = TICKET_LIMITS_2026.dinheiro; // 6.15
   approx('(e) dinheiro tributável 0.01', tributavelDiario, 0.01);
 }
 
+// (z) valores negativos não geram isenção negativa
+{
+  const { isentoDiario, tributavelDiario } = calcTicketIsencao(-5, L);
+  is('(z) valor negativo → isento 0', isentoDiario, 0);
+  is('(z) valor negativo → tributável 0', tributavelDiario, 0);
+}
+
 if (fails) { console.error(`\n${fails} caso(s) FALHARAM`); process.exit(1); }
 else console.log('\nTodos os casos golden de Tickets passaram.');

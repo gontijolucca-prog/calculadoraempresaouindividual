@@ -24,10 +24,15 @@ function check(label: string, cond: boolean) {
   else console.log(`✓ ${label}`);
 }
 
+// Espelha guiasEstrutura.ts VISTAS (as 31 vistas com guia). A galeria do
+// gabinete reutiliza o guia 'gabinete', por isso não tem chave própria.
 const VIEWS: ViewKey[] = [
-  'empresas', 'profile', 'tax', 'vehicle', 'ticket', 'selfss', 'diagnostico',
-  'imoveis', 'imt', 'salario', 'irs', 'previsa', 'legal', 'office-settings',
-  'historico', 'exportar', 'hub',
+  'empresas', 'profile', 'tax', 'vehicle', 'ticket', 'selfss',
+  'diagnostico', 'imoveis', 'imt', 'salario', 'irs', 'previsa',
+  'legal', 'office-settings', 'historico', 'exportar', 'hub',
+  'gabinete', 'gab-visao-geral', 'gab-equipa', 'gab-agenda', 'gab-tarefas', 'gab-obrigacoes',
+  'gab-cofre', 'aquisicao', 'custos', 'proposta',
+  'gab-dashboard', 'gab-mapa-controlo', 'gab-mapa-rh', 'gab-lixeira',
 ];
 
 // ── 1. Completude: todas as ferramentas têm guia ──

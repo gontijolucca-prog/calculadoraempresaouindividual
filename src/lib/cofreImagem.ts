@@ -5,7 +5,7 @@
  *  - uma fotografia de telemóvel tem 3–8 MB e não cabe num documento Firestore
  *    (limite 1 MiB);
  *  - o ciphertext em base64 ocupa ~1,37× os bytes originais; por isso o alvo
- *    são 380 KB de imagem (≈520 KB guardados), com margem para os restantes
+ *    são 300 KB de imagem (≈400 KB guardados), com margem para os restantes
  *    campos da entrada.
  *
  * O conteúdo nunca é gravado em claro: o chamador cifra os bytes com a
@@ -86,7 +86,7 @@ export async function comprimirImagem(file: File): Promise<ImagemComprimida> {
   try {
     img = await carregarImagem(file);
   } catch {
-    throw new Error('Não consegui abrir a imagem. Usa JPG, PNG ou WebP (no iPhone, escolhe “Mais compatível”).');
+    throw new Error('Não consegui abrir a imagem. Usa JPG, PNG ou WebP — no iPhone, escolhe “Mais compatível” em Definições > Câmara > Formatos (HEIC não abre no browser).');
   }
   try {
     const { w: larguraOriginal, h: alturaOriginal } = dimensoes(img);

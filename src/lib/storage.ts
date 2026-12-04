@@ -41,13 +41,16 @@ export function loadFromStorage<T>(key: string, fallback: T): T {
   }
 }
 
-export function saveToStorage<T>(key: string, value: T): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+export function saveToStorage<T>(key: string, value: T): boolean {
+  if (typeof window === 'undefined' || !window.localStorage) return false;
   try {
     const envelope: Envelope<T> = { v: SCHEMA_VERSION, data: value };
     window.localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(envelope));
+    return true;
   } catch {
-    // Quota cheia ou modo privado — falhar silenciosamente.
+    // Quota cheia ou modo privado — o chamador decide (o cofre mostra erro,
+    // em vez de fingir que guardou e perder os dados ao recarregar).
+    return false;
   }
 }
 

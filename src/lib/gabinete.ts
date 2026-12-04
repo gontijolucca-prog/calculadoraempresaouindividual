@@ -11,6 +11,7 @@ import {
 import { db, auth } from './firebase';
 import { loadFromStorage, saveToStorage } from './storage';
 import { separarDependentes } from './lixeira';
+import { nifAgrupavel } from './nif';
 import { fundirFichas } from './gabineteMerge';
 import { logAudit } from './audit';
 import { beginWrite, endWrite, enqueueOp, listOps, dropOp, bumpTries, saveOps, clearSyncError, mergeQueueAfterFlush } from './sync';
@@ -92,8 +93,8 @@ function lsKey(col: string): string { return `gabinete:${getGabineteOfficeId()}:
 function readCache<T>(col: string, fallback: T[]): T[] {
   return loadFromStorage<T[]>(lsKey(col), fallback) ?? fallback;
 }
-function writeCache<T>(col: string, data: T[]): void {
-  saveToStorage(lsKey(col), data);
+function writeCache<T>(col: string, data: T[]): boolean {
+  return saveToStorage(lsKey(col), data);
 }
 
 /** Avisa a UI local (offline/sem snapshot) de que o cache mudou. */
@@ -513,7 +514,7 @@ export async function deleteCatalogoDef(id: string): Promise<void> {
     for (const cli of clientes) {
       if (cli.obrigacoesAtivas?.includes(id)) {
         const cleaned = cli.obrigacoesAtivas.filter(x=>x!==id);
-        const fallback = cleaned.length ? cleaned : next.slice(0,1).map(x=>x.id);
+        const fallback = cleaned.length ? cleaned : next.map(x=>x.id);
         await upsertCliente({ ...cli, obrigacoesAtivas: fallback });
       }
     }
@@ -699,7 +700,10 @@ export function getObrigacoesAtivas(cli: GabineteCliente): string[] {
   const catalogo = getCatalogo();
   if (!cli.obrigacoesAtivas) return catalogo.map(o => o.id);
   const valid = new Set(catalogo.map(o => o.id));
-  return cli.obrigacoesAtivas.filter(id => valid.has(id));
+  const filtradas = cli.obrigacoesAtivas.filter(id => valid.has(id));
+  // Se o catálogo mudou e nenhuma sobrevive, mostrar todas em vez de uma
+  // arbitrária — o quadro nunca fica vazio sem o utilizador pedir.
+  return filtradas.length ? filtradas : catalogo.map(o => o.id);
 }
 export async function setObrigacoesAtivas(cli: GabineteCliente, ids: string[]): Promise<GabineteCliente> {
   const catalogo = getCatalogo();
@@ -879,8 +883,8 @@ export async function sincronizarFichaGabinete(emp: { id: string; nome?: string;
   if (!emp?.id) return false;
   const lista = listClientesCache().filter((c) => !c.deletedAt);
   const porEmpresa = lista.find((c) => c.empresaId === emp.id);
-  const nif = (emp.nif ?? '').replace(/\D/g, '');
-  const semLink = lista.find((c) => !c.empresaId && nif && (c.nif ?? '').replace(/\D/g, '') === nif);
+  const nif = nifAgrupavel(emp.nif);
+  const semLink = nif ? lista.find((c) => !c.empresaId && nifAgrupavel(c.nif) === nif) : undefined;
   const cli = porEmpresa ?? semLink;
   if (!cli) return false;
   const nome = (emp.nome ?? '').trim() || cli.nome;
@@ -927,21 +931,22 @@ export async function fundirClientesDuplicados(manterId: string, apagarIds: stri
 
   const outros = clientes.filter((c) => ids.has(c.id));
   const merged = fundirFichas(manter, outros);
-  logAudit('merge_cliente', manter.nome || manter.id, { absorvidos: [...ids] }, manterId);
+  logAudit('merge_cliente', (merged as GabineteCliente).nome || manterId, { absorvidos: [...ids] }, manterId);
   await upsertCliente(merged as GabineteCliente);
 
+  const nomeFinal = (merged as GabineteCliente).nome || manter.nome;
   let movidos = 0;
-  movidos += moverRegistosDeCliente('tarefas', listTarefasCache(), saveTarefasCache, manterId, manter.nome, ids);
-  movidos += moverRegistosDeCliente('obrigacoes', listObrigacoesCache(), saveObrigacoesCache, manterId, manter.nome, ids);
-  movidos += moverRegistosDeCliente('cofre', listCofreCache(), saveCofreCache, manterId, manter.nome, ids);
-  movidos += moverRegistosDeCliente('conversas', listConversasCache(), saveConversasCache, manterId, manter.nome, ids);
-  movidos += moverRegistosDeCliente('envios', listEnviosCache(), saveEnviosCache, manterId, manter.nome, ids);
-  movidos += moverRegistosDeCliente('tempos', listTemposCache(), saveTemposCache, manterId, manter.nome, ids);
-  movidos += moverRegistosDeCliente('actas', listActasCache(), saveActasCache, manterId, manter.nome, ids);
-  movidos += moverRegistosDeCliente('contactosGeral', listContactosCache(), saveContactosCache, manterId, manter.nome, ids);
-  movidos += moverRegistosDeCliente('alertasGeral', listAlertasCache(), saveAlertasCache, manterId, manter.nome, ids);
-  movidos += moverRegistosDeCliente('ocorrencias', listOcorrenciasCache(), saveOcorrenciasCache, manterId, manter.nome, ids);
-  movidos += moverRegistosDeCliente('documentos', listDocumentosGeralCache(), saveDocumentosGeralCache, manterId, manter.nome, ids);
+  movidos += moverRegistosDeCliente('tarefas', listTarefasCache(), saveTarefasCache, manterId, nomeFinal, ids);
+  movidos += moverRegistosDeCliente('obrigacoes', listObrigacoesCache(), saveObrigacoesCache, manterId, nomeFinal, ids);
+  movidos += moverRegistosDeCliente('cofre', listCofreCache(), saveCofreCache, manterId, nomeFinal, ids);
+  movidos += moverRegistosDeCliente('conversas', listConversasCache(), saveConversasCache, manterId, nomeFinal, ids);
+  movidos += moverRegistosDeCliente('envios', listEnviosCache(), saveEnviosCache, manterId, nomeFinal, ids);
+  movidos += moverRegistosDeCliente('tempos', listTemposCache(), saveTemposCache, manterId, nomeFinal, ids);
+  movidos += moverRegistosDeCliente('actas', listActasCache(), saveActasCache, manterId, nomeFinal, ids);
+  movidos += moverRegistosDeCliente('contactosGeral', listContactosCache(), saveContactosCache, manterId, nomeFinal, ids);
+  movidos += moverRegistosDeCliente('alertasGeral', listAlertasCache(), saveAlertasCache, manterId, nomeFinal, ids);
+  movidos += moverRegistosDeCliente('ocorrencias', listOcorrenciasCache(), saveOcorrenciasCache, manterId, nomeFinal, ids);
+  movidos += moverRegistosDeCliente('documentos', listDocumentosGeralCache(), saveDocumentosGeralCache, manterId, nomeFinal, ids);
 
   for (const id of ids) await deleteCliente(id);
   notificarAtualizacaoLocal('clientes');
@@ -1045,7 +1050,10 @@ export async function seedCalendarioFiscal2026(): Promise<void> {
     clienteId: CALENDARIO_FISCAL_CLIENTE_ID,
     clienteNome: 'Calendário fiscal 2026',
     periodo: event.data.slice(0, 7),
-    vencimento: new Date(`${event.data}T00:00:00Z`).getTime(),
+    vencimento: (() => {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(event.data);
+      return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime() : new Date(`${event.data}T00:00:00`).getTime();
+    })(),
     estado: 'pendente',
     origem: 'calendario_fiscal',
     createdAt: now,
@@ -1055,8 +1063,18 @@ export async function seedCalendarioFiscal2026(): Promise<void> {
   // Guarda numa chave própria: o snapshot do Firestore substitui o cache da
   // coleção e apagava estes eventos locais a cada atualização.
   saveToStorage(CALENDARIO_LOCAL_KEY, allRecords);
+  // Repor o vencimento corrigido (meio-dia local) nos que já existiam.
+  const byId = new Map(allRecords.map((item) => [item.id, item]));
+  let mudou = false;
+  const atualizadas = current.map((item) => {
+    const novo = byId.get(item.id);
+    if (!novo || (item as { origem?: string }).origem !== 'calendario_fiscal') return item;
+    if (item.vencimento === novo.vencimento && item.periodo === novo.periodo) return item;
+    mudou = true;
+    return { ...item, vencimento: novo.vencimento, periodo: novo.periodo };
+  });
   const missing = allRecords.filter((item) => !currentIds.has(item.id));
-  if (missing.length > 0) saveObrigacoesCache([...current, ...missing]);
+  if (missing.length > 0 || mudou) saveObrigacoesCache([...atualizadas, ...missing]);
   // Referência nacional: fica SÓ no cache local. Antes eram 313 escritas por
   // gabinete (312 eventos + marcador), o que esgotava a quota gratuita do
   // Firestore e fazia falhar convites/colaboradores em silêncio.
@@ -1074,7 +1092,7 @@ function comCalendarioLocal(items: Obrigacao[]): Obrigacao[] {
 
 // ─── CRUD — Cofre ────────────────────────────────────────────────────────────
 export function listCofreCache(): CofreEntrada[] { return readCache<CofreEntrada>('cofre', []); }
-export function saveCofreCache(list: CofreEntrada[]): void { writeCache('cofre', list); }
+export function saveCofreCache(list: CofreEntrada[]): boolean { return writeCache('cofre', list); }
 export async function upsertCofre(e: CofreEntrada): Promise<CofreEntrada> {
   const { getCofrePassphrase, encryptSecret } = await import('./cofreCrypto');
   const pass = getCofrePassphrase();
@@ -1098,7 +1116,9 @@ export async function upsertCofre(e: CofreEntrada): Promise<CofreEntrada> {
     throw new Error('Entrada demasiado grande para guardar. Usa uma imagem mais pequena.');
   }
   if (idx >= 0) list[idx] = next; else list.unshift(next);
-  saveCofreCache(list);
+  if (!saveCofreCache(list)) {
+    throw new Error('Não consegui guardar no browser (quota cheia). Apaga imagens antigas ou usa um browser com mais espaço — nada foi gravado.');
+  }
   notificarAtualizacaoLocal('cofre');
   queueSet(colPath('cofre'), e.id, next);
   logAudit(idx >= 0 ? 'edit_cofre' : 'create_cofre', e.titulo || e.id, { categoria: (next as CofreEntrada).categoria }, e.clienteId);
@@ -1559,6 +1579,7 @@ export function guardarRegistoGabinete(col: string, id: string, data: Record<str
   const idx = cache.findIndex((x) => x.id === id);
   const next = idx >= 0 ? cache.map((x) => (x.id === id ? { ...data, id } : x)) : [...cache, { ...data, id }];
   writeCache(col, next);
+  notificarAtualizacaoLocal(col);
 }
 
 // One-shot fetch (para seed/migração)
@@ -1566,9 +1587,11 @@ export async function fetchAll<T>(col: string): Promise<T[]> {
   try {
     const snap = await getDocs(collection(db, colPath(col)));
     const items: T[] = [];
-    snap.forEach(d => items.push(d.data() as T));
-    if (items.length) writeCache(col, items as unknown as T[]);
-    return items.length ? items : readCache<T>(col, []);
+    // O id vive no nome do documento, não dentro dos dados — sem o carimbo,
+    // o backup saía sem identificadores e o restauro recusava o ficheiro.
+    snap.forEach(d => items.push({ ...(d.data() as Record<string, unknown>), id: d.id } as unknown as T));
+    writeCache(col, items as unknown as T[]);
+    return items;
   } catch {
     return readCache<T>(col, []);
   }

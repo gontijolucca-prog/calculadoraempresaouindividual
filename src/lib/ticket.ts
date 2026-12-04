@@ -12,8 +12,10 @@ export interface TicketIsencao {
 }
 
 export function calcTicketIsencao(valorPago: number, limiteDiario: number): TicketIsencao {
-  const isentoDiario = Math.min(valorPago, limiteDiario);
-  const tributavelDiario = Math.max(0, valorPago - limiteDiario);
+  const pago = Math.max(0, valorPago);
+  const limite = Math.max(0, limiteDiario);
+  const isentoDiario = Math.min(pago, limite);
+  const tributavelDiario = Math.max(0, pago - limite);
   return { isentoDiario, tributavelDiario };
 }
 

@@ -1,5 +1,7 @@
 # QA — lógica (invariantes)
 
+36 regras. A galeria do gabinete (`#/gabinete/gallery`) reutiliza o guia `gabinete`, por isso não tem chave própria em `guias.ts`.
+
 Regras que a app tem de cumprir **sempre**. Cada uma tem um teste que falha se
 a regra for quebrada. Correr tudo: `npm test` (ou `npx tsc --noEmit` primeiro).
 
@@ -67,3 +69,9 @@ for f in src/lib/*.test.ts src/lib/deck/*.test.ts functions/*.test.ts; do node -
    não do anterior.
 5. `#/office-settings` → Backup → exportar, apagar um registo e restaurar:
    o registo volta e as empresas não desaparecem.
+| 37 | Custos Diferidos persiste por cliente (não se perde ao trocar) e entra no histórico/gating | `lib/custosState.ts`, `App.tsx`, `simSummary.ts`, `simRequired.ts` | `custosState.test.ts`, `simsPersistencia.test.ts` |
+| 38 | Aquisição entra no sistema (SIM_VIEWS, gating, histórico, impressão, restauro) | `simSummary.ts`, `simRequired.ts`, `App.tsx`, `SimulatorPrint.tsx` | `custosState.test.ts`, `simsPersistencia.test.ts` |
+| 39 | Backup com `meta` sem id é aceite; restauro vence pelo `updatedAt` maior | `backupGabinete.ts` | `backupGabinete.test.ts` (L, M) |
+| 40 | Calendário fiscal e tarefas mantêm-se visíveis com cliente ativo; datas em hora local | `Gabinete.tsx`, `gabinete.ts` | verificação no browser |
+| 41 | Cofre no telemóvel tem os mesmos campos do desktop; "Limpar vazias" exige permissão | `Gabinete.tsx` | verificação no browser |
+| 42 | Quota de imagens conta o base64 guardado; falha de quota mostra erro em vez de perder dados | `Gabinete.tsx`, `storage.ts`, `gabinete.ts` | `cofreImagem.test.ts` |

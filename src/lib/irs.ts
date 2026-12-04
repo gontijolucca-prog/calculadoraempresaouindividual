@@ -371,6 +371,9 @@ export function simular(sim: IRSSim, opts: { tabela?: Tabela } = {}): IRSResulta
   // ⚠ Taxas estabelecidas; nuances por confirmar com um contabilista.
   const ra = sim.rendimentosAutonomos;
   let impostoAutonomo = 0;
+  // Rendimentos tributados a taxa liberatória: contam para a taxa efetiva
+  // (denominador) mesmo não entrando nos escalões (numerador parcial).
+  let rendAutonomoNaoEnglobado = 0;
   if (ra) {
     const cap = +ra.capitais || 0;
     const pred = +ra.prediais || 0;
@@ -379,10 +382,11 @@ export function simular(sim: IRSSim, opts: { tabela?: Tabela } = {}): IRSResulta
     // Mais-valias imobiliárias: 50% do ganho é sempre englobado (residentes).
     rendGlobalBruto += mvImob * 0.50;
     // Capitais e prediais: englobar (escalões) OU 28% liberatória.
-    if (ra.englobarCapitais) rendGlobalBruto += cap; else impostoAutonomo += cap * 0.28;
-    if (ra.englobarPrediais) rendGlobalBruto += pred; else impostoAutonomo += pred * 0.28;
+    if (ra.englobarCapitais) rendGlobalBruto += cap; else { impostoAutonomo += cap * 0.28; rendAutonomoNaoEnglobado += cap; }
+    if (ra.englobarPrediais) rendGlobalBruto += pred; else { impostoAutonomo += pred * 0.28; rendAutonomoNaoEnglobado += pred; }
     // Mais-valias mobiliárias: 28% autónoma (sem opção de englobamento neste motor).
     impostoAutonomo += mvMob * 0.28;
+    rendAutonomoNaoEnglobado += mvMob;
   }
 
   const perdas = +sim.perdas || 0;
@@ -499,7 +503,8 @@ export function simular(sim: IRSSim, opts: { tabela?: Tabela } = {}): IRSResulta
     linhas.push({ c: '20', l: 'Benefício municipal', v: beneficioMunicipal });
   }
 
-  const taxaEfetivaCorrigida = rendGlobalBruto > 0 ? impostoFinal / rendGlobalBruto : 0;
+  const baseTaxaEfetiva = rendGlobalBruto + rendAutonomoNaoEnglobado;
+  const taxaEfetivaCorrigida = baseTaxaEfetiva > 0 ? impostoFinal / baseTaxaEfetiva : 0;
   linhas.push({
     c: '22',
     l: `Coleta líquida (taxa efetiva ${(taxaEfetivaCorrigida * 100).toFixed(2)}%)`,

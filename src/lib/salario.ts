@@ -111,7 +111,7 @@ export function calcSalarioLiquido(p: SalarioParams): SalarioResult {
 
   // 2. IRS Jovem — fração isenta aplicada na retenção (taxa efetiva da remuneração
   //    total incide só sobre a parte não isenta), com o teto anual de 55 × IAS.
-  const rendimentoAnualBase = p.salarioBruto * 14;
+  const rendimentoAnualBase = p.salarioBruto * 14 + subsidioTributavel * MESES_SUBSIDIO_ALIMENTACAO;
   const pctJovem = p.irsJovem ? pctIsencaoJovem(p.anosAtividade, p.idade) : 0;
   const isencaoJovemPct = rendimentoAnualBase > 0
     ? pctJovem * Math.min(1, TETO_IRS_JOVEM / rendimentoAnualBase)

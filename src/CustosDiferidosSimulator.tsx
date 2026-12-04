@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { CalendarClock, Download, Info } from 'lucide-react';
 import { RelatorioPdf } from './lib/reportPdf';
 import { loadOfficeSettings } from './lib/officeSettings';
 import { getCurrentEmpresa } from './lib/empresas';
+import { defaultCustosState, type CustosState } from './lib/custosState';
 
 /**
  * Acréscimos e diferimentos de gastos/proveitos.
@@ -25,13 +26,29 @@ function parseData(s: string): Date | null {
 
 interface LinhaAno { ano: number; dias: number; valor: number; acumulado: number }
 
-export default function CustosDiferidosSimulator() {
-  const ano = new Date().getFullYear();
-  const [descricao, setDescricao] = useState('');
-  const [inicio, setInicio] = useState(`${ano}-01-01`);
-  const [termo, setTermo] = useState(`${ano}-12-31`);
-  const [valor, setValor] = useState<number>(0);
-  const [tipo, setTipo] = useState<'gasto' | 'proveito'>('gasto');
+export default function CustosDiferidosSimulator({
+  initialState, onStateChange,
+}: {
+  initialState?: CustosState;
+  onStateChange?: (s: CustosState) => void;
+} = {}) {
+  // Controlado pelo App (persistido por cliente) quando recebe props;
+  // autónomo (estado local) quando montado sem props, como antes.
+  const externo = initialState !== undefined;
+  const base = { ...defaultCustosState(), ...initialState };
+  const [local, setLocal] = React.useState<CustosState | null>(null);
+  const s = externo ? base : (local ?? defaultCustosState());
+  const set = (patch: Partial<CustosState>) => {
+    const next = { ...s, ...patch };
+    if (externo) onStateChange?.(next);
+    else setLocal(next);
+  };
+  const { descricao, inicio, termo, valor, tipo } = s;
+  const setDescricao = (descricao: string) => set({ descricao });
+  const setInicio = (inicio: string) => set({ inicio });
+  const setTermo = (termo: string) => set({ termo });
+  const setValor = (valor: number) => set({ valor });
+  const setTipo = (tipo: 'gasto' | 'proveito') => set({ tipo });
 
   const erro = useMemo(() => {
     const i = parseData(inicio), t = parseData(termo);

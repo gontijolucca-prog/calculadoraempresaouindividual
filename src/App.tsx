@@ -85,6 +85,7 @@ const IRSSimulator = lazy(() => import('./IRSSimulator'));
 const PreviSaSimulator = lazy(() => import('./PreviSaSimulator'));
 const AquisicaoSimulator = lazy(() => import('./AquisicaoSimulator'));
 import { defaultAquisicaoState, type AquisicaoState } from './lib/aquisicaoState';
+import { defaultCustosState, type CustosState } from './lib/custosState';
 const OfficeSettingsView = lazy(() => import('./OfficeSettingsView'));
 const Gabinete = lazy(() => import('./Gabinete'));
 const GabineteSelector = lazy(() => import('./GabineteSelector'));
@@ -648,6 +649,7 @@ function AppContent() {
   const [taxState, setTaxState] = useState<TaxSimulatorState>(() => (initSims.tax as TaxSimulatorState) ?? getInitialTaxState(clientProfile));
   const [vehicleState, setVehicleState] = useState<VehicleSimulatorState>(() => (initSims.vehicle as VehicleSimulatorState) ?? getInitialVehicleState(clientProfile));
   const [aquisicaoState, setAquisicaoState] = useState<AquisicaoState>(() => ({ ...defaultAquisicaoState, ...((initSims.aquisicao as Partial<AquisicaoState>) || {}) }));
+  const [custosState, setCustosState] = useState<CustosState>(() => ({ ...defaultCustosState(), ...((initSims.custos as Partial<CustosState>) || {}) }));
   const [ticketState, setTicketState] = useState<TicketSimulatorState>(() => (initSims.ticket as TicketSimulatorState) ?? getInitialTicketState(clientProfile));
   const [ssState, setSSState] = useState<SSState>(() => (initSims.selfss as SSState) ?? getInitialSSState(clientProfile));
   const [diagnosticoState, setDiagnosticoState] = useState<DiagnosticoState>(() => (initSims.diagnostico as DiagnosticoState) ?? getInitialDiagnosticoState(clientProfile, (initSims.tax as TaxSimulatorState) ?? getInitialTaxState(clientProfile)));
@@ -797,7 +799,7 @@ function AppContent() {
       const simsPayload = {
         tax: taxState, vehicle: vehicleState, ticket: ticketState, selfss: ssState,
         diagnostico: diagnosticoState, imoveis: imoveisState, imt: imtState,
-        salario: salarioState, irs: irsState, aquisicao: aquisicaoState,
+        salario: salarioState, irs: irsState, aquisicao: aquisicaoState, custos: custosState,
       };
       // Se o snapshot acabou de trazer exatamente estes simuladores, não voltar
       // a gravar: era mais uma via do ciclo snapshot→stamp→snapshot.
@@ -808,7 +810,7 @@ function AppContent() {
       upsertEmpresa({ ...emp, sims: simsPayload });
     }, 400);
     return () => window.clearTimeout(t);
-  }, [taxState, vehicleState, ticketState, ssState, diagnosticoState, imoveisState, imtState, salarioState, irsState, aquisicaoState, currentEmpresaId]);
+  }, [taxState, vehicleState, ticketState, ssState, diagnosticoState, imoveisState, imtState, salarioState, irsState, aquisicaoState, custosState, currentEmpresaId]);
 
   // Auto-guarda no histórico do cliente a simulação ativa (quando tem dados),
   // ~1,2s após a última edição. Mantém UM só registo automático por simulador
@@ -819,6 +821,7 @@ function AppContent() {
       tax: taxState, vehicle: vehicleState, ticket: ticketState, selfss: ssState,
       diagnostico: diagnosticoState, imoveis: imoveisState, imt: imtState,
       salario: salarioState, irs: irsState, previsa: previSaState,
+      aquisicao: aquisicaoState, custos: custosState,
     };
     const state = byView[view];
     if (!simHasData(view, state)) return;
@@ -1578,6 +1581,7 @@ function AppContent() {
     // A aquisição também é por cliente: sem isto, ao trocar de empresa ficava
     // o estado da anterior (e era gravado na empresa nova pelo efeito de sync).
     setAquisicaoState({ ...defaultAquisicaoState, ...((sims.aquisicao as Partial<AquisicaoState>) || {}) });
+    setCustosState({ ...defaultCustosState(), ...((sims.custos as Partial<CustosState>) || {}) });
     setPreviSaState(previsaForInit);
     // Reconstrói os dados do SAF-T deste cliente a partir do XML guardado, para
     // que o botão "Ver dados do SAF-T" esteja SEMPRE disponível em clientes que
@@ -1607,6 +1611,7 @@ function AppContent() {
     setIrsState(getInitialIRSState(profile));
     // Cliente novo parte sem a aquisição do cliente anterior.
     setAquisicaoState({ ...defaultAquisicaoState });
+    setCustosState({ ...defaultCustosState() });
     setPreviSaState(defaultPreviSaState());
     setSaftData(null); // cliente novo / sem SAF-T ainda (o import define-o a seguir)
   };
@@ -1681,6 +1686,7 @@ function AppContent() {
     tax: taxState, vehicle: vehicleState, ticket: ticketState, selfss: ssState,
     diagnostico: diagnosticoState, imoveis: imoveisState, imt: imtState,
     salario: salarioState, irs: irsState, previsa: previSaState,
+    aquisicao: aquisicaoState, custos: custosState,
   };
 
   const saveSimulacao = () => {
@@ -1699,6 +1705,7 @@ function AppContent() {
       tax: setTaxState, vehicle: setVehicleState, ticket: setTicketState, selfss: setSSState,
       diagnostico: setDiagnosticoState, imoveis: setImoveisState, imt: setImtState,
       salario: setSalarioState, irs: setIrsState, previsa: setPreviSaState,
+      aquisicao: setAquisicaoState, custos: setCustosState,
     };
     if (!isSimView(rec.tipo)) return;
     const setter = setters[rec.tipo];
@@ -1911,7 +1918,7 @@ function AppContent() {
           ? <IRSSimulator initialState={irsState} onStateChange={handleIRSStateChange} />
           : simGate)}
         {view === 'custos' && (currentEmpresaId
-          ? <CustosDiferidosSimulator />
+          ? <CustosDiferidosSimulator initialState={custosState} onStateChange={setCustosState} />
           : simGate)}
         {view === 'previsa' && (currentEmpresaId
           ? <PreviSaSimulator initialState={previSaState} onStateChange={handlePreviSaStateChange} />

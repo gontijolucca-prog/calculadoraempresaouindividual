@@ -34,6 +34,8 @@ const PRINT_TITLES: Record<SimView, string> = {
   salario: 'Simulação de Salário Líquido',
   irs: 'Simulação de IRS — Modelo 3',
   previsa: 'Simulação Previsão — IRC Modelo 22',
+  aquisicao: 'Aquisição de Viatura',
+  custos: 'Custos Diferidos',
 };
 
 const PRINT_METHOD: Record<SimView, string> = {
@@ -47,6 +49,8 @@ const PRINT_METHOD: Record<SimView, string> = {
   salario: 'Tabelas de retenção na fonte de IRS de 2026 por estado civil, dependentes e região, com ou sem duodécimos; Segurança Social de 11% e subsídio de alimentação dentro dos limites.',
   irs: 'Taxas progressivas do CIRS sobre o rendimento englobado, com deduções por dependentes e despesas, benefício do IRS Jovem e devolução municipal até 5%.',
   previsa: 'Da Q07 (apuramento) à Q09 (matéria coletável) e Q10 (liquidação) do Modelo 22: IRC de 15% até €50.000 (PME) e 19% no excedente, tributações autónomas e pagamentos por conta.',
+  aquisicao: 'Comparador de compra, crédito, leasing e renting com IVA dedutível, depreciação fiscal e tributação autónoma.',
+  custos: 'Repartição de gastos e proveitos plurianuais pelos anos civis (dias corridos, último ano absorve arredondamentos).',
 };
 
 const num = (value: unknown): number => typeof value === 'number' && Number.isFinite(value) ? value : 0;

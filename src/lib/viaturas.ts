@@ -81,7 +81,7 @@ export function calcViatura(s: ViaturaInput): ViaturaResult {
       else if (isGnv || engineType === 'lpg') ivaAquisicaoDedRate = price <= 37500 ? 0.5 : 0;
     } else if (isComercialIsento) {
       if (['electric', 'hydrogen', 'phev', 'lpg', 'cng'].includes(engineType)) ivaAquisicaoDedRate = 1;
-      else if (engineType === 'diesel') ivaAquisicaoDedRate = 0.5;
+      else if (engineType === 'diesel' || engineType === 'gasoline') ivaAquisicaoDedRate = 0.5;
     }
   }
   // Renting: se fatura não discriminada, nada é dedutível
@@ -144,9 +144,9 @@ export function calcViatura(s: ViaturaInput): ViaturaResult {
   const insCustoFinal = insuranceCost;
   const fuelCustoFinal = fuelCost - ivaRecupCombustivel;
   const totalEncsTA = depAnualTotal + maintCustoFinal + insCustoFinal + fuelCustoFinal;
-  const usoFactor = (usoPercentagem ?? 100) / 100;
+  const usoFactor = Math.min(100, Math.max(0, usoPercentagem ?? 100)) / 100;
   const totalEncsTAUso = totalEncsTA * usoFactor;
-  const ivaADevolverUsoPrivado = totalIvaAquisicao * (1 - usoFactor) * 0.23; // simplificado: IVA proporcional ao uso privado
+  const ivaADevolverUsoPrivado = totalIvaAquisicao * (1 - usoFactor); // totalIvaAquisicao já é price×0,23
 
   const isTASubject = category === 'passageiros' || isComercialN1 || isMoto;
   if (isTASubject) {

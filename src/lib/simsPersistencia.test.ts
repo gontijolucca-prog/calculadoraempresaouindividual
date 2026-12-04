@@ -6,7 +6,7 @@ import path from 'node:path';
 /**
  * Invariante de persistência dos simuladores.
  *
- * O efeito que grava os simuladores na empresa lista 10 chaves. Se uma delas
+ * O efeito que grava os simuladores na empresa lista 11 chaves. Se uma delas
  * não for reposta ao trocar de cliente, os valores do cliente anterior ficam
  * no ecrã e são gravados no cliente novo (foi o caso da Aquisição).
  *
@@ -39,10 +39,11 @@ const SETTER: Record<string, string> = {
   salario: 'setSalarioState',
   irs: 'setIrsState',
   aquisicao: 'setAquisicaoState',
+  custos: 'setCustosState',
 };
 
 describe('simuladores — persistência por cliente', () => {
-  it('o efeito de gravação cobre os 10 simuladores', () => {
+  it('o efeito de gravação cobre os 11 simuladores (inclui Custos)', () => {
     assert.deepEqual(chaves.sort(), Object.keys(SETTER).sort());
   });
 

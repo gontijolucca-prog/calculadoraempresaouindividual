@@ -7,7 +7,7 @@ cache local do browser, sem tocar na cloud.
 
 ```bash
 npm run dev
-# abrir http://localhost:3000/qa-merge.html
+# abrir http://localhost:3000/qa-merge.html (ficheiro na raiz do repo, `./qa-merge.html`; em produção não existe — só em `npm run dev`)
 ```
 
 Esperado: **12/12 · TODOS OS TESTES PASSARAM**.

@@ -75,7 +75,7 @@ function approx(label: string, got: number, exp: number, tol = 0.5) {
   const r = calculate(s);                       // c358 = 6000 (caso A)
   approx('G: taxa PPC 80% (VN ≤ 500k)', r.ppcTaxa, 0.8, 0.001);
   approx('G: PPC = (6000 − 1000) × 80%', r.ppcProximoAno, 4000);
-  approx('G: prestação = PPC/3', r.ppcPrestacao, 4000 / 3);
+  approx('G: prestação = teto(PPC/3)', r.ppcPrestacao, Math.ceil(4000 / 3));
 }
 
 // ── H: PPC com VN > 500k → taxa 95%; dispensa quando a base ≤ 200 € ──

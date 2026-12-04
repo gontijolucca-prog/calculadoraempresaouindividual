@@ -404,9 +404,9 @@ export const GUIAS: Record<ViewKey, Guia> = {
     intro: 'Tudo o que é apagado fica aqui. Restaurar devolve o registo; apagar definitivamente é só para administradores.',
     acao: 'Restaure um registo apagado para confirmar que volta ao sítio.',
     passos: [
-      { titulo: 'O que cai na lixeira', corpo: 'Clientes, tarefas, obrigações, contactos, alertas, ocorrências e documentos.', alvo: { texto: 'O que apagas fica aqui' } },
+      { titulo: 'O que cai na lixeira', corpo: 'Clientes, tarefas, obrigações, contactos, alertas, ocorrências e documentos apagados ficam aqui até serem restaurados ou purgados.', alvo: { texto: 'O que apagas fica aqui' } },
       { titulo: 'Restaurar', corpo: 'Restaurar devolve o registo à lista original.', alvo: { texto: 'Restaurar' } },
-      { titulo: 'Apagar definitivo', corpo: 'Só administradores. Não há volta a dar.', alvo: { texto: 'Apagar definitivo' } },
+      { titulo: 'Apagar definitivo', corpo: 'Só administradores podem apagar definitivamente, e não há volta a dar depois de confirmar.', alvo: { texto: 'Apagar definitivo' } },
     ],
   },
 };

@@ -141,7 +141,9 @@ export function validarBackup(dados: unknown): ValidacaoBackup {
   }
 
   // Cada registo tem de ter id. Um id em falta criaria documentos inválidos
-  // que a app não consegue abrir nem apagar.
+  // que a app não consegue abrir nem apagar. A coleção `meta` guarda
+  // configuração (catálogos/pilares) e os documentos antigos não têm `id`
+  // próprio — o nome do documento é o id — por isso é a exceção.
   const colecoes = (b.colecoes ?? {}) as Record<string, unknown>;
   for (const col of BACKUP_COLS) {
     const lista = colecoes[col];
@@ -149,6 +151,7 @@ export function validarBackup(dados: unknown): ValidacaoBackup {
     if (!Array.isArray(lista)) {
       return { ok: false, erro: `A coleção «${col}» não é uma lista.` };
     }
+    if (col === 'meta') continue;
     const semId = lista.findIndex((x) => !x || typeof (x as { id?: unknown }).id !== 'string');
     if (semId >= 0) {
       return { ok: false, erro: `A coleção «${col}» tem um registo sem identificador (posição ${semId + 1}).` };
@@ -171,9 +174,16 @@ export function mesclarEmpresasRestauro(
   for (const e of existentes) if (e?.id) byId.set(e.id, e);
   let adicionadas = 0;
   for (const b of backup) {
-    if (!b?.id || byId.has(b.id)) continue;
-    byId.set(b.id, b);
-    adicionadas++;
+    if (!b?.id) continue;
+    const atual = byId.get(b.id);
+    if (!atual) {
+      byId.set(b.id, b);
+      adicionadas++;
+    } else if ((b.updatedAt || 0) > (atual.updatedAt || 0)) {
+      // A cópia é mais recente: o restauro repõe a versão corrigida em vez
+      // de manter o registo local antigo em silêncio.
+      byId.set(b.id, b);
+    }
   }
   return { lista: [...byId.values()], adicionadas };
 }

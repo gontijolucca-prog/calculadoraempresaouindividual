@@ -79,15 +79,25 @@ export function defaultPricing(): PricingConfig {
 export function loadPricing(): PricingConfig {
   try {
     if (!getActiveGabineteId()) {
-      const raw = localStorage.getItem(LEGACY_STORAGE_KEY);
-      return raw ? { ...defaultPricing(), ...JSON.parse(raw) } : defaultPricing();
+      try {
+        const raw = localStorage.getItem(LEGACY_STORAGE_KEY);
+        return raw ? { ...defaultPricing(), ...(JSON.parse(raw) as Partial<PricingConfig>) } : defaultPricing();
+      } catch {
+        return defaultPricing();
+      }
     }
     const scoped = loadFromStorage<PricingConfig | null>(storageKey(), null);
     if (scoped) return { ...defaultPricing(), ...scoped };
     try {
       const raw = localStorage.getItem(LEGACY_STORAGE_KEY);
       if (raw) {
-        const legado = JSON.parse(raw) as Partial<PricingConfig>;
+        let legado: Partial<PricingConfig> = {};
+        try {
+          legado = JSON.parse(raw) as Partial<PricingConfig>;
+        } catch {
+          localStorage.removeItem(LEGACY_STORAGE_KEY);
+          return defaultPricing();
+        }
         const migrado = { ...defaultPricing(), ...legado };
         saveToStorage(storageKey(), migrado);
         localStorage.removeItem(LEGACY_STORAGE_KEY);

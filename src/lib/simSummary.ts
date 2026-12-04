@@ -17,6 +17,7 @@
 export const SIM_VIEWS = [
   'tax', 'vehicle', 'ticket', 'selfss', 'diagnostico',
   'imoveis', 'imt', 'salario', 'irs', 'previsa',
+  'aquisicao', 'custos',
 ] as const;
 
 export type SimView = typeof SIM_VIEWS[number];
@@ -32,6 +33,8 @@ export const SIM_LABELS: Record<SimView, string> = {
   salario: 'Salário Líquido',
   irs: 'Simulador de IRS',
   previsa: 'Simulador Previsão',
+  aquisicao: 'Aquisição de Viatura',
+  custos: 'Custos Diferidos',
 };
 
 export function isSimView(v: string): v is SimView {
@@ -87,6 +90,12 @@ export function summarizeSimulacao(tipo: string, state: unknown): string {
       const nome = (s.designacao || '').trim();
       return `IRC Modelo 22${s.periodo ? ` · ${s.periodo}` : ''}${nome ? ` · ${nome}` : ''} · VN ${eur(s.volumeNegocios)}`;
     }
+    case 'aquisicao':
+      return `${pick({ compra: 'Compra', credito: 'Crédito', leasing: 'Leasing', renting: 'Renting' }, s.modoAquisicao, 'Aquisição')} · ${eur(s.price)}`;
+    case 'custos': {
+      const nome = (s.descricao || '').trim() || (s.tipo === 'proveito' ? 'Proveito diferido' : 'Custo diferido');
+      return `${nome} · ${eur(s.valor)} · ${s.inicio || '?'} → ${s.termo || '?'}`;
+    }
     default:
       return 'Simulação guardada';
   }
@@ -117,6 +126,10 @@ export function simHasData(tipo: string, state: unknown): boolean {
       return num(s.volumeNegocios) > 0 || !!(s.designacao || '').trim() ||
         ['rai_711','rai_712','rai_72','rai_74','rai_75','rai_76','rai_77','rai_78','rai_79','c701_rai']
           .some(k => num(s[k]) > 0);
+    case 'aquisicao':
+      return num(s.price) > 0;
+    case 'custos':
+      return num(s.valor) > 0 && !!(s.inicio || '').trim() && !!(s.termo || '').trim();
     default: return false;
   }
 }
@@ -184,6 +197,17 @@ export function detailSimulacao(tipo: string, state: unknown): { label: string; 
       add('Volume de negócios', num(s.volumeNegocios));
       add('Regime', String(s.regime ?? '—'));
       add('Território', String(s.territorio ?? '—'));
+      break;
+    case 'aquisicao':
+      add('Preço', num(s.price));
+      add('Modo', String(s.modoAquisicao ?? '—'));
+      add('Categoria', String(s.categoria ?? '—'));
+      break;
+    case 'custos':
+      add('Valor total', num(s.valor));
+      add('Tipo', s.tipo === 'proveito' ? 'Proveito' : 'Gasto');
+      if (s.inicio) add('Início', String(s.inicio));
+      if (s.termo) add('Termo', String(s.termo));
       break;
   }
   return out.filter(d => d.valor !== '' && d.valor !== '—' && d.valor !== eur(0));

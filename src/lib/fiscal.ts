@@ -208,7 +208,8 @@ export function compararEniLda(i: FiscalInput): FiscalResult {
   const eniIRS_Total = calculateIRS(i.currentInc + eniRendColetavel);
   const eniIRS_Current = calculateIRS(i.currentInc);
   const depsDeduction = calcDependentsDeduction(i.nrDependentes);
-  const eniIRS = Math.max(0, eniIRS_Total - eniIRS_Current - depsDeduction);
+  // A dedução por dependentes é do agregado: abate nos dois termos, nunca duas vezes.
+  const eniIRS = Math.max(0, Math.max(0, eniIRS_Total - depsDeduction) - Math.max(0, eniIRS_Current - depsDeduction));
 
   // PPC do ano seguinte: 80% do imposto deste ano (VN ≤ 500 k€), em 3
   // prestações. Não é 25% — esse valor não corresponde a nenhuma regra e
@@ -251,7 +252,9 @@ export function compararEniLda(i: FiscalInput): FiscalResult {
   const impostoDividendos = Math.max(0, companyNetEarnings) * TAXA_DIVIDENDOS;
   const ldaNetDistribuido = (Math.max(0, companyNetEarnings) - impostoDividendos) + (i.monthlyNeed * 12);
 
-  const varMargin = i.rev > 0 ? (i.rev - i.varYr) / i.rev : 0.01;
+  // Sem faturação não há ponto de equilíbrio — devolver 0 em vez de um
+  // número gigante vindo de uma margem fictícia de 1%.
+  const varMargin = i.rev > 0 ? (i.rev - i.varYr) / i.rev : 0;
   const beEni = varMargin > 0 ? (fixedYr + accYrEni) / varMargin : 0;
   const beLda = varMargin > 0 ? (fixedYr + accYrLda + grossSalaryYr + ldaSSCompany) / varMargin : 0;
 

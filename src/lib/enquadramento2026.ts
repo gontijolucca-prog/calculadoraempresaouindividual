@@ -252,7 +252,8 @@ export function ssIndependente(rend: RendimentosPorNatureza, anoAtividade: 1 | 2
 
 /** IRS marginal sobre o rendimento da atividade, dado o resto do agregado. */
 function irsMarginal(rcAtividade: number, outros: number, nrDep: number): number {
-  return Math.max(0, calculateIRS(outros + rcAtividade) - calculateIRS(outros) - calcDependentsDeduction(nrDep));
+  const ded = calcDependentsDeduction(nrDep);
+  return Math.max(0, Math.max(0, calculateIRS(outros + rcAtividade) - ded) - Math.max(0, calculateIRS(outros) - ded));
 }
 
 export interface ResultadoEnq2026 {

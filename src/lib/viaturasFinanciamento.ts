@@ -207,7 +207,7 @@ export function calcularModo(modo: ModoAquisicao, input: FinanciamentoInput): Fi
     taValue,
     depAceite: depAceitePrazo,
     gastoAceite,
-    gastoNaoAceite: Math.max(0, custoTotal - gastoAceite),
+    gastoNaoAceite: Math.max(0, custoLiquido - gastoAceite),
     custoLiquido,
     viatura: v,
   };

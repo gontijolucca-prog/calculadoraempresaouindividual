@@ -65,6 +65,16 @@ export function getMissingFields(view: SimView | string, state: unknown): string
       if (!hasVendas && !hasRai) return ['Volume de negócios ou RAI'];
       return [];
     }
+    case 'aquisicao': {
+      if (num(s.price) <= 0) return ['Preço da viatura'];
+      return [];
+    }
+    case 'custos': {
+      const missing: string[] = [];
+      if (!(s.inicio || '').trim() || !(s.termo || '').trim()) missing.push('Período (início e termo)');
+      if (num(s.valor) <= 0) missing.push('Valor total do contrato');
+      return missing;
+    }
     default:
       return [];
   }

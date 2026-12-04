@@ -98,8 +98,9 @@ export function calcTAVeiculo(v: ViaturaRow, agravamento: boolean): number {
   // "≥45.000" (32%). O `<=` punha exatamente 37.500/45.000 no escalão de baixo.
   const b = TA_BRACKETS.find(x => v.custoHistorico < x.max) ?? TA_BRACKETS.at(-1)!;
   let rate = 0;
-  if      (v.combustivel === 'eletrico')    rate = b.eletrico;
-  else if (v.combustivel === 'plug_in_5050' || v.combustivel === 'plug_in') rate = b.plug5050;
+  if      (v.combustivel === 'eletrico')    rate = v.custoHistorico <= 62_500 ? 0 : b.eletrico;
+  else if (v.combustivel === 'plug_in_5050') rate = b.plug5050;
+  else if (v.combustivel === 'plug_in')     rate = b.conv; // sem certificado 50/50 não há taxa reduzida
   else if (v.combustivel === 'gnv')          rate = b.gnv;
   else                                       rate = b.conv; // convencional or plug_in
   // Art. 88.º n.º 14 CIRC: agravamento de +10 PONTOS PERCENTUAIS à taxa
@@ -360,7 +361,9 @@ export function calculate(s: PreviSaState): CalcResult {
   const ppcBase = Math.max(0, c358 - s.retencoesFonte);
   const ppcTaxa = s.volumeNegocios <= 500_000 ? 0.80 : 0.95;
   const ppcProximoAno = ppcBase <= 200 ? 0 : ppcBase * ppcTaxa;
-  const ppcPrestacao = ppcProximoAno / 3;
+  // Arredondamento por excesso: as prestações são valores inteiros e a soma
+  // nunca pode ficar abaixo do total (ex.: 10000 → 3×3334, última acerta).
+  const ppcPrestacao = ppcProximoAno > 0 ? Math.ceil(ppcProximoAno / 3) : 0;
 
   // Pagamento ADICIONAL por conta do próximo período — art. 105.º-A CIRC:
   // sobre a parte do lucro tributável deste período que excede 1,5 M€.

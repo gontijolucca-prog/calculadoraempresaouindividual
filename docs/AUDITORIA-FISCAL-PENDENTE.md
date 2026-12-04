@@ -200,3 +200,49 @@ Motor novo `src/lib/enquadramento2026.ts` + vista "Análise completa" no simulad
 - [ ] **IVA em viaturas comerciais:** aquisição a 50% e manutenção/combustível a 100% (ou 50% conforme atividade) — confirmar a regra por classificação (mercadorias vs misto) e alinhar o leasing.
 - [ ] **Crédito de IVA:** o saldo é truncado a 0 (`max(0, liquidado − dedutível)`), escondendo IVA a recuperar.
 - [ ] **Limite de 75% dos prejuízos:** aplicado ao saldo total quando `limiteMaisPP` está ligado; os 75% só valem para prejuízos de 2020/2021 (por ano de origem).
+
+## Revisão de lógica — 04-12-2026 (corrigido vs pendente)
+
+### Corrigido (com teste)
+- [x] **IVA a devolver por uso privado (`viaturas.ts`):** multiplicava o IVA total por 0,23 uma segunda vez (o total já é `price×0,23`). Corrigido para `totalIvaAquisicao × (1 − uso)`.
+- [x] **Dedução de dependentes no marginal (`fiscal.ts`, `enquadramento2026.ts`):** subtraída uma vez a mais — `IRS(total)−IRS(atual)−ded` em vez de `(IRS(total)−ded)−(IRS(atual)−ded)`. Corrigido nos dois motores.
+- [x] **Fronteira elétrico 62.500 (`previsaCalc.ts`):** exatamente 62.500 pagava 10%; a lei diz "superior a". Unificado com `viaturas.ts` (só acima de 62.500).
+- [x] **PHEV não-conforme (`previsaCalc.ts`):** `plug_in` sem certificado tinha a taxa reduzida do `plug_in_5050`; passa a taxa convencional como em `viaturas.ts`.
+- [x] **Comercial a gasolina (`viaturas.ts`):** IVA da aquisição 0% (gasóleo 50%). Passa a 50% como o gasóleo.
+- [x] **Gasto não aceite no financiamento:** `custoTotal − gastoAceite` contava o IVA recuperável como "não aceite". Passa a `custoLiquido − gastoAceite`.
+- [x] **Taxa efetiva de IRS (`irs.ts`):** excluía do denominador os rendimentos a 28% liberatória. O denominador passa a incluí-los.
+- [x] **Teto do IRS Jovem no salário (`salario.ts`):** usava só `bruto×14`; passa a incluir o subsídio tributável anual.
+- [x] **Break-even sem faturação (`fiscal.ts`):** `rev=0` dava um BE gigante (margem fictícia de 1%). Passa a 0.
+- [x] **3.º PPC (`previsaCalc.ts`):** `total/3` podia somar menos que o total (ex.: 9999,99). Passa a `ceil(total/3)`.
+- [x] **Tickets negativos (`ticket.ts`):** valor negativo dava isenção negativa. Clamp a 0.
+- [x] **Uso da viatura (`viaturas.ts`):** percentagem sem clamp (150% inflacionava a TA 1,5×). Clamp 0–100.
+- [x] **Custos Diferidos sem persistência:** o estado vivia só no componente e perdia-se ao trocar de cliente. Novo `lib/custosState.ts`, componente controlado, `sims.custos`, histórico, gating e resumos. Teste `custosState.test.ts` (6).
+- [x] **Aquisição fora do sistema (`simSummary/simRequired`):** sem gating, histórico nem resumo. Adicionado a `SIM_VIEWS`, `SIM_LABELS`, `simHasData`, `summarize`, `detail`, `simRequired`, impressão e restauro.
+- [x] **Restaurar simulação:** `restoreSimulacao` não conhecia `aquisicao`/`custos`. Adicionados.
+- [x] **Impressão de simulações:** `SimulatorPrint` sem títulos/métodos para `aquisicao`/`custos`. Adicionados.
+- [x] **Guia da Lixeira com corpo curto:** passo 3 tinha <40 chars e chumbava o teste alargado. Texto alargado.
+- [x] **Cofre sem cifra impossível (`gabinete.ts`):** `upsertCofre` recusava imagem sem cipher (já existia); `saveToStorage` falhava em silêncio com quota cheia — agora devolve booleano e o cofre mostra o erro em vez de fingir que guardou.
+- [x] **Calendário fiscal com cliente ativo:** obrigações `calendario_fiscal` eram excluídas pelo filtro de cliente — as linhas "Fiscal" da agenda desapareciam. Mantidas sempre.
+- [x] **Datas do calendário fiscal:** `T00:00:00Z` caía no dia anterior em Portugal. Passa a meio-dia local, com migração dos existentes.
+- [x] **Data de vencimento da tarefa:** `new Date('AAAA-MM-DD')` é UTC e caía no dia anterior. Parse local explícito.
+- [x] **NIF cru a religar fichas (`Gabinete.tsx`, `sincronizarFichaGabinete`):** comparação por dígitos aceitava fillers (`999999990`). Passa a `nifAgrupavel`.
+- [x] **Nome do cliente fundido:** registos movidos ficavam com o nome pré-fusão. Passa a usar o nome fundido.
+- [x] **Obrigações ativas após apagar linha do catálogo:** ficava uma linha arbitrária ou nenhuma. Fallback passa a ser o catálogo todo; `deleteCatalogoDef` idem.
+- [x] **Quota de imagens do cofre:** somava bytes JPEG em vez do base64 guardado. Passa a `estimarGuardado`.
+- [x] **Picker de imagem:** aceitava `image/*` (SVG/HEIC) e a mensagem de erro não mencionava o HEIC. Accept restrito + mensagem iPhone.
+- [x] **"Limpar vazias" sem gate:** cargo só-leitura conseguia purgar. Passa a exigir `apagar`.
+- [x] **Cofre no telemóvel:** criar não tinha cliente/categoria/URL/notas; detalhe escondia site/notas. Espelhados do desktop.
+- [x] **Backup `meta` sem id:** `fetchAll` não carimbava o id do documento e o restauro recusava o próprio backup. `fetchAll` carimba; `validarBackup` isenta `meta`.
+- [x] **Restauro atualizado:** `guardarRegistoGabinete` não emitia evento (UI só atualizava no reload); `mesclarEmpresasRestauro` mantinha sempre o local. Evento emitido; vence o `updatedAt` maior.
+- [x] **`fetchAll` vazio ressuscitava apagados:** sucesso com `[]` devolvia o cache. Passa a devolver `[]` e gravar.
+- [x] **Flash "sem permissão":** admin via `SemPermissao` ~1s ao recarregar. Estado de carregamento + reset do cargo ao trocar de gabinete.
+- [x] **Pricing legado corrompido:** `JSON.parse` fora de try. Try interno + limpeza da chave.
+- [x] **`console.log` em produção (`TOCOnlineImport`):** passa a só em DEV.
+- [x] **Documentação:** `INDICE-APP` (PropostaView, Dashboard/Mapas no Gabinete, 36 regras, `qa-merge.html` na raiz, galeria reutiliza guia `gabinete`).
+
+### A validar com a Sandrine (não alterado para não inventar regra)
+- [ ] **Tabela de retenção da Madeira (linha 6954, taxa 0,2802 < 0,3028 anterior):** a retenção total continua monótona crescente (a parcela a abater compensa), por isso não foi alterado — confirmar se o Despacho 19/2026 tem mesmo esta escada.
+- [ ] **Derrama estadual na Madeira (`previsaCalc.ts:115`):** devolve sempre 0; o PAC tem taxas Madeira e os Açores têm derrama reduzida. Confirmar se a Madeira está isenta ou tem tabela reduzida.
+- [ ] **IVA da renda no renting (`viaturasFinanciamento.ts:77-84`):** devolve 0 para passageiros/N1/moto mesmo quando a aquisição teria dedução (elétrico/PHEV). Confirmar a regra do renting antes de espelhar `viaturas.ts`.
+- [ ] **Crédito de IVA (`enquadramento2026.ts:364`):** `max(0, …)` esconde IVA a recuperar. Mantido até confirmação (muda o "disponível" dos cenários).
+- [ ] **IRS Jovem — convenções 0 vs 1:** IRS usa 1–10 (0=sem benefício); restantes usam anos completos (0=1.º ano). As etiquetas explicam; confirmar que é a convenção desejada antes de migrar dados.

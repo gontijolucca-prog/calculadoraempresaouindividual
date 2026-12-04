@@ -36,8 +36,9 @@ import { imprimirElemento } from './lib/printElement';
 // Cofre simples (sem cifra) — Firestore só visível pela própria conta (gabinete/{uid}/cofre/*)
 import GuiaSugestao from './components/GuiaSugestao';
 import { gruposCofreDuplicadas } from './lib/cofreDedupe';
-import { comprimirImagem, urlDaImagem, nomeFicheiroImagem, MAX_TOTAL_IMAGENS_BYTES, type ImagemComprimida } from './lib/cofreImagem';
+import { comprimirImagem, urlDaImagem, nomeFicheiroImagem, estimarGuardado, MAX_TOTAL_IMAGENS_BYTES, type ImagemComprimida } from './lib/cofreImagem';
 import { clientesUnicos, filtrarClientesBase, nomeGestor, resolverClientesEmRegistos, unirObrigacoesAtivas } from './lib/mapaClientes';
+import { nifAgrupavel } from './lib/nif';
 import { alternarId, gruposFantasmaSemSenha, filtrarLinhasObrigacao } from './lib/obrigacoesUi';
 import { rotuloAcesso, urlCurto } from './lib/cofreRotulos';
 import { filtrarCofre } from './lib/cofreFiltro';
@@ -106,7 +107,9 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
     return resolverId(c?.id ?? activeEmpresaId) ?? null;
   }, [activeEmpresaId, clientesAll, resolverId]);
   const tarefas = useMemo(() => activeClienteId ? tarefasRaw.filter(t => !t.clienteId || t.clienteId === activeClienteId) : tarefasRaw, [tarefasRaw, activeClienteId]);
-  const obrigacoes = useMemo(() => activeClienteId ? obrigacoesRaw.filter(o => !o.clienteId || o.clienteId === activeClienteId) : obrigacoesRaw, [obrigacoesRaw, activeClienteId]);
+  // O calendário fiscal nacional é transversal: continua visível mesmo com um
+  // cliente escolhido, senão as linhas "Fiscal" da agenda desapareciam.
+  const obrigacoes = useMemo(() => activeClienteId ? obrigacoesRaw.filter(o => o.origem === 'calendario_fiscal' || !o.clienteId || o.clienteId === activeClienteId) : obrigacoesRaw, [obrigacoesRaw, activeClienteId]);
   const contactosF = useMemo(() => activeClienteId ? contactosAllAtivos.filter(c => !c.clienteId || c.clienteId === activeClienteId) : contactosAllAtivos, [contactosAllAtivos, activeClienteId]);
   const alertasF = useMemo(() => activeClienteId ? alertasAllAtivos.filter(a => !a.clienteId || a.clienteId === activeClienteId) : alertasAllAtivos, [alertasAllAtivos, activeClienteId]);
   const ocorrenciasF = useMemo(() => activeClienteId ? ocorrenciasAllAtivas.filter(o => !o.clienteId || o.clienteId === activeClienteId) : ocorrenciasAllAtivas, [ocorrenciasAllAtivas, activeClienteId]);
@@ -164,12 +167,15 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
       if (!cancelled) setRole(null);
     };
     void carregar();
-    const onSwitch = () => { void carregar(); };
+    const onSwitch = () => { setRole(null); void carregar(); };
     window.addEventListener('estudo360:gabinete-switch', onSwitch as EventListener);
     return () => { cancelled = true; window.removeEventListener('estudo360:gabinete-switch', onSwitch as EventListener); };
   }, []);
   // Até o cargo estar resolvido, assume o mínimo (nunca admin por omissão).
+  // rolePronto distingue "ainda a carregar" de "sem cargo": sem isto, um admin
+  // via "Sem permissão" durante ~1s ao recarregar numa vista restrita.
   const effectiveRole: GabineteRole = role ?? 'estagiaria';
+  const rolePronto = role !== null;
   // Indicador de sincronização — escritas locais primeiro, outbox com repetição.
   const [sync, setSync] = useState<SyncSnapshot>(() => getSyncSnapshot());
   React.useEffect(() => subscribeSync(() => setSync(getSyncSnapshot())), []);
@@ -218,8 +224,8 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
     if (clientesAll.some(c => c.id === activeEmpresaId || c.empresaId === activeEmpresaId)) return;
     const er = listEmpresas().find(e => e.id === activeEmpresaId);
     if (!er) return;
-    const nifDigits = (er.nif || '').replace(/\D/g, '');
-    const porNif = nifDigits ? clientesAll.find(c => (c.nif || '').replace(/\D/g, '') === nifDigits) : undefined;
+    const nif = nifAgrupavel(er.nif);
+    const porNif = nif ? clientesAll.find(c => nifAgrupavel(c.nif) === nif) : undefined;
     if (porNif) {
       if (porNif.empresaId !== er.id) upsertCliente({ ...porNif, empresaId: er.id, updatedAt: Date.now() }).catch(() => {});
       return;
@@ -325,11 +331,11 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
             {tab === 'mapa-rh' && <MapaRHView clientes={clientesMapas} obrigacoes={obrigacoesMapas} canEdit={can(effectiveRole, 'gerir-obrigacoes')} />}
             {tab === 'mapa-controlo' && <MapaControloView clientes={clientesMapas} obrigacoes={obrigacoesMapas} canEdit={can(effectiveRole, 'gerir-obrigacoes')} />}
             {tab === 'tarefas' && (!activeEmpresaId ? <EscolherCliente clientes={clientesVisiveis} onSelect={onSelectEmpresa} onGoEmpresas={onGoEmpresas} /> : <TarefasView tarefas={tarefas} clientes={clientesVisiveis} obrigacoes={obrigacoes} activeEmpresaId={activeClienteId} activeEmpresaNome={activeEmpresaNome} canDelete={can(effectiveRole, 'apagar')} canGerirObrigacoes={can(effectiveRole, 'gerir-obrigacoes')} />)}
-            {tab === 'equipa' && ((can(effectiveRole, 'gerir-equipa') || can(effectiveRole, 'gerir-acessos')) ? <GabineteEquipa role={effectiveRole} /> : <SemPermissao titulo="Equipa" />)}
+            {tab === 'equipa' && (!rolePronto ? <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500">A verificar permissões…</div> : ((can(effectiveRole, 'gerir-equipa') || can(effectiveRole, 'gerir-acessos')) ? <GabineteEquipa role={effectiveRole} /> : <SemPermissao titulo="Equipa" />))}
             {tab === 'agenda' && <AgendaView tarefas={tarefas} obrigacoes={obrigacoes} alertas={alertasF} clientes={clientesVisiveis} />}
             {tab === 'obrigacoes' && <ObrigacoesView obrigacoes={obrigacoesMapas} clientes={clientesMapas} activeEmpresaId={soClienteAtivo ? activeClienteId : null} canGerirObrigacoes={can(effectiveRole, 'gerir-obrigacoes')} />}
-            {tab === 'lixeira' && (can(effectiveRole, 'restaurar') ? <LixeiraView clientesAll={clientesAll} tarefasAll={tarefasAll} obrigacoesAll={obrigacoesAll} contactosAll={contactosAll} alertasAll={alertasAll} ocorrenciasAll={ocorrenciasAll} documentosAll={documentosAll} canPurgar={can(effectiveRole, 'purgar')} /> : <SemPermissao titulo="Lixeira" />)}
-            {tab === 'cofre' && (can(effectiveRole, 'ver-cofre') ? <CofreView cofre={cofreResolvido} clientes={clientes} canDelete={can(effectiveRole, 'apagar')} canEdit={can(effectiveRole, 'editar-cofre')} /> : <SemPermissao titulo="Cofre" />)}
+            {tab === 'lixeira' && (!rolePronto ? <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500">A verificar permissões…</div> : (can(effectiveRole, 'restaurar') ? <LixeiraView clientesAll={clientesAll} tarefasAll={tarefasAll} obrigacoesAll={obrigacoesAll} contactosAll={contactosAll} alertasAll={alertasAll} ocorrenciasAll={ocorrenciasAll} documentosAll={documentosAll} canPurgar={can(effectiveRole, 'purgar')} /> : <SemPermissao titulo="Lixeira" />))}
+            {tab === 'cofre' && (!rolePronto ? <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500">A verificar permissões…</div> : (can(effectiveRole, 'ver-cofre') ? <CofreView cofre={cofreResolvido} clientes={clientes} canDelete={can(effectiveRole, 'apagar')} canEdit={can(effectiveRole, 'editar-cofre')} /> : <SemPermissao titulo="Cofre" />))}
           </>
         )}
       </div>
@@ -1808,6 +1814,13 @@ function TarefasView({ tarefas, clientes, obrigacoes, activeEmpresaId, activeEmp
     const d = new Date(ms);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
+  // O input date devolve "AAAA-MM-DD": interpretar como meio-dia local evita
+  // que a tarefa caia no dia anterior (UTC em Portugal é -1h no inverno).
+  const msDeInputDate = (v: string): number | undefined => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+    if (!m) return undefined;
+    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime();
+  };
   const [q, setQ] = useState('');
   const [filtroCli, setFiltroCli] = useState<string>('todos');
   const [filtroEstado, setFiltroEstado] = useState<string>('todos');
@@ -2045,7 +2058,7 @@ function TarefasView({ tarefas, clientes, obrigacoes, activeEmpresaId, activeEmp
                 </div>
                 <div>
                   <label className="block text-[11px] font-[700] uppercase tracking-[1px] text-zinc-500 mb-1">Vencimento</label>
-                  <input type="date" value={dataInput(form.dataVencimento as unknown as number)} onChange={e=>setForm({...form, dataVencimento: e.target.value ? new Date(e.target.value).getTime() as unknown as typeof form.dataVencimento : undefined})} className="w-full px-3 py-2.5 rounded-xl border border-zinc-200 text-sm" />
+                  <input type="date" value={dataInput(form.dataVencimento as unknown as number)} onChange={e=>setForm({...form, dataVencimento: e.target.value ? msDeInputDate(e.target.value) as unknown as typeof form.dataVencimento : undefined})} className="w-full px-3 py-2.5 rounded-xl border border-zinc-200 text-sm" />
                 </div>
               </div>
               <div className="grid grid-cols-3 gap-3">
@@ -2176,7 +2189,7 @@ function CofreImagemEditor({
         <label className={`inline-flex items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold ${aProcessar ? 'pointer-events-none opacity-50' : 'cursor-pointer hover:bg-zinc-50'}`}>
           <input
             type="file"
-            accept="image/jpeg,image/png,image/webp,image/*"
+            accept="image/jpeg,image/png,image/webp"
             className="hidden"
             disabled={aProcessar}
             onChange={(e) => {
@@ -2540,9 +2553,11 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
     }
 
     if (imagemNova) {
-      const totalAtual = cofre.reduce((n, e) => n + ((e as unknown as { imagem?: { bytes?: number } }).imagem?.bytes || 0), 0)
-        - (imagemExistente?.bytes || 0);
-      if (totalAtual + imagemNova.bytes.length > MAX_TOTAL_IMAGENS_BYTES) {
+      // A quota real é em base64 do ciphertext (~1,37×), não em bytes do JPEG.
+      const guardado = (b?: number) => (b ? Math.ceil(b / 3) * 4 : 0);
+      const totalAtual = cofre.reduce((n, e) => n + guardado((e as unknown as { imagem?: { bytes?: number } }).imagem?.bytes), 0)
+        - guardado(imagemExistente?.bytes);
+      if (totalAtual + guardado(imagemNova.bytes.length) > estimarGuardado(MAX_TOTAL_IMAGENS_BYTES)) {
         return notificar('O cofre já tem imagens suficientes para a quota do browser. Remove alguma antes de guardar outra.', 'erro');
       }
     }
@@ -2659,7 +2674,7 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
             title="Cifra com passphrase as entradas antigas guardadas em texto simples"
           >{aCifrar ? 'A cifrar…' : `Cifrar antigas (${emTextoSimples.length})`}</button>
         )}
-        {vaziasCount > 0 && !editing && (
+        {vaziasCount > 0 && canDelete && !editing && (
           <button
             disabled={purging}
             onClick={async()=>{
@@ -2840,8 +2855,14 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
           <div className="space-y-3">
             <div className="flex items-center justify-between"><h3 className="font-semibold">{form.id ? 'Editar' : 'Novo'}</h3><button onClick={cancelEdit} className="p-2"><X className="w-5 h-5" /></button></div>
             <input required value={form.titulo||''} onChange={e=>setForm({...form, titulo:e.target.value})} placeholder="Título *" className="w-full px-3 py-2.5 rounded-xl border border-zinc-300 text-sm" />
+            <div className="grid grid-cols-2 gap-2">
+              <select value={form.categoria as string} onChange={e=>setForm({...form, categoria:e.target.value as never})} className="w-full px-3 py-2.5 rounded-xl border border-zinc-300 bg-white text-sm"><option value="AT">AT</option><option value="SS">SS</option><option value="BANCO">Banco</option><option value="EMAIL">Email</option><option value="EFATURA">E-fatura</option><option value="OUTRO">Outro</option></select>
+              <select value={(form.clienteId as string)||''} onChange={e=>setForm({...form, clienteId:e.target.value||undefined})} className="w-full px-3 py-2.5 rounded-xl border border-zinc-300 bg-white text-sm"><option value="">Sem cliente</option>{clientes.map(c=> <option key={c.id} value={c.id}>{c.nome}</option>)}</select>
+            </div>
             <input required value={form.username||''} onChange={e=>setForm({...form, username:e.target.value})} placeholder="Utilizador" className="w-full px-3 py-2.5 rounded-xl border border-zinc-300 text-sm" />
+            <input value={form.url||''} onChange={e=>setForm({...form, url:e.target.value})} placeholder="Site / URL" className="w-full px-3 py-2.5 rounded-xl border border-zinc-300 text-sm" />
             <div className="relative"><input required={!form.id} value={(form as any).secretPlain||''} onChange={e=>setForm({...form, secretPlain:e.target.value} as any)} placeholder="Password (opcional com imagem)" type={showSecret?'text':'password'} className="w-full pr-10 pl-3 py-2.5 rounded-xl border border-zinc-300 text-sm font-mono" /><button onClick={()=>setShowSecret(v=>!v)} className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5">{showSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button></div>
+            <textarea value={form.notas||''} onChange={e=>setForm({...form, notas:e.target.value})} placeholder="Notas (opcional)" rows={2} className="w-full px-3 py-2.5 rounded-xl border border-zinc-300 text-sm" />
             <CofreImagemEditor
               nova={imagemNova}
               previewUrl={imagemPreviewUrl}
@@ -2857,7 +2878,9 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
         ) : selected ? (
           <div className="space-y-3">
             <div className="font-semibold">{selected.titulo}</div>
-            <div className="text-sm text-zinc-600">{selected.username || '—'}</div>
+            <div className="text-sm text-zinc-600">{selected.username || '—'}{selected.clienteNome ? ` · ${selected.clienteNome}` : ''}{selected.categoria ? ` · ${selected.categoria}` : ''}</div>
+            {selected.url ? <a href={selected.url} target="_blank" rel="noreferrer" className="block truncate text-sm text-[#0B57D0] hover:underline" title={selected.url}>{selected.url}</a> : null}
+            {selected.notas ? <div className="rounded-xl bg-zinc-100 px-3 py-2 text-sm text-zinc-700">{selected.notas}</div> : null}
             <div className="flex items-center justify-between gap-2 rounded-xl bg-zinc-100 px-3 py-2">
               <span className={`truncate text-sm ${plain ? 'font-mono' : (selected.cipher || getSegredoCompat(selected)) ? 'tracking-widest' : 'text-zinc-400'}`}>{plain || ((selected.cipher || getSegredoCompat(selected)) ? '••••••••••' : 'Sem password')}</span>
               <span className="flex shrink-0 items-center gap-1">

@@ -117,5 +117,26 @@ else console.log('\nTodos os casos da cópia de segurança passaram.');
   ok('K: meta incluído no backup', (BACKUP_COLS as readonly string[]).includes('meta'));
 }
 
+// L: meta sem id próprio é aceite (o nome do documento é o id)
+{
+  const b = copia();
+  b.colecoes.meta = [{ chave: 'catalogo', itens: 7 }];
+  const r = validarBackup(b);
+  ok('L: meta sem id é aceite', r.ok === true);
+}
+
+// M: a cópia mais recente ganha no restauro
+{
+  const existentes = [{ id: 'a', nome: 'Atual', updatedAt: 100 }];
+  const backup = [{ id: 'a', nome: 'Corrigida', updatedAt: 200 }];
+  const r = mesclarEmpresasRestauro(existentes as never, backup as never);
+  ok('M: versão mais recente da cópia vence', r.lista.find((e: any) => e.id === 'a')?.nome === 'Corrigida');
+  const r2 = mesclarEmpresasRestauro(
+    [{ id: 'a', nome: 'Nova', updatedAt: 300 }] as never,
+    [{ id: 'a', nome: 'Antiga', updatedAt: 100 }] as never,
+  );
+  ok('M: local mais recente mantém-se', r2.lista.find((e: any) => e.id === 'a')?.nome === 'Nova');
+}
+
 if (fails) { console.error(`\n${fails} verificação(ões) falharam`); process.exit(1); }
 else console.log('\nTodos os testes de backup passaram.');
