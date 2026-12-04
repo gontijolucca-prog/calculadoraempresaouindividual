@@ -636,29 +636,11 @@ export const EmpresaCard: React.FC<EmpresaCardProps> = ({ emp, active, expanded,
               <span>{emp.nif ? `NIF ${emp.nif}` : 'Sem NIF'}</span>
               <span aria-hidden="true">·</span>
               <span>Atualizado {updated}</span>
-              {emp.saftFileName && (
+              {emp.saftXml && (
                 <>
                   <span aria-hidden="true">·</span>
                   <span className="inline-flex items-center gap-1 text-emerald-600">
-                    {emp.saftXml ? 'SAF-T associado' : 'SAF-T noutro dispositivo'}
-                    {!emp.saftXml && (
-                      <span className="group relative inline-flex">
-                        <button
-                          type="button"
-                          aria-label="O que significa SAF-T noutro dispositivo?"
-                          className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border border-emerald-300 text-[9px] font-bold leading-none text-emerald-700 hover:bg-white"
-                          onClick={e => e.stopPropagation()}
-                        >?</button>
-                        <span
-                          role="tooltip"
-                          className="pointer-events-none absolute bottom-full left-0 z-50 mb-1.5 w-[230px] rounded-lg bg-[#0B1D2D] px-3 py-2 text-[11px] font-normal normal-case leading-snug tracking-normal text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
-                        >
-                          O ficheiro SAF-T fica guardado no computador onde foi importado. Esta ficha aparece
-                          em todos os dispositivos, mas o ficheiro só abre nesse computador. Para o ter aqui,
-                          importe-o de novo.
-                        </span>
-                      </span>
-                    )}
+                    SAF-T associado
                   </span>
                 </>
               )}

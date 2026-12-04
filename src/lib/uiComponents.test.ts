@@ -61,12 +61,12 @@ describe('EmpresaCard — seleção e cartão ativo', () => {
     assert.doesNotMatch(html, /a trabalhar/i);
   });
 
-  it('mostra o tooltip do SAF-T quando o ficheiro está noutro dispositivo', () => {
+  it('não mostra selo quando o ficheiro SAF-T está noutro dispositivo', () => {
     const html = renderToStaticMarkup(createElement(EmpresaCard, {
       ...props, emp: empresa({ saftFileName: 'saft.xml', saftXml: '' }),
     }));
-    assert.match(html, /SAF-T noutro dispositivo/);
-    assert.match(html, /O que significa SAF-T noutro dispositivo/);
+    assert.doesNotMatch(html, /SAF-T noutro dispositivo/);
+    assert.doesNotMatch(html, /SAF-T associado/);
   });
 
   it('não mostra o aviso quando o SAF-T está presente', () => {
