@@ -780,7 +780,7 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
       </div>
 
       {/* Tabela — sem contorno: o fundo da página já delimita o quadro */}
-      <div data-print-map className="bg-white rounded-[10px] overflow-hidden">
+      <div data-print-map data-guia="dashboard-mapa" className="bg-white rounded-[10px] overflow-hidden">
         <div className="overflow-auto max-h-[62vh] print:max-h-none print:overflow-visible">
           <table className="w-full text-[13px] border-collapse">
             <thead className="sticky top-0 z-10">

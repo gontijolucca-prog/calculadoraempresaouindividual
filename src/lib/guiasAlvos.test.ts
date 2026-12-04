@@ -36,6 +36,21 @@ for (const [view, guia] of Object.entries(GUIAS) as [ViewKey, (typeof GUIAS)[Vie
       totalSels++;
       const sel = passo.alvo.sel;
       ok(`${ref}: seletor com forma válida (${sel})`, /^[.#\[]/.test(sel) && sel.length > 2);
+      // O seletor tem de existir mesmo na interface (ex.: [data-guia="x"]).
+      // [data-view="v"] é dinâmico (<main data-view={view}> em App.tsx): vale
+      // se v for uma vista real; o resto procura-se à letra no código.
+      const mAtributo = sel.match(/\[([a-zA-Z-]+)(?:=["']?([^"'\]]+)["']?)?\]/);
+      if (mAtributo) {
+        const [, attr, valor] = mAtributo;
+        if (attr === 'data-view' && valor) {
+          ok(`${ref}: [data-view="${valor}"] é vista real (main é dinâmico)`, Object.hasOwn(GUIAS, valor));
+        } else {
+          ok(
+            `${ref}: "${attr}${valor ? `=\"${valor}\"` : ''}" existe na interface`,
+            valor ? fonte.includes(`${attr}="${valor}"`) || fonte.includes(`${attr}='${valor}'`) : fonte.includes(attr),
+          );
+        }
+      }
     }
     ok(`${ref}: tem alvo`, !!(passo.alvo.sel || passo.alvo.texto));
   }
@@ -80,6 +95,38 @@ for (const [t, g] of Object.entries(mapa)) {
   ok(`guia "${g}" não é reciclado na tab "${t}"`, t === '' || g !== 'gabinete');
 }
 ok('tabs do gabinete usam guias distintos', guiasUsados.size === Object.keys(mapa).length);
+
+// ── Textos sem adiamentos: nenhum guia promete o que não existe ──────────
+const textosGuias = JSON.stringify(GUIAS);
+const textosArvore = lerSrc('src/ai/arvoreAjuda.ts');
+for (const proibida of ['Rever e limpar', 'brevemente', 'em breve', 'lorem', 'por fazer', 'não implementado', 'TODO', 'FIXME']) {
+  ok(`guias sem "${proibida}"`, !textosGuias.includes(proibida));
+  ok(`árvore de ajuda sem "${proibida}"`, !textosArvore.includes(proibida));
+}
+
+// ── Destinos da árvore de ajuda: cada vista tem de ser uma rota real ───────
+{
+  const rotas = lerSrc('src/App.tsx');
+  const titulos = rotas.match(/VIEW_TITLES[^=]*=\s*\{([\s\S]*?)\};/)?.[1] ?? '';
+  const temRota = (v: string) =>
+    v.startsWith('gab-') ||
+    new RegExp(`['"]${v}['"]\\s*:`).test(titulos) ||
+    rotas.includes(`#/${v}`) ||
+    rotas.includes(`'${v}'`);
+  const arvoreSrc = textosArvore;
+  for (const m of arvoreSrc.matchAll(/destino:\s*\{[^}]*view:\s*'([a-z-]+)'/g)) {
+    ok(`destino da ajuda "${m[1]}" é rota real`, temRota(m[1]));
+  }
+}
+
+// ── actions.ts alinhado com as vistas reais (protocolo do bot) ─────────────
+{
+  const acoesSrc = lerSrc('src/ai/actions.ts');
+  for (const v of vistas) {
+    if (v === 'gabinete') continue; // gabinete navega-se por tabs gab-*
+    ok(`actions.ts conhece a vista "${v}"`, acoesSrc.includes(`'${v}'`));
+  }
+}
 
 // Os guias novos têm de ter pelo menos 3 passos (não são placeholders).
 for (const v of ['aquisicao', 'custos', 'proposta', 'gab-dashboard', 'gab-mapa-controlo', 'gab-mapa-rh', 'gab-lixeira'] as ViewKey[]) {

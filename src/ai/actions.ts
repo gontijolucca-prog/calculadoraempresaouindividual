@@ -8,6 +8,7 @@
 export type ViewId =
   | 'empresas' | 'profile' | 'tax' | 'vehicle' | 'ticket' | 'selfss'
   | 'diagnostico' | 'imoveis' | 'imt' | 'salario' | 'irs' | 'previsa'
+  | 'aquisicao' | 'custos' | 'proposta' | 'hub' | 'gabinete'
   | 'historico' | 'exportar' | 'office-settings' | 'legal';
 
 export type FillField = { path: string; value: string | number | boolean; label: string };
@@ -29,13 +30,14 @@ const DOWNLOAD_DOC_IDS = new Set<string>([
 
 const VIEW_IDS = new Set<string>([
   'empresas', 'profile', 'tax', 'vehicle', 'ticket', 'selfss', 'diagnostico',
-  'imoveis', 'imt', 'salario', 'irs', 'previsa', 'historico', 'exportar',
+  'imoveis', 'imt', 'salario', 'irs', 'previsa', 'aquisicao', 'custos',
+  'proposta', 'hub', 'gabinete', 'historico', 'exportar',
   'office-settings', 'legal',
 ]);
 
 const FILL_TARGETS = new Set<string>([
   'profile', 'tax', 'vehicle', 'ticket', 'selfss', 'diagnostico', 'imoveis',
-  'imt', 'salario', 'irs', 'previsa',
+  'imt', 'salario', 'irs', 'previsa', 'aquisicao', 'custos',
 ]);
 
 const OPEN = '<<<ACTIONS';

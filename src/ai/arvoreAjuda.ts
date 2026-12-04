@@ -95,12 +95,12 @@ export const ARVORE: Record<string, NoAjuda> = {
   },
   'empresa-duplicadas': {
     id: 'empresa-duplicadas',
-    texto: 'Quando há empresas com o mesmo NIF, aparece um aviso no topo da lista. Carregue em “Rever e limpar”, escolha o registo que fica e confirme: o SAF-T, as simulações e as fichas do gabinete são preservados.',
+    texto: 'A fusão de repetidos é automática: quando há empresas com o mesmo NIF, a app junta-as sozinha na ficha mais completa. As cópias vão para a Lixeira, de onde pode restaurar.',
     destino: { view: 'empresas', guia: 'empresas' },
   },
   'empresa-apagar': {
     id: 'empresa-apagar',
-    texto: 'Dentro do cartão do cliente, use o ícone do caixote. A empresa sai da carteira; se apagar por engano, os registos do gabinete ficam na Lixeira.',
+    texto: 'Dentro do cartão do cliente, use o ícone do caixote. A empresa sai da carteira de imediato e esta ação não tem volta — exporte o que precisar antes.',
     destino: { view: 'empresas', guia: 'empresas' },
   },
 
@@ -193,7 +193,7 @@ export const ARVORE: Record<string, NoAjuda> = {
   },
   'sim-imt': {
     id: 'sim-imt',
-    texto: 'O Simulador de IMT aplica as tabelas por cilindrada, idade e CO₂, com o adicional de combustível.',
+    texto: 'O Simulador de IMT calcula o imposto sobre transmissões de imóveis e o Imposto do Selo, com isenção de habitação própria e o benefício do IMT Jovem.',
     destino: { view: 'imt', guia: 'imt' },
   },
   'sim-custos': {
@@ -341,8 +341,8 @@ export const ARVORE: Record<string, NoAjuda> = {
   },
   'doc-pacote': {
     id: 'doc-pacote',
-    texto: 'No cartão do cliente, a opção de pacote junta os relatórios do cliente num único dossiê para enviar.',
-    destino: { view: 'empresas', guia: 'empresas' },
+    texto: 'Em Relatórios, a categoria “Pacote cliente” junta os relatórios do cliente num único dossiê para enviar.',
+    destino: { view: 'exportar', guia: 'exportar' },
   },
   'doc-proposta': {
     id: 'doc-proposta',

@@ -61,7 +61,7 @@ export const GUIAS: Record<ViewKey, Guia> = {
       { titulo: 'A carteira de clientes', corpo: 'Aqui estão todas as empresas do escritório. Cada uma tem o seu perfil e os seus dados — não há mistura entre clientes.', alvo: { texto: 'CRM · Carteira' } },
       { titulo: 'Criar cliente à mão', corpo: 'Regista um cliente novo sem ficheiros: preenche o perfil (nome, NIF, atividade) e os simuladores ficam prontos a trabalhar.', alvo: { texto: 'Novo cliente' } },
       { titulo: 'Importar do SAF-T', corpo: 'Importa a contabilidade real do cliente a partir do ficheiro SAF-T. O perfil e campos como NIF, morada e atividade são preenchidos automaticamente.', alvo: { texto: 'Importar SAF-T' } },
-      { titulo: 'Abrir um cliente', corpo: 'Ao abrir, carregas o perfil, o PreviSa e o estado de todos os simuladores daquele cliente — como ficaram na última sessão.', alvo: { texto: 'Ficha do cliente' } },
+      { titulo: 'Abrir um cliente', corpo: 'Ao selecionar o cartão, carregas o perfil, o PreviSa e o estado de todos os simuladores daquele cliente — como ficaram na última sessão. O cartão fica destacado; os simuladores e o gabinete passam a trabalhar com ele.', alvo: { texto: 'Ficha do cliente' } },
       { titulo: 'Histórico de simulações', corpo: 'Cada simulação guardada fica no histórico do cliente e pode ser restaurada — útil para comparar cenários (ex: antes/depois de alterações).', alvo: { texto: 'Histórico de simulações' } },
     ],
   },
@@ -214,7 +214,7 @@ export const GUIAS: Record<ViewKey, Guia> = {
     acao: 'Confirme os dados do escritório — entram automaticamente nos documentos.',
     passos: [
       { titulo: 'Dados do escritório', corpo: 'Nome, NIF, contactos e morada — aparecem automaticamente nos documentos e propostas gerados.', alvo: { texto: 'Dados do Escritório' } },
-      { titulo: 'Contabilista responsável', corpo: 'Diretor técnico/contabilista certificado que assina — incluído na declaração de responsabilidade.', alvo: { texto: 'Nome do Contabilista' } },
+      { titulo: 'Contabilista responsável', corpo: 'Diretor técnico/contabilista certificado que assina — incluído na declaração de responsabilidade.', alvo: { texto: 'Contabilista' } },
       { titulo: 'Funcionários e honorários', corpo: 'Custo mensal por funcionário e catálogo de serviços com preços — usados para estimar honorários nas propostas.', alvo: { texto: 'Tabela de Honorários' } },
       { titulo: 'Branding', corpo: 'A cor principal personaliza os documentos gerados com a identidade do escritório.', alvo: { texto: 'Cor primária do branding' } },
     ],
@@ -338,7 +338,7 @@ export const GUIAS: Record<ViewKey, Guia> = {
       { titulo: 'Dados da viatura', corpo: 'Comece pela categoria e pelo motor. É daqui que saem o IVA recuperável e a tributação autónoma.', alvo: { texto: 'Dados da viatura' } },
       { titulo: 'Categoria', corpo: 'Ligeiros de passageiros, comerciais e motas têm regras diferentes de dedução de IVA e de tributação autónoma.', alvo: { texto: 'Categoria' } },
       { titulo: 'Regime da compra', corpo: 'Compra nova com IVA, bens em 2.ª mão ou locação/leasing/renting — cada regime tem tratamento fiscal próprio.', alvo: { texto: 'Regime de IVA' } },
-      { titulo: 'IVA recuperável', corpo: 'O resultado mostra o IVA que a empresa recupera e o custo depois de impostos.', alvo: { texto: 'Regime de IVA' } },
+      { titulo: 'IVA recuperável', corpo: 'O resultado mostra o IVA que a empresa recupera e o custo depois de impostos.', alvo: { texto: 'IVA recuperável' } },
     ],
   },
 
@@ -370,7 +370,7 @@ export const GUIAS: Record<ViewKey, Guia> = {
     intro: 'Grelha JAN–DEZ por cliente: cada célula marca se a obrigação desse mês está concluída.',
     acao: 'Marque um mês como concluído e confirme que fica gravado.',
     passos: [
-      { titulo: 'Uma linha por cliente', corpo: 'Cada cliente tem a sua linha; as colunas são os 12 meses do ano.', alvo: { texto: 'Mapa Fiscal' } },
+      { titulo: 'Uma linha por cliente', corpo: 'Cada cliente tem a sua linha; as colunas são os 12 meses do ano.', alvo: { sel: '[data-guia="dashboard-mapa"]' } },
       { titulo: 'Marcar o mês', corpo: 'Clicar na célula alterna entre concluído e não concluído. Grava logo no gabinete.', alvo: { texto: 'JAN' } },
       { titulo: 'Gerir as obrigações do quadro', corpo: 'Escolha que obrigações aparecem como colunas do quadro.', alvo: { texto: 'Gerir obrigações' } },
     ],

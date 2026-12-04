@@ -48,7 +48,7 @@ const KIND_SEED: Record<CardKind, Partial<DeckCard>> = {
   stats: { title: 'Números', items: [{ label: 'Rótulo', value: '24h' }, { label: 'Rótulo', value: '100%' }] },
   pricing: { title: 'Investimento', items: [{ label: 'Serviço', value: '100 €/mês' }] },
   timeline: { title: 'Plano', items: [{ label: 'Semana 1', value: 'Arranque' }] },
-  contact: { title: 'Próximo passo', subtitle: 'Falamos em breve.', items: [{ label: 'Email', value: 'geral@escritorio.pt' }] },
+  contact: { title: 'Próximo passo', subtitle: 'Falamos em breve.', items: [{ label: 'Email', value: '' }] },
 };
 
 export default function PropostaEditor({ deck: initial, office, honorarios, cliente, autoAi, onBack }: Props) {

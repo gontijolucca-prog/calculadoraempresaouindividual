@@ -76,3 +76,5 @@ for f in src/lib/*.test.ts src/lib/deck/*.test.ts functions/*.test.ts; do node -
 | 42 | Quota de imagens conta o base64 guardado; falha de quota mostra erro em vez de perder dados | `Gabinete.tsx`, `storage.ts`, `gabinete.ts` | `cofreImagem.test.ts` |
 | 43 | Duplicados fundem-se sozinhos (sem botões): grupos fortes do gabinete e da carteira ao abrir; cópias do cofre escondidas na lista | `Gabinete.tsx`, `EmpresasList.tsx` | verificação no browser + `fantasmas.test.ts`, `empresasDedupe.test.ts` |
 | 44 | Imagem gere-se no painel (adicionar/substituir/eliminar sem Editar); eliminadas vão para a reciclagem do cofre (restaurar/apagar) | `Gabinete.tsx`, `lib/cofreImagem.ts` | `cofreImagem.test.ts` + verificação no browser |
+| 45 | Todos os passos dos 31 guias apontam para texto/seletor que existe mesmo no código (inclui `[data-guia]`, `[data-view]` dinâmico e rotas dos destinos da ajuda) | `guiasAlvos.test.ts` | `guiasAlvos.test.ts` |
+| 46 | Ajuda do AI Contabilista sem instruções falsas: sem botões removidos, sem textos trocados (IMT, pacote, Lixeira) | `arvoreAjuda.ts` | `arvoreAjuda.test.ts` + revisão 04-12-2026 |
