@@ -20,6 +20,9 @@ export interface GrupoDuplicadas {
   motivo: 'nif' | 'contacto' | 'nome';
   /** true = só o nome em comum, sem NIF nem contacto. */
   fraco: boolean;
+  /** true = mesmo nome de empresa mas NIFs diferentes. */
+  conflitoNif?: boolean;
+  nifs?: string[];
   empresas: EmpresaRecord[];
 }
 
@@ -56,7 +59,29 @@ export function gruposDuplicadas(list: EmpresaRecord[]): GrupoDuplicadas[] {
   }
 
   type Grupo = { nif: string; membros: EmpresaRecord[] };
-  const gruposNif: Grupo[] = [...porNif.entries()].map(([nif, membros]) => ({ nif, membros }));
+  let gruposNif: Grupo[] = [...porNif.entries()].map(([nif, membros]) => ({ nif, membros }));
+
+  // Mesmo nome de empresa com NIFs diferentes = o mesmo cliente (não podem
+  // existir duas sociedades com o mesmo nome). Marca o conflito para revisão.
+  const sufixo = /\b(lda|limitada|unipessoal|sociedade|cooperativa|eirl|sa)\b/;
+  const porNomeEmpresa = new Map<string, number[]>();
+  gruposNif.forEach((g, i) => {
+    const nome = normalizarNome(g.membros[0]?.nome);
+    if (!sufixo.test(nome)) return;
+    const a = porNomeEmpresa.get(nome);
+    if (a) a.push(i); else porNomeEmpresa.set(nome, [i]);
+  });
+  const absorvidos = new Set<number>();
+  const combinados: { nome: string; nifs: string[]; membros: EmpresaRecord[] }[] = [];
+  for (const [nome, idxs] of porNomeEmpresa) {
+    if (idxs.length < 2) continue;
+    const nifs = [...new Set(idxs.map(i => gruposNif[i].nif))];
+    if (nifs.length < 2) continue;
+    combinados.push({ nome, nifs, membros: idxs.flatMap(i => gruposNif[i].membros) });
+    idxs.forEach(i => absorvidos.add(i));
+  }
+  gruposNif = gruposNif.filter((_, i) => !absorvidos.has(i));
+  for (const c of combinados) gruposNif.push({ nif: c.nifs[0], membros: c.membros });
   const porEmail = new Map<string, Grupo[]>();
   const porTel = new Map<string, Grupo[]>();
   const porNome = new Map<string, Grupo[]>();
@@ -93,8 +118,13 @@ export function gruposDuplicadas(list: EmpresaRecord[]): GrupoDuplicadas[] {
   const grupos: GrupoDuplicadas[] = [];
   for (const g of gruposNif) {
     if (g.membros.length < 2) continue;
+    const combo = combinados.find(c => c.membros === g.membros);
+    const nomeCombo = combo ? normalizarNome(combo.membros[0]?.nome) : '';
     grupos.push({
-      chave: `nif:${g.nif}`, nif: g.nif, motivo: 'nif', fraco: false,
+      chave: combo ? `nome:${nomeCombo}` : `nif:${g.nif}`,
+      nif: combo ? (nifAgrupavel(combo.membros[0]?.nif) || g.nif) : g.nif,
+      motivo: combo ? 'nome' : 'nif', fraco: false,
+      conflitoNif: !!combo, nifs: combo?.nifs,
       empresas: [...g.membros].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)),
     });
   }
@@ -128,6 +158,10 @@ const vazio = (v: unknown) =>
 export function juntarEmpresas(manter: EmpresaRecord, outros: EmpresaRecord[]): EmpresaRecord {
   const merged: EmpresaRecord = { ...manter, profile: { ...manter.profile } };
   const perfil = merged.profile as unknown as Record<string, unknown>;
+
+  // NIFs divergentes entre registos: guardar todos para não perder o rasto.
+  const nifs = [...new Set([manter, ...outros].map(e => nifDigitos(e.nif)).filter(Boolean))];
+  if (nifs.length > 1) merged.nifsAlternativos = nifs.sort();
 
   for (const o of outros) {
     const perfilOutro = (o.profile ?? {}) as unknown as Record<string, unknown>;

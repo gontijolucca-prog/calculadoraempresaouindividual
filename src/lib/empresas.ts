@@ -47,6 +47,8 @@ export interface EmpresaRecord {
   saftFileName?: string;
   saftImportedAt?: number;
   saftXml?: string;                 // SAF-T importado em bruto (para re-exportar)
+  /** NIFs alternativos encontrados ao fundir registos duplicados. */
+  nifsAlternativos?: string[];
   // Marca do re-processamento do saftXml guardado (deriva campos novos — fluxos
   // de caixa, saldos de abertura — em empresas importadas antes da feature).
   saftReprocessadoEm?: number;

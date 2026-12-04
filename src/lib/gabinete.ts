@@ -269,6 +269,8 @@ export interface GabineteCliente {
   obrigacoesAtivas?: string[];
   /** Pilares próprios dos mapas (copy-on-write do catálogo global). Ausente = usa o global. */
   mapas?: { controlo?: PilarCliente[]; rh?: PilarCliente[] };
+  /** NIFs encontrados nas cópias fundidas (para confirmar qual é o correto). */
+  nifsAlternativos?: string[];
   createdAt: number;
   updatedAt: number;
   createdBy?: string;

@@ -69,6 +69,20 @@ export function fundirFichas<T extends { id: string }>(manter: T, outros: T[]): 
     merged.mapas = mapas;
   }
 
+  // NIFs diferentes entre cópias: guardar todos e deixar nota para confirmação.
+  // A ficha que fica mantém o NIF dela; os outros não podem desaparecer sem rasto.
+  const nifs = [...new Set(
+    [m, ...listaOutros].map(x => String(x.nif ?? '').replace(/\D/g, '')).filter(Boolean),
+  )];
+  if (nifs.length > 1) {
+    merged.nifsAlternativos = nifs.sort();
+    const nota = `NIF alternativo encontrado na fusão: ${nifs.filter(n => n !== String(m.nif ?? '').replace(/\D/g, '')).join(', ') || nifs.join(', ')}. Confirmar qual é o NIF correto.`;
+    const atual = typeof merged.orientacoes === 'string' ? merged.orientacoes.trim() : '';
+    if (!atual.includes('NIF alternativo encontrado na fusão')) {
+      merged.orientacoes = atual ? `${atual}\n${nota}` : nota;
+    }
+  }
+
   // Mantém o id da ficha que fica, sempre.
   merged.id = manter.id;
   merged.empresaId = m.empresaId ?? listaOutros.find(o => o.empresaId)?.empresaId;

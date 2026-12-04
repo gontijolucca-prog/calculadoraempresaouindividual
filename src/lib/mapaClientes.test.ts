@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { clientesUnicos, filtrarClientesBase, nifDigitos, nomeGestor, ordenarClientes } from './mapaClientes';
+import { clientesUnicos, filtrarClientesBase, nifDigitos, nomeGestor, ordenarClientes, resolverClientesEmRegistos } from './mapaClientes';
 import type { GabineteCliente } from './gabinete';
 
 const cli = (o: Partial<GabineteCliente> & { id: string; nome: string }): GabineteCliente => ({
@@ -115,12 +115,24 @@ describe('mapaClientes — fantasmas duplicados', () => {
     assert.equal(clientesUnicos(diferentes).visiveis.length, 2);
   });
 
-  it('dois NIFs válidos diferentes com o mesmo nome são clientes distintos', () => {
+  it('pessoas com o mesmo nome e NIFs diferentes são clientes distintos', () => {
     const lista = [
-      cli({ id: 'a', nome: 'Silva, Lda', nif: '509123457' }),
-      cli({ id: 'b', nome: 'Silva, Lda', nif: '518123456' }),
+      cli({ id: 'a', nome: 'Maria Silva', nif: '509123457' }),
+      cli({ id: 'b', nome: 'Maria Silva', nif: '518123456' }),
     ];
     assert.equal(clientesUnicos(lista).visiveis.length, 2);
+  });
+
+  it('empresas com o mesmo nome e NIFs diferentes são o mesmo cliente (conflito assinalado)', () => {
+    const lista = [
+      cli({ id: 'a', nome: 'Mykola & Vasyl, Lda', nif: '518123456' }),
+      cli({ id: 'b', nome: 'Mykola & Vasyl, Lda', nif: '518599744' }),
+    ];
+    const r = clientesUnicos(lista);
+    assert.equal(r.visiveis.length, 1);
+    assert.equal(r.grupos.length, 1);
+    assert.equal(r.grupos[0].conflitoNif, true);
+    assert.deepEqual([...(r.grupos[0].nifs || [])].sort(), ['518123456', '518599744']);
   });
 
   it('mistura realista: uma com NIF e duas sem NIF ficam numa só linha', () => {
@@ -255,5 +267,22 @@ describe('mapaClientes — filtro Gestor', () => {
     ];
     assert.deepEqual(filtrarClientesBase(l, { regime: 'mensal' }).map(c => c.id), ['m']);
     assert.deepEqual(filtrarClientesBase(l, { grupo: 'VIP' }).map(c => c.id), ['m', 't']);
+  });
+});
+
+describe('mapaClientes — registos com id de cópia', () => {
+  const mapa = new Map([['ghost', 'keeper']]);
+  it('tarefas/obrigações da cópia passam para a ficha que fica', () => {
+    const r = resolverClientesEmRegistos([
+      { id: 't1', clienteId: 'ghost' },
+      { id: 't2', clienteId: 'outro' },
+      { id: 't3' },
+    ], mapa);
+    assert.deepEqual(r.map(x => [x.id, x.clienteId]), [['t1', 'keeper'], ['t2', 'outro'], ['t3', undefined]]);
+  });
+
+  it('sem mapa devolve a mesma lista (sem copiar)', () => {
+    const lista = [{ id: 't1', clienteId: 'ghost' }];
+    assert.equal(resolverClientesEmRegistos(lista, new Map()), lista);
   });
 });

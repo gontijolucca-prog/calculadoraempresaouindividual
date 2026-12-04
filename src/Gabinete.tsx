@@ -36,7 +36,7 @@ import { imprimirElemento } from './lib/printElement';
 // Cofre simples (sem cifra) — Firestore só visível pela própria conta (gabinete/{uid}/cofre/*)
 import GuiaSugestao from './components/GuiaSugestao';
 import { gruposCofreDuplicadas } from './lib/cofreDedupe';
-import { clientesUnicos, filtrarClientesBase, nomeGestor } from './lib/mapaClientes';
+import { clientesUnicos, filtrarClientesBase, nomeGestor, resolverClientesEmRegistos } from './lib/mapaClientes';
 import { alternarId, gruposFantasmaSemSenha, filtrarLinhasObrigacao } from './lib/obrigacoesUi';
 import { rotuloAcesso, urlCurto } from './lib/cofreRotulos';
 import { filtrarCofre } from './lib/cofreFiltro';
@@ -87,12 +87,15 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
   const idUnico = unicosG.idUnico;
   const clientesVisiveis = unicosG.visiveis;
   const resolverId = useCallback((id?: string | null) => (id ? (idUnico.get(id) ?? id) : id), [idUnico]);
-  const tarefasRaw = useMemo(() => filterActive(tarefasAll), [tarefasAll]);
-  const obrigacoesRaw = useMemo(() => filterActive(obrigacoesAll), [obrigacoesAll]);
-  const contactosAllAtivos = useMemo(() => filterActive(contactosAll), [contactosAll]);
-  const alertasAllAtivos = useMemo(() => filterActive(alertasAll), [alertasAll]);
-  const ocorrenciasAllAtivas = useMemo(() => filterActive(ocorrenciasAll), [ocorrenciasAll]);
-  const documentosAllAtivos = useMemo(() => filterActive(documentosAll), [documentosAll]);
+  // Registos guardados com o id de uma cópia passam a apontar para a ficha que
+  // fica. Sem isto, esconder a cópia fazia as tarefas/obrigações dela
+  // desaparecerem dos mapas até o utilizador fundir.
+  const tarefasRaw = useMemo(() => resolverClientesEmRegistos(filterActive(tarefasAll), idUnico), [tarefasAll, idUnico]);
+  const obrigacoesRaw = useMemo(() => resolverClientesEmRegistos(filterActive(obrigacoesAll), idUnico), [obrigacoesAll, idUnico]);
+  const contactosAllAtivos = useMemo(() => resolverClientesEmRegistos(filterActive(contactosAll), idUnico), [contactosAll, idUnico]);
+  const alertasAllAtivos = useMemo(() => resolverClientesEmRegistos(filterActive(alertasAll), idUnico), [alertasAll, idUnico]);
+  const ocorrenciasAllAtivas = useMemo(() => resolverClientesEmRegistos(filterActive(ocorrenciasAll), idUnico), [ocorrenciasAll, idUnico]);
+  const documentosAllAtivos = useMemo(() => resolverClientesEmRegistos(filterActive(documentosAll), idUnico), [documentosAll, idUnico]);
   // `activeEmpresaId` é o id da empresa no registo; as coleções do gabinete
   // guardam o id da FICHA do cliente. Quando são diferentes (empresas migradas),
   // filtrar pelo id da empresa deixava agenda/tarefas/obrigações vazias.
@@ -101,12 +104,12 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
     const c = clientesAll.find(x => x.id === activeEmpresaId || x.empresaId === activeEmpresaId);
     return resolverId(c?.id ?? activeEmpresaId) ?? null;
   }, [activeEmpresaId, clientesAll, resolverId]);
-  const tarefas = useMemo(() => activeClienteId ? tarefasRaw.filter(t => !t.clienteId || resolverId(t.clienteId) === activeClienteId) : tarefasRaw, [tarefasRaw, activeClienteId, resolverId]);
-  const obrigacoes = useMemo(() => activeClienteId ? obrigacoesRaw.filter(o => !o.clienteId || resolverId(o.clienteId) === activeClienteId) : obrigacoesRaw, [obrigacoesRaw, activeClienteId, resolverId]);
-  const contactosF = useMemo(() => activeClienteId ? contactosAllAtivos.filter(c => resolverId(c.clienteId) === activeClienteId) : contactosAllAtivos, [contactosAllAtivos, activeClienteId, resolverId]);
-  const alertasF = useMemo(() => activeClienteId ? alertasAllAtivos.filter(a => resolverId(a.clienteId) === activeClienteId) : alertasAllAtivos, [alertasAllAtivos, activeClienteId, resolverId]);
-  const ocorrenciasF = useMemo(() => activeClienteId ? ocorrenciasAllAtivas.filter(o => resolverId(o.clienteId) === activeClienteId) : ocorrenciasAllAtivas, [ocorrenciasAllAtivas, activeClienteId, resolverId]);
-  const documentosF = useMemo(() => activeClienteId ? documentosAllAtivos.filter(d => resolverId(d.clienteId) === activeClienteId) : documentosAllAtivos, [documentosAllAtivos, activeClienteId, resolverId]);
+  const tarefas = useMemo(() => activeClienteId ? tarefasRaw.filter(t => !t.clienteId || t.clienteId === activeClienteId) : tarefasRaw, [tarefasRaw, activeClienteId]);
+  const obrigacoes = useMemo(() => activeClienteId ? obrigacoesRaw.filter(o => !o.clienteId || o.clienteId === activeClienteId) : obrigacoesRaw, [obrigacoesRaw, activeClienteId]);
+  const contactosF = useMemo(() => activeClienteId ? contactosAllAtivos.filter(c => !c.clienteId || c.clienteId === activeClienteId) : contactosAllAtivos, [contactosAllAtivos, activeClienteId]);
+  const alertasF = useMemo(() => activeClienteId ? alertasAllAtivos.filter(a => !a.clienteId || a.clienteId === activeClienteId) : alertasAllAtivos, [alertasAllAtivos, activeClienteId]);
+  const ocorrenciasF = useMemo(() => activeClienteId ? ocorrenciasAllAtivas.filter(o => !o.clienteId || o.clienteId === activeClienteId) : ocorrenciasAllAtivas, [ocorrenciasAllAtivas, activeClienteId]);
+  const documentosF = useMemo(() => activeClienteId ? documentosAllAtivos.filter(d => !d.clienteId || d.clienteId === activeClienteId) : documentosAllAtivos, [documentosAllAtivos, activeClienteId]);
   // Entradas do cofre guardadas com o id de uma cópia passam a apontar para a
   // ficha que fica — senão a mesma conta aparece duas vezes e o filtro falha.
   const cofreResolvido = useMemo(
@@ -366,11 +369,13 @@ const simboloStatus = (s: 'concluido'|'nao_concluido'|'sem_dados') => (s === 'co
  * todos os menus. Funde os grupos fortes de uma vez; os grupos só com o mesmo
  * nome exigem um segundo botão para não juntar clientes distintos por engano.
  */
-function AvisoFichasDuplicadas({ grupos, canMerge = true }: { grupos: { nif: string; manter: GabineteCliente; apagar: GabineteCliente[]; fraco?: boolean }[]; canMerge?: boolean }) {
+function AvisoFichasDuplicadas({ grupos, canMerge = true }: { grupos: { nif: string; manter: GabineteCliente; apagar: GabineteCliente[]; fraco?: boolean; conflitoNif?: boolean; nifs?: string[] }[]; canMerge?: boolean }) {
   const [aFundir, setAFundir] = useState(false);
   if (grupos.length === 0) return null;
   const fortes = grupos.filter(g => !g.fraco);
   const fracos = grupos.filter(g => g.fraco);
+  const conflitos = grupos.filter(g => g.conflitoNif);
+  const nifsConflito = [...new Set(conflitos.flatMap(g => g.nifs || []).filter(Boolean))];
   const totalFortes = fortes.reduce((n, g) => n + g.apagar.length, 0);
   const totalFracos = fracos.reduce((n, g) => n + g.apagar.length, 0);
   const nomes = [...new Set(grupos.map(g => g.manter.nome))];
@@ -380,7 +385,9 @@ function AvisoFichasDuplicadas({ grupos, canMerge = true }: { grupos: { nif: str
     if (!total) return;
     const aviso = rotulo === 'fracos'
       ? `${total} ficha(s) só com o mesmo nome de ${resumo}, sem NIF nem contacto em comum. Confirma que são mesmo o mesmo cliente? Os registos passam para a ficha mais completa e as cópias vão para a Lixeira.`
-      : `${total} ficha(s) repetida(s) de ${resumo}. Os dados (tarefas, obrigações, senhas do cofre) passam para a ficha mais completa e as cópias vão para a Lixeira. Continuar?`;
+      : `${total} ficha(s) repetida(s) de ${resumo}. Os dados (tarefas, obrigações, senhas do cofre) passam para a ficha mais completa e as cópias vão para a Lixeira.`
+        + (nifsConflito.length > 1 ? ` Atenção: os NIFs em conflito (${nifsConflito.join(' / ')}) ficam registados nas notas para confirmares o correto.` : '')
+        + ' Continuar?';
     if (!confirm(aviso)) return;
     setAFundir(true);
     try {
@@ -398,7 +405,8 @@ function AvisoFichasDuplicadas({ grupos, canMerge = true }: { grupos: { nif: str
       <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
       <span>
         {totalFortes > 0 && <><b>{totalFortes}</b> cópia(s) da mesma empresa escondida(s): {resumo}. </>}
-        {totalFracos > 0 && <><b>{totalFracos}</b> possível(eis) duplicado(s) só com o mesmo nome (sem NIF/contacto em comum).</>}
+        {totalFracos > 0 && <><b>{totalFracos}</b> possível(eis) duplicado(s) só com o mesmo nome (sem NIF/contacto em comum). </>}
+        {nifsConflito.length > 1 && <b>NIF em conflito: {nifsConflito.join(' / ')} — confirma qual é o correto.</b>}
         {!totalFortes && !totalFracos && <>Nada a fundir.</>}
       </span>
       {canMerge && (

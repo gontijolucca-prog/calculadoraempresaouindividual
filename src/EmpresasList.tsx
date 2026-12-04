@@ -378,6 +378,12 @@ export default function EmpresasList({ onNavigate, onSelect, onNovaEmpresaManual
                     Há grupos sem NIF, só com o mesmo nome — confirma que são mesmo o mesmo cliente antes de fundir.
                   </span>
                 )}
+                {duplicadas.some((g) => g.conflitoNif) && (
+                  <span className="block mt-1 font-[700] text-amber-700">
+                    Há grupos com o mesmo nome mas NIFs diferentes: {[...new Set(duplicadas.filter(g => g.conflitoNif).flatMap(g => g.nifs || []))].join(' / ')}.
+                    Confirma qual é o NIF correto depois de fundir.
+                  </span>
+                )}
               </p>
 
               <div className="mt-4 space-y-3 overflow-y-auto min-h-0 -mx-1 px-1">
@@ -387,7 +393,7 @@ export default function EmpresasList({ onNavigate, onSelect, onNovaEmpresaManual
                   return (
                     <fieldset key={g.chave} className="rounded-[14px] border border-[#E2E8F0] p-3.5">
                       <legend className="px-1.5 text-[11px] font-[800] uppercase tracking-[1.5px] text-[#6B7280]">
-                        {g.nif ? `NIF ${g.nif}` : 'Mesmo nome'} · {g.fraco ? 'possível duplicado — confirma' : 'escolhe o registo que fica'}
+                        {g.conflitoNif ? `NIF em conflito: ${(g.nifs || [g.nif]).join(' / ')}` : g.nif ? `NIF ${g.nif}` : 'Mesmo nome'} · {g.fraco ? 'possível duplicado — confirma' : 'escolhe o registo que fica'}
                       </legend>
                       <div className="space-y-2">
                         {g.empresas.map((e) => {

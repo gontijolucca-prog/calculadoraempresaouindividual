@@ -131,3 +131,30 @@ describe('gabineteMerge — configuração por cliente', () => {
     assert.equal(r.mapas, undefined);
   });
 });
+
+describe('gabineteMerge — NIF em conflito', () => {
+  type F = { id: string; nif?: string; orientacoes?: string; nifsAlternativos?: string[] };
+  it('guarda os dois NIFs e deixa nota para confirmar', () => {
+    const r = fundirFichas<F>(
+      { id: 'a', nif: '518123456' },
+      [{ id: 'b', nif: '518599744' }],
+    );
+    assert.deepEqual(r.nifsAlternativos, ['518123456', '518599744']);
+    assert.equal(r.nif, '518123456');
+    assert.ok((r.orientacoes || '').includes('518599744'));
+    assert.ok((r.orientacoes || '').includes('Confirmar'));
+  });
+
+  it('com o mesmo NIF não cria nota', () => {
+    const r = fundirFichas<F>({ id: 'a', nif: '518123456' }, [{ id: 'b', nif: '518123456' }]);
+    assert.equal(r.nifsAlternativos, undefined);
+    assert.equal(r.orientacoes, undefined);
+  });
+
+  it('não duplica a nota se a fusão for repetida', () => {
+    const uma = fundirFichas<F>({ id: 'a', nif: '518123456', orientacoes: 'x' }, [{ id: 'b', nif: '518599744' }]);
+    const duas = fundirFichas<F>(uma, [{ id: 'c', nif: '518123456' }]);
+    const ocorrencias = (duas.orientacoes || '').split('NIF alternativo encontrado na fusão').length - 1;
+    assert.equal(ocorrencias, 1);
+  });
+});

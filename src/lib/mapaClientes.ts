@@ -29,6 +29,10 @@ export interface GrupoClientes<T extends GabineteCliente> {
   motivo: 'nif' | 'contacto' | 'nome';
   /** true = agrupamento fraco (só nome igual, sem NIF nem contacto). */
   fraco: boolean;
+  /** true = mesmo nome de empresa mas NIFs diferentes (um está errado). */
+  conflitoNif?: boolean;
+  /** NIFs encontrados no grupo (para avisar no conflito). */
+  nifs?: string[];
   /** A ficha que fica (a mais completa). */
   manter: T;
   /** Cópias a esconder/fundir. */
@@ -79,10 +83,12 @@ function completude(c: GabineteCliente): number {
 
 /** Preferir a ficha com mais dados; empate → a mais antiga (id estável). */
 function melhorFicha<T extends GabineteCliente>(a: T, b: T): T {
+  // A ficha ligada a uma empresa do registo é a que tem SAF-T, simulações e
+  // sincronização com o perfil. As cópias antigas não têm `empresaId`: ficam
+  // como duplicadas mesmo que tenham mais campos preenchidos.
+  if (!!a.empresaId !== !!b.empresaId) return a.empresaId ? a : b;
   const ca = completude(a), cb = completude(b);
   if (ca !== cb) return ca > cb ? a : b;
-  if (a.empresaId && !b.empresaId) return a;
-  if (b.empresaId && !a.empresaId) return b;
   return (a.createdAt || 0) <= (b.createdAt || 0) ? a : b;
 }
 
@@ -138,6 +144,22 @@ export function nomeGestor(colabs: { id: string; nome?: string }[], id?: string)
   return colabs.find(c => c.id === id)?.nome || '';
 }
 
+/**
+ * Registos guardados com o id de uma cópia passam a apontar para a ficha que
+ * fica. Assim, esconder a cópia não faz desaparecer as tarefas/obrigações dos
+ * mapas antes de o utilizador fundir.
+ */
+export function resolverClientesEmRegistos<T extends { clienteId?: string }>(
+  lista: T[],
+  idUnico: Map<string, string>,
+): T[] {
+  if (idUnico.size === 0) return lista;
+  return lista.map((x) => {
+    const alvo = x.clienteId ? idUnico.get(x.clienteId) : undefined;
+    return alvo ? { ...x, clienteId: alvo } : x;
+  });
+}
+
 const emailNorm = (e?: string): string => (e || '').trim().toLowerCase();
 const telNorm = (t?: string): string => {
   const d = (t || '').replace(/\D/g, '');
@@ -147,6 +169,12 @@ const telNorm = (t?: string): string => {
 function pushMap<T>(map: Map<string, T[]>, chave: string, valor: T): void {
   const lista = map.get(chave);
   if (lista) lista.push(valor); else map.set(chave, [valor]);
+}
+
+const SUFIXO_EMPRESA = /\b(lda|limitada|unipessoal|sociedade|cooperativa|eirl|sa)\b/;
+/** Nome com forma jurídica — permite juntar o mesmo nome mesmo com NIF diferente. */
+function ehNomeDeEmpresa(nome: string): boolean {
+  return SUFIXO_EMPRESA.test(nome);
 }
 
 function melhorDe<T extends GabineteCliente>(membros: T[]): T {
@@ -175,7 +203,7 @@ export function clientesUnicos<T extends GabineteCliente>(lista: T[]): ClientesU
     const nif = nifAgrupavel(c.nif);
     if (nif) pushMap(porNif, nif, c);
   }
-  const gruposNif: GrupoClientes<T>[] = [];
+  let gruposNif: GrupoClientes<T>[] = [];
   for (const [nif, membros] of porNif) {
     const manter = melhorDe(membros);
     gruposNif.push({
@@ -183,6 +211,30 @@ export function clientesUnicos<T extends GabineteCliente>(lista: T[]): ClientesU
       apagar: membros.filter(x => x.id !== manter.id),
     });
   }
+
+  // Duas fichas com o MESMO nome de empresa e NIFs diferentes são o mesmo
+  // cliente (uma empresa não pode existir duas vezes com o mesmo nome). Junta
+  // os grupos e marca o conflito para o utilizador confirmar qual é o NIF.
+  const empresaPorNome = new Map<string, number[]>();
+  gruposNif.forEach((g, i) => {
+    const nome = normalizarNome(g.manter.nome);
+    if (ehNomeDeEmpresa(nome)) pushMap(empresaPorNome, nome, i);
+  });
+  const absorvidos = new Set<number>();
+  for (const [nome, idxs] of empresaPorNome) {
+    if (idxs.length < 2) continue;
+    const nifs = [...new Set(idxs.map(i => gruposNif[i].nif).filter(Boolean))];
+    if (nifs.length < 2) continue;
+    const membros = idxs.flatMap(i => [gruposNif[i].manter, ...gruposNif[i].apagar]);
+    const manter = melhorDe(membros);
+    gruposNif.push({
+      nif: nifAgrupavel(manter.nif) || nifs[0],
+      motivo: 'nome', fraco: false, conflitoNif: true, nifs,
+      manter, apagar: membros.filter(x => x.id !== manter.id),
+    });
+    for (const i of idxs) absorvidos.add(i);
+  }
+  gruposNif = gruposNif.filter((_, i) => !absorvidos.has(i));
 
   // Índices para ligar fichas sem NIF a um grupo existente.
   const porEmail = new Map<string, GrupoClientes<T>[]>();

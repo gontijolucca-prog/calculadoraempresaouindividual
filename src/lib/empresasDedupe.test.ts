@@ -46,6 +46,24 @@ describe('gruposDuplicadas', () => {
     assert.deepEqual(grupos[0].empresas.map(e => e.id), ['c', 'd']);
   });
 
+  it('mesmo nome de empresa com NIFs diferentes agrupa com conflito', () => {
+    const grupos = gruposDuplicadas([
+      emp({ id: 'a', nif: '518123456', nome: 'Mykola & Vasyl, Lda' }),
+      emp({ id: 'b', nif: '518599744', nome: 'Mykola & Vasyl, Lda' }),
+    ]);
+    assert.equal(grupos.length, 1);
+    assert.equal(grupos[0].conflitoNif, true);
+    assert.deepEqual([...(grupos[0].nifs || [])].sort(), ['518123456', '518599744']);
+  });
+
+  it('pessoas com o mesmo nome e NIFs diferentes não agrupam', () => {
+    const grupos = gruposDuplicadas([
+      emp({ id: 'a', nif: '509123457', nome: 'Maria Silva' }),
+      emp({ id: 'b', nif: '518123456', nome: 'Maria Silva' }),
+    ]);
+    assert.equal(grupos.length, 0);
+  });
+
   it('sem NIF, o mesmo nome (com pontuação diferente) agrupa e fica marcado fraco', () => {
     const grupos = gruposDuplicadas([
       emp({ id: 'a', nif: '', nome: 'Atlântico, Lda' }),
@@ -169,5 +187,15 @@ describe('empresasUnicas — seletores', () => {
     ];
     assert.equal(empresasUnicas(lista).length, 1);
     assert.equal(empresasUnicas(lista)[0].id, 'b');
+  });
+});
+
+describe('juntarEmpresas — NIF em conflito', () => {
+  it('guarda os NIFs alternativos', () => {
+    const m = juntarEmpresas(
+      emp({ id: 'a', nif: '518123456', nome: 'Mykola & Vasyl, Lda' }),
+      [emp({ id: 'b', nif: '518599744', nome: 'Mykola & Vasyl, Lda' })],
+    );
+    assert.deepEqual(m.nifsAlternativos, ['518123456', '518599744']);
   });
 });
