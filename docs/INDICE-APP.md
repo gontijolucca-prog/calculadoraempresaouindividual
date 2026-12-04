@@ -113,7 +113,7 @@ em contabilista). Código: `lib/permissions.ts`; teste: `permissions.test.ts`.
 
 ## 8. Invariantes e QA
 
-- **`docs/QA-LOGICA.md`** — 36 regras que a app tem de cumprir, com o teste de
+- **`docs/QA-LOGICA.md`** — 42 regras que a app tem de cumprir, com o teste de
   cada uma e o que ainda aguarda a contabilista.
 - **`docs/QA-GUIAS.md`** — como verificar os 106 passos dos 31 guias.
 - **`docs/QA-FANTASMAS.md`** — teste de integração `qa-merge.html` (clientes
