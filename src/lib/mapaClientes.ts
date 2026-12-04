@@ -6,8 +6,9 @@
  *    o mesmo cliente com NIF igual e ids diferentes → a linha aparecia 5×).
  *  - Ordem imprevisível: a ordem de chegada do Firestore mudava entre sessões.
  *
- * Regra de duplicado: só o MESMO NIF válido (9 dígitos). Fichas sem NIF nunca
- * são escondidas — podem ser clientes diferentes ainda por preencher.
+ * Regra de duplicado (por força): mesmo NIF de 9 dígitos → mesmo email/telefone
+ * → mesmo nome de um único cliente com NIF → mesmo nome + contacto → só mesmo
+ * nome (marcado como fraco). Dois NIFs diferentes nunca são o mesmo cliente.
  */
 import type { GabineteCliente } from './gabinete';
 import { nifDigitos, nifAgrupavel } from './nif';

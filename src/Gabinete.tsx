@@ -362,21 +362,29 @@ function CampoFiltro({ label, children, className = '' }: { label: string; child
 const simboloStatus = (s: 'concluido'|'nao_concluido'|'sem_dados') => (s === 'concluido' ? '✓' : s === 'nao_concluido' ? '✕' : '—');
 
 /**
- * Aviso de fichas fantasma (mesmo NIF, ids diferentes) escondidas nos mapas.
- * Mostra quantas são e funde-as de uma vez — dados juntam-se na mais completa.
+ * Aviso de fichas duplicadas (mesmo cliente, ids diferentes) — visível em
+ * todos os menus. Funde os grupos fortes de uma vez; os grupos só com o mesmo
+ * nome exigem um segundo botão para não juntar clientes distintos por engano.
  */
 function AvisoFichasDuplicadas({ grupos, canMerge = true }: { grupos: { nif: string; manter: GabineteCliente; apagar: GabineteCliente[]; fraco?: boolean }[]; canMerge?: boolean }) {
   const [aFundir, setAFundir] = useState(false);
   if (grupos.length === 0) return null;
-  const total = grupos.reduce((n, g) => n + g.apagar.length, 0);
+  const fortes = grupos.filter(g => !g.fraco);
+  const fracos = grupos.filter(g => g.fraco);
+  const totalFortes = fortes.reduce((n, g) => n + g.apagar.length, 0);
+  const totalFracos = fracos.reduce((n, g) => n + g.apagar.length, 0);
   const nomes = [...new Set(grupos.map(g => g.manter.nome))];
   const resumo = nomes.slice(0, 3).join(', ') + (nomes.length > 3 ? ` e mais ${nomes.length - 3}` : '');
-  const fracos = grupos.filter(g => g.fraco).length;
-  const fundir = async () => {
-    if (!confirm(`${total} ficha(s) repetida(s) de ${resumo}. Os dados (tarefas, obrigações, senhas do cofre) passam para a ficha mais completa e as cópias vão para a Lixeira. Continuar?`)) return;
+  const fundir = async (alvos: typeof grupos, rotulo: string) => {
+    const total = alvos.reduce((n, g) => n + g.apagar.length, 0);
+    if (!total) return;
+    const aviso = rotulo === 'fracos'
+      ? `${total} ficha(s) só com o mesmo nome de ${resumo}, sem NIF nem contacto em comum. Confirma que são mesmo o mesmo cliente? Os registos passam para a ficha mais completa e as cópias vão para a Lixeira.`
+      : `${total} ficha(s) repetida(s) de ${resumo}. Os dados (tarefas, obrigações, senhas do cofre) passam para a ficha mais completa e as cópias vão para a Lixeira. Continuar?`;
+    if (!confirm(aviso)) return;
     setAFundir(true);
     try {
-      const r = await fundirClientesFantasma(grupos);
+      const r = await fundirClientesFantasma(alvos);
       const feito = r.apagadas === 1 ? '1 ficha fundida.' : `${r.apagadas} fichas fundidas.`;
       notificar(r.falhas.length ? `${feito} ${r.falhas.length} grupo(s) falharam — ver Lixeira.` : feito);
     } catch (e) {
@@ -389,16 +397,29 @@ function AvisoFichasDuplicadas({ grupos, canMerge = true }: { grupos: { nif: str
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
       <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
       <span>
-        <b>{total}</b> cópia(s) da mesma empresa escondida(s): {resumo}.
-        {fracos > 0 && <b> {fracos} grupo(s) só com o mesmo nome (sem NIF) — confirma antes de fundir.</b>}
+        {totalFortes > 0 && <><b>{totalFortes}</b> cópia(s) da mesma empresa escondida(s): {resumo}. </>}
+        {totalFracos > 0 && <><b>{totalFracos}</b> possível(eis) duplicado(s) só com o mesmo nome (sem NIF/contacto em comum).</>}
+        {!totalFortes && !totalFracos && <>Nada a fundir.</>}
       </span>
       {canMerge && (
-        <button
-          type="button"
-          disabled={aFundir}
-          onClick={() => void fundir()}
-          className="ml-auto px-3 py-1 rounded-full border border-amber-400 bg-white font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
-        >{aFundir ? 'A fundir…' : 'Fundir agora'}</button>
+        <span className="ml-auto flex gap-1.5">
+          {totalFortes > 0 && (
+            <button
+              type="button"
+              disabled={aFundir}
+              onClick={() => void fundir(fortes, 'fortes')}
+              className="px-3 py-1 rounded-full border border-amber-400 bg-white font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+            >{aFundir ? 'A fundir…' : `Fundir ${totalFortes}`}</button>
+          )}
+          {totalFracos > 0 && (
+            <button
+              type="button"
+              disabled={aFundir}
+              onClick={() => void fundir(fracos, 'fracos')}
+              className="px-3 py-1 rounded-full border border-amber-300 bg-amber-100 font-semibold text-amber-900 hover:bg-amber-200 disabled:opacity-50"
+            >{aFundir ? 'A fundir…' : `Rever ${totalFracos}`}</button>
+          )}
+        </span>
       )}
     </div>
   );
@@ -2135,7 +2156,8 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
   // importações antigas. Fundir (em vez de apagar) move tarefas, obrigações e
   // restantes registos para a ficha que fica — apagar deixava-os órfãos.
   const gruposFantasma = useMemo(
-    () => gruposFantasmaSemSenha(unicosCofre.grupos, cofre.map(c => c.clienteId)),
+    // Só grupos fortes (NIF/contacto); os de nome igual são revistos no aviso global.
+    () => gruposFantasmaSemSenha(unicosCofre.grupos.filter(g => !g.fraco), cofre.map(c => c.clienteId)),
     [unicosCofre, cofre],
   );
   const fantasmas = useMemo(() => gruposFantasma.flatMap(g => g.apagar), [gruposFantasma]);
@@ -2143,6 +2165,16 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
   // Duplicadas = mesmo cliente + mesmo serviço (categoria) + mesmo título.
   const gruposDup = useMemo(()=> gruposCofreDuplicadas(cofre, idUnico), [cofre, idUnico]);
   const dupCount = useMemo(()=> gruposDup.reduce((n,g)=> n + g.apagar.length, 0), [gruposDup]);
+  // A lista mostra uma entrada por conta; as cópias ficam no diálogo
+  // "Rever duplicadas" até o utilizador confirmar a limpeza.
+  const idsDupCofre = useMemo(
+    () => new Set(gruposDup.flatMap(g => g.apagar.map(e => e.id))),
+    [gruposDup],
+  );
+  const filteredVisivel = useMemo(
+    () => filtered.filter(e => !idsDupCofre.has(e.id)),
+    [filtered, idsDupCofre],
+  );
   const [limpandoFantasmas, setLimpandoFantasmas] = useState(false);
   const fundirFantasmas = async () => {
     if (!canDelete) return notificar('Sem permissão para fundir fichas.', 'erro');
@@ -2214,12 +2246,12 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
 
   // Fallback para a primeira entrada: voltar de "Novo" com "Cancelar" deixava o
   // painel preso em "Selecione uma password" apesar de haver acessos na lista.
-  const selected = useMemo(()=> filtered.find(c=>c.id===selectedId) || filtered[0] || null, [filtered, selectedId]);
+  const selected = useMemo(()=> filteredVisivel.find(c=>c.id===selectedId) || filteredVisivel[0] || null, [filteredVisivel, selectedId]);
 
   React.useEffect(()=> {
-    if (!editing && filtered.length && !filtered.some(c=>c.id===selectedId)) setSelectedId(filtered[0].id);
-    if (filtered.length === 0 && selectedId) setSelectedId(null);
-  }, [filtered, editing, selectedId]);
+    if (!editing && filteredVisivel.length && !filteredVisivel.some(c=>c.id===selectedId)) setSelectedId(filteredVisivel[0].id);
+    if (filteredVisivel.length === 0 && selectedId) setSelectedId(null);
+  }, [filteredVisivel, editing, selectedId]);
 
   React.useEffect(()=> { setPlain(null); setShowSecret(false); }, [selectedId]);
 
@@ -2381,7 +2413,7 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
     if (!confirm(`Apagar ${nome ? `"${nome}"` : 'esta entrada'} do cofre?\n\nA password deixa de estar guardada. Esta ação não pode ser desfeita.`)) return;
     await deleteCofre(id);
     notificar('Entrada do cofre apagada.');
-    if (selectedId === id) setSelectedId(filtered.find(c=>c.id!==id)?.id || null);
+    if (selectedId === id) setSelectedId(filteredVisivel.find(c=>c.id!==id)?.id || null);
   };
   const handleApagarDuplicadas = async () => {
     if (!canDelete) return notificar('Sem permissão para apagar entradas do cofre.', 'erro');
@@ -2486,9 +2518,9 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
         {/* Lista minimalista — só site */}
         <div className="w-full sm:w-[380px] border-r border-zinc-200 bg-white flex flex-col min-h-0">
           <div className="flex-1 overflow-auto">
-            {filtered.length===0 ? (
+            {filteredVisivel.length===0 ? (
               <div className="p-6 text-center text-sm text-zinc-500">Sem resultados para "{q}".</div>
-            ) : filtered.map(entry => {
+            ) : filteredVisivel.map(entry => {
               const isSel = entry.id === selectedId && !editing;
               const isEditingThis = editing && form.id === entry.id;
               const empresa = rotuloAcesso(entry, clientes).empresa;

@@ -5,9 +5,9 @@
 // cloud, mas a lista local pode mostrar os dois e apagar um deles à mão perdia
 // o SAF-T, o histórico de simulações e o link para a ficha do gabinete.
 //
-// Regra: só é duplicado quem tem o MESMO NIF válido (9 dígitos). Empresas sem
-// NIF (recém-criadas, por preencher) nunca são tocadas — podem ser clientes
-// distintos.
+// Regra: mesmo NIF de 9 dígitos (o checksum pode estar errado) ou, sem NIF,
+// mesmo email/telefone/nome. Grupos só com o nome ficam marcados como fracos
+// e o utilizador confirma antes de fundir.
 import type { EmpresaRecord } from './empresas';
 import { nifDigitos, nifAgrupavel } from './nif';
 import { normalizarNome } from './mapaClientes';

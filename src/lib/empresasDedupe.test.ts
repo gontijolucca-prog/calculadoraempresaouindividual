@@ -2,7 +2,7 @@
 // Correr: node --import tsx src/lib/empresasDedupe.test.ts
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { gruposDuplicadas, juntarEmpresas, resumoFusao } from './empresasDedupe';
+import { gruposDuplicadas, empresasUnicas, juntarEmpresas, resumoFusao } from './empresasDedupe';
 import type { EmpresaRecord } from './empresas';
 
 const emp = (over: Partial<EmpresaRecord> & { id: string; nif: string }): EmpresaRecord => ({
@@ -143,5 +143,31 @@ describe('resumoFusao', () => {
     assert.equal(r.simulacoesGanhas, 1);
     assert.equal(r.temSaft, true);
     assert.equal(r.saftSoNosOutros, true);
+  });
+});
+
+describe('empresasUnicas — seletores', () => {
+  it('mostra um só registo por cliente (o mais recente)', () => {
+    const lista = [
+      emp({ id: 'a', nif: '500123454', updatedAt: 10 }),
+      emp({ id: 'b', nif: '500123454', updatedAt: 20 }),
+      emp({ id: 'c', nif: '512345678', updatedAt: 5 }),
+    ];
+    const r = empresasUnicas(lista);
+    assert.deepEqual(r.map(e => e.id).sort(), ['b', 'c']);
+  });
+
+  it('sem duplicados devolve a lista intacta', () => {
+    const lista = [emp({ id: 'a', nif: '500123454' }), emp({ id: 'b', nif: '512345678' })];
+    assert.equal(empresasUnicas(lista).length, 2);
+  });
+
+  it('grupos só por nome também ficam com um registo', () => {
+    const lista = [
+      emp({ id: 'a', nif: '', nome: 'Atlântico, Lda', updatedAt: 10 }),
+      emp({ id: 'b', nif: '', nome: 'Atlântico Lda', updatedAt: 20 }),
+    ];
+    assert.equal(empresasUnicas(lista).length, 1);
+    assert.equal(empresasUnicas(lista)[0].id, 'b');
   });
 });
