@@ -741,6 +741,18 @@ export interface Obrigacao {
 
 // Cofre — zero-knowledge
 export type CofreCategoria = 'AT' | 'SS' | 'BANCO' | 'EMAIL' | 'EFATURA' | 'OUTRO';
+export interface CofreImagem {
+  /** Imagem cifrada com a passphrase do cofre (AES-GCM). */
+  cipher: CofreCipher;
+  mime: string;
+  /** Bytes da imagem comprimida (antes de cifrar). */
+  bytes: number;
+  width?: number;
+  height?: number;
+  nome?: string;
+  updatedAt: number;
+}
+
 export interface CofreEntrada {
   id: string;
   titulo: string; // ex: "AT - Recofatima"
@@ -754,6 +766,8 @@ export interface CofreEntrada {
   segredo?: string;
   // legado: entradas antigas cifradas (antes do cofre simples)
   cipher?: CofreCipher;
+  /** Mapa de códigos/fotografia cifrada, consultável no cofre. */
+  imagem?: CofreImagem;
   // audit sem expor segredo
   createdAt: number;
   updatedAt: number;
@@ -1073,11 +1087,19 @@ export async function upsertCofre(e: CofreEntrada): Promise<CofreEntrada> {
     (toSave as unknown as Record<string,unknown>).segredo = '';
     (toSave as unknown as Record<string,unknown>).cipher = cipher;
   }
+  if (e.imagem && !(e.imagem as { cipher?: { ciphertext?: string } }).cipher?.ciphertext) {
+    throw new Error('Imagem do cofre sem cifra — não pode ser gravada.');
+  }
   const list = listCofreCache();
   const idx = list.findIndex(x => x.id === e.id);
   const next = stamp({ ...toSave });
+  // Limite do documento Firestore (1 MiB) com margem para os metadados.
+  if (JSON.stringify(next).length > 950_000) {
+    throw new Error('Entrada demasiado grande para guardar. Usa uma imagem mais pequena.');
+  }
   if (idx >= 0) list[idx] = next; else list.unshift(next);
   saveCofreCache(list);
+  notificarAtualizacaoLocal('cofre');
   queueSet(colPath('cofre'), e.id, next);
   logAudit(idx >= 0 ? 'edit_cofre' : 'create_cofre', e.titulo || e.id, { categoria: (next as CofreEntrada).categoria }, e.clienteId);
   return next;
@@ -1087,6 +1109,7 @@ export async function deleteCofre(id: string): Promise<void> {
   auditDelete('delete_cofre', id, alvo && { titulo: alvo.titulo, categoria: alvo.categoria }, alvo?.clienteId);
   const list = listCofreCache().filter(x => x.id !== id);
   saveCofreCache(list);
+  notificarAtualizacaoLocal('cofre');
   queueRemove(colPath('cofre'), id);
 }
 export async function registarVistaCofre(id: string): Promise<void> {
@@ -1119,7 +1142,8 @@ function isCofreVazia(e: CofreEntrada): boolean {
     const v = (o[k] as string | undefined)?.trim();
     if (v && v !== '—' && v !== '-' && v !== '...') return false;
   }
-  return !o.cipher;
+  // Uma entrada só com imagem (mapa de códigos sem password) não está vazia.
+  return !o.cipher && !o.imagem;
 }
 export function listCofreVazias(): CofreEntrada[] {
   return listCofreCache().filter(isCofreVazia);

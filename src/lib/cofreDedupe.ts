@@ -13,6 +13,7 @@ export interface CofreItemMin {
   notas?: string;
   segredo?: string;
   cipher?: unknown;
+  imagem?: { bytes?: number; width?: number; height?: number } | null;
   createdAt?: number;
   updatedAt?: number;
 }
@@ -57,6 +58,8 @@ function pontuacao(e: CofreItemMin): number {
   if (norm(e.username)) p += 4;
   if (norm(e.url)) p += 2;
   if (norm(e.notas)) p += 1;
+  // Uma entrada com mapa de códigos é mais valiosa do que a cópia sem imagem.
+  if (e.imagem?.bytes) p += 4;
   return p;
 }
 
@@ -85,6 +88,10 @@ export function gruposCofreDuplicadas<T extends CofreItemMin>(
     // deles podia perder a única password desse serviço.
     const urls = new Set(lista.map((e) => norm(e.url)).filter(Boolean));
     if (urls.size > 1) continue;
+    // Se só uma tem imagem, não apagar a outra às cegas: podem ser coisas
+    // diferentes (password vs mapa de códigos) e a imagem não se recupera.
+    const comImagem = lista.filter((e) => e.imagem?.bytes).length;
+    if (comImagem > 0 && comImagem < lista.length) continue;
 
     const ordenadas = [...lista].sort((a, b) => {
       const diff = pontuacao(b) - pontuacao(a);

@@ -68,6 +68,7 @@ export function useGabineteObrigacoes(): Obrigacao[] {
 export function useGabineteCofre(): CofreEntrada[] {
   const [items, setItems] = useState<CofreEntrada[]>(() => listCofreCache());
   useEffect(() => subscribeCofre(setItems), []);
+  useLocalUpdates('cofre', listCofreCache, setItems);
   return items;
 }
 export function useGabineteColaboradores(): Colaborador[] {

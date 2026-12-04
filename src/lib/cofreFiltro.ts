@@ -16,6 +16,7 @@ export interface CofreEntradaMin {
   categoria?: string;
   url?: string;
   notas?: string;
+  imagem?: { nome?: string } | null;
 }
 
 export interface FiltroCofre {
@@ -43,7 +44,7 @@ export function filtrarCofre<T extends CofreEntradaMin>(entradas: T[], f: Filtro
   const q = (f.pesquisa || '').trim().toLowerCase();
   if (q) {
     lista = lista.filter((c) =>
-      [c.titulo, c.username, c.clienteNome, c.categoria, c.url, c.notas]
+      [c.titulo, c.username, c.clienteNome, c.categoria, c.url, c.notas, c.imagem?.nome]
         .join(' ').toLowerCase().includes(q),
     );
   }

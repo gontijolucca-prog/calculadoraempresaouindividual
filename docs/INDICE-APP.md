@@ -62,6 +62,9 @@ Serve para testar sem esquecer nenhum sítio.
 10. Fantasmas: apagar fichas repetidas do mesmo NIF sem password (para a Lixeira).
 11. Cifrar entradas antigas em texto simples.
 12. Telemóvel: ver/copiar a password no painel inferior.
+13. Imagem/mapa de códigos: escolher fotografia, ver pré-visualização, guardar cifrada, ampliar e descarregar.
+14. Entrada só com imagem (sem password): guardar, consultar e não aparece em “Limpar vazias”.
+15. Substituir/remover a imagem sem reescrever a password.
 
 ## 5. Guias (“Aprender esta página”)
 

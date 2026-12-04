@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   encryptSecret,
   decryptSecret,
+  encryptBytes,
+  decryptBytes,
   setCofrePassphrase,
   getCofrePassphrase,
   cofreIsUnlocked,
@@ -104,4 +106,30 @@ describe('estimatePassphraseStrength', () => {
   it('8-11 chars = ok', () => assert.equal(estimatePassphraseStrength('abcdefgh'), 'ok'));
   it('12+ completa = forte', () => assert.equal(estimatePassphraseStrength('Abcdef1234!x'), 'forte'));
   it('12+ simples = ok', () => assert.equal(estimatePassphraseStrength('abcdefghijkl'), 'ok'));
+});
+
+// ── imagens (bytes) ────────────────────────────────────────────────────
+describe('cofre imagens — round-trip de bytes', () => {
+  it('decifra exatamente os mesmos bytes', async () => {
+    const bytes = crypto.getRandomValues(new Uint8Array(2048));
+    const c = await encryptBytes(bytes, PASS);
+    const out = await decryptBytes(c, PASS);
+    assert.deepEqual([...out], [...bytes]);
+  });
+
+  it('passphrase errada falha (não devolve lixo)', async () => {
+    const c = await encryptBytes(new Uint8Array([1, 2, 3]), PASS);
+    await assert.rejects(() => decryptBytes(c, 'outra-passphrase'));
+  });
+
+  it('ciphertext adulterado falha', async () => {
+    const c = await encryptBytes(new Uint8Array([1, 2, 3]), PASS);
+    const adulterado = { ...c, ciphertext: c.ciphertext.slice(0, -4) + 'AAAA' };
+    await assert.rejects(() => decryptBytes(adulterado, PASS));
+  });
+
+  it('recusa bytes vazios e passphrase curta', async () => {
+    await assert.rejects(() => encryptBytes(new Uint8Array(), PASS));
+    await assert.rejects(() => encryptBytes(new Uint8Array([1]), 'abc'));
+  });
 });

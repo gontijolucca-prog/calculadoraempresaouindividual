@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Search, Plus, Users, CheckSquare, Calendar, Lock, Building2, Trash2, Eye, EyeOff, Copy, Shield, AlertTriangle, ArrowRight, Sparkles, ChevronLeft, ChevronRight, Clock, Briefcase, MessageSquare, X, Send, Archive, Share2, Pencil, ListChecks } from 'lucide-react';
+import { Search, Plus, Users, CheckSquare, Calendar, Lock, Building2, Trash2, Eye, EyeOff, Copy, Shield, AlertTriangle, ArrowRight, Sparkles, ChevronLeft, ChevronRight, Clock, Briefcase, MessageSquare, X, Send, Archive, Share2, Pencil, ListChecks, Image as ImageIcon, ImagePlus, Download, ZoomIn, ZoomOut } from 'lucide-react';
 import { useGabineteClientes, useGabineteTarefas, useGabineteObrigacoes, useGabineteCofre, useGabineteContactosGeral, useGabineteAlertas, useGabineteOcorrencias, useGabineteDocumentos, useGabineteColaboradores } from './lib/useGabinete';
 import { migrarAssuntosParaTarefasV1, linkColaboradorPorEmail, upsertCliente, deleteCliente, restaurarGabineteItem, purgarGabineteItem, purgarClienteDefinitivo, flushOutbox } from './lib/gabinete';
 import { filterActive } from './lib/gabineteSelectors';
@@ -36,6 +36,7 @@ import { imprimirElemento } from './lib/printElement';
 // Cofre simples (sem cifra) — Firestore só visível pela própria conta (gabinete/{uid}/cofre/*)
 import GuiaSugestao from './components/GuiaSugestao';
 import { gruposCofreDuplicadas } from './lib/cofreDedupe';
+import { comprimirImagem, urlDaImagem, nomeFicheiroImagem, MAX_TOTAL_IMAGENS_BYTES, type ImagemComprimida } from './lib/cofreImagem';
 import { clientesUnicos, filtrarClientesBase, nomeGestor, resolverClientesEmRegistos, unirObrigacoesAtivas } from './lib/mapaClientes';
 import { alternarId, gruposFantasmaSemSenha, filtrarLinhasObrigacao } from './lib/obrigacoesUi';
 import { rotuloAcesso, urlCurto } from './lib/cofreRotulos';
@@ -2133,6 +2134,69 @@ function empresaDoAcesso(e: CofreEntrada, clientes: GabineteCliente[]): string {
   return (porId || e.clienteNome || '').trim();
 }
 
+/** Campo de imagem do cofre — usado no formulário desktop e no telemóvel. */
+function CofreImagemEditor({
+  nova, previewUrl, existente, remover, aProcessar, onEscolher, onRemover, onRestaurar,
+}: {
+  nova: ImagemComprimida | null;
+  previewUrl: string | null;
+  existente?: { bytes?: number } | null;
+  remover: boolean;
+  aProcessar: boolean;
+  onEscolher: (file: File) => void;
+  onRemover: () => void;
+  onRestaurar: () => void;
+}) {
+  const temGuardada = !!existente && !remover;
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-2">
+        <label className="block text-xs font-semibold text-zinc-700">Imagem / mapa de códigos</label>
+        <span className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">cifrada</span>
+      </div>
+      {previewUrl ? (
+        <div className="mt-1.5 rounded-xl border border-zinc-200 bg-zinc-50 p-2">
+          <img src={previewUrl} alt="Pré-visualização da imagem" className="mx-auto max-h-52 w-auto rounded-lg" />
+          <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-zinc-500">
+            <span>{nova ? `${Math.round(nova.bytes.length / 1024)} KB · ${nova.width}×${nova.height}` : ''}</span>
+            <button type="button" onClick={onRemover} className="font-semibold text-rose-700 hover:underline">Remover</button>
+          </div>
+        </div>
+      ) : temGuardada ? (
+        <div className="mt-1.5 flex items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-xs">
+          <span className="inline-flex items-center gap-2 text-zinc-700">
+            <ImageIcon className="w-4 h-4" /> Imagem guardada (cifrada){existente?.bytes ? ` · ${Math.round(existente.bytes / 1024)} KB` : ''}
+          </span>
+          <button type="button" onClick={onRemover} className="font-semibold text-rose-700 hover:underline">Remover</button>
+        </div>
+      ) : (
+        <p className="mt-1 text-[11px] text-zinc-500">{remover ? 'A imagem será removida ao guardar.' : 'Sem imagem.'}</p>
+      )}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <label className={`inline-flex items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold ${aProcessar ? 'pointer-events-none opacity-50' : 'cursor-pointer hover:bg-zinc-50'}`}>
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/*"
+            className="hidden"
+            disabled={aProcessar}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.currentTarget.value = '';
+              if (f) onEscolher(f);
+            }}
+          />
+          {aProcessar ? <Clock className="w-3.5 h-3.5" /> : <ImagePlus className="w-3.5 h-3.5" />}
+          {aProcessar ? 'A preparar…' : (previewUrl || temGuardada ? 'Substituir imagem' : 'Escolher imagem')}
+        </label>
+        {remover && <button type="button" onClick={onRestaurar} className="text-xs font-semibold text-[#0B57D0]">Anular remoção</button>}
+      </div>
+      <p className="mt-1 text-[10.5px] leading-snug text-zinc-500">
+        Fotografa o mapa de códigos do banco. A imagem é comprimida (máx. 300 KB) e cifrada com a passphrase do cofre.
+      </p>
+    </div>
+  );
+}
+
 export 
 function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofre:CofreEntrada[]; clientes:GabineteCliente[]; canDelete?: boolean; canEdit?: boolean }) {
   const [q, setQ] = useState('');
@@ -2142,6 +2206,31 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
   const [form, setForm] = useState<Partial<CofreEntrada & { secretPlain?: string }>>({ categoria:'AT' });
   const [showSecret, setShowSecret] = useState(false);
   const [plain, setPlain] = useState<string | null>(null);
+  // Imagem do cofre (mapa de códigos): pré-visualização local e visualizador.
+  const [imagemNova, setImagemNova] = useState<ImagemComprimida | null>(null);
+  const [imagemPreviewUrl, setImagemPreviewUrl] = useState<string | null>(null);
+  const [removerImagem, setRemoverImagem] = useState(false);
+  const [aProcessarImagem, setAProcessarImagem] = useState(false);
+  const [imagemModal, setImagemModal] = useState(false);
+  const [imagemUrl, setImagemUrl] = useState<string | null>(null);
+  const [imagemZoom, setImagemZoom] = useState(1);
+  const [passTarget, setPassTarget] = useState<'password' | 'imagem'>('password');
+  const [aAbrirImagem, setAAbrirImagem] = useState(false);
+
+  useEffect(() => {
+    if (!imagemPreviewUrl) return;
+    return () => URL.revokeObjectURL(imagemPreviewUrl);
+  }, [imagemPreviewUrl]);
+  useEffect(() => {
+    if (!imagemUrl) return;
+    return () => URL.revokeObjectURL(imagemUrl);
+  }, [imagemUrl]);
+  useEffect(() => {
+    if (!imagemModal) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setImagemModal(false); setImagemUrl(null); setImagemZoom(1); } };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [imagemModal]);
 
   // Fichas repetidas do mesmo NIF (importações antigas) não entram no filtro:
   // o dropdown mostra a empresa uma só vez e resolve os ids fantasma para a ficha boa.
@@ -2218,7 +2307,7 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
   const [aCifrar, setACifrar] = useState(false);
   const cifrarAntigas = async () => {
     if (emTextoSimples.length === 0 || aCifrar) return;
-    const { getCofrePassphrase, setCofrePassphrase, encryptSecret, decryptSecret } = await import('./lib/cofreCrypto');
+    const { getCofrePassphrase, setCofrePassphrase, encryptSecret, decryptSecret, decryptBytes } = await import('./lib/cofreCrypto');
     let pass = getCofrePassphrase();
     if (!pass) {
       const criada = prompt('Passphrase para cifrar as entradas antigas (mínimo 6 caracteres). Guarde-a: sem ela não volta a ler estas passwords.');
@@ -2230,11 +2319,15 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
     // Se já há entradas cifradas, a passphrase tem de ser a mesma; senão
     // re-cifrava tudo com uma chave diferente e o dono perdia o acesso.
     // Só depois de validar é que fica guardada na sessão.
-    const comCipher = cofre.find((e) => (e as unknown as { cipher?: unknown }).cipher);
-    if (comCipher) {
+    const comSenha = cofre.find((e) => (e as unknown as { cipher?: unknown }).cipher);
+    const comImagem = cofre.find((e) => (e as unknown as { imagem?: { cipher?: unknown } }).imagem?.cipher);
+    if (comSenha || comImagem) {
       try {
-        const c = (comCipher as unknown as { cipher: unknown }).cipher;
-        await decryptSecret(c as never, pass);
+        if (comSenha) {
+          await decryptSecret((comSenha as unknown as { cipher: never }).cipher, pass);
+        } else if (comImagem) {
+          await decryptBytes((comImagem as unknown as { imagem: { cipher: never } }).imagem.cipher, pass);
+        }
       } catch {
         setCofrePassphrase(null);
         notificar('Passphrase diferente da usada no cofre. Operação cancelada para não tornar as entradas ilegíveis.', 'erro');
@@ -2269,7 +2362,11 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
     if (filteredVisivel.length === 0 && selectedId) setSelectedId(null);
   }, [filteredVisivel, editing, selectedId]);
 
-  React.useEffect(()=> { setPlain(null); setShowSecret(false); }, [selectedId]);
+  React.useEffect(()=> {
+    setPlain(null); setShowSecret(false);
+    setImagemNova(null); setRemoverImagem(false); setImagemPreviewUrl(null);
+    setImagemModal(false); setImagemUrl(null); setImagemZoom(1); setPassTarget('password');
+  }, [selectedId]);
 
   const getSegredo = (e: CofreEntrada) => {
     const raw = (e as unknown as Record<string, unknown>).segredo as string | undefined;
@@ -2300,7 +2397,7 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
     if (cipher?.ciphertext) {
       const { getCofrePassphrase, decryptSecret } = await import('./lib/cofreCrypto');
       let pass = getCofrePassphrase();
-      if (!pass) { setPassModal(true); return; }
+      if (!pass) { setPassTarget('password'); setPassModal(true); return; }
       try { const pt = await decryptSecret(cipher, pass!); setPlain(pt); registarVistaCofre(selected.id).catch(()=>{}); return; } catch {
         const { setCofrePassphrase } = await import('./lib/cofreCrypto');
         setCofrePassphrase(null); // permitir tentar outra sem recarregar
@@ -2313,6 +2410,51 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
     if (!seg) { notificar('Sem segredo guardado — clica em Editar e guarda a password.', 'erro'); return; }
     setPlain(seg);
     registarVistaCofre(selected.id).catch(()=>{});
+  };
+
+  const escolherImagem = async (file: File) => {
+    setAProcessarImagem(true);
+    try {
+      const comp = await comprimirImagem(file);
+      setImagemNova(comp);
+      setRemoverImagem(false);
+      setImagemPreviewUrl(urlDaImagem(comp.bytes));
+    } catch (e) {
+      notificar(e instanceof Error ? e.message : 'Não consegui preparar a imagem.', 'erro');
+    } finally {
+      setAProcessarImagem(false);
+    }
+  };
+
+  const abrirImagem = async (passOverride?: string) => {
+    const img = selected?.imagem;
+    if (!img || aAbrirImagem) return;
+    const { getCofrePassphrase, setCofrePassphrase, decryptBytes } = await import('./lib/cofreCrypto');
+    const pass = passOverride || getCofrePassphrase();
+    if (!pass) { setPassTarget('imagem'); setPassInput(''); setPassModal(true); return; }
+    setAAbrirImagem(true);
+    try {
+      const bytes = await decryptBytes(img.cipher, pass);
+      const url = urlDaImagem(bytes, img.mime);
+      setImagemUrl((anterior) => {
+        if (anterior) URL.revokeObjectURL(anterior);
+        return url;
+      });
+      setImagemZoom(1);
+      setImagemModal(true);
+      if (passOverride) setCofrePassphrase(passOverride);
+    } catch {
+      setCofrePassphrase(null);
+      notificar('Passphrase errada — tenta outra vez.', 'erro');
+    } finally {
+      setAAbrirImagem(false);
+    }
+  };
+
+  const fecharImagem = () => {
+    setImagemModal(false);
+    setImagemUrl(null);
+    setImagemZoom(1);
   };
 
   const handleShare = async () => {
@@ -2332,6 +2474,7 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
   const startCreate = () => {
     if (!canEdit) return notificar('O seu cargo não permite editar o cofre.', 'erro');
     setForm({ categoria:'AT' }); setEditing(true); setSelectedId(null); setPlain(null);
+    setImagemNova(null); setRemoverImagem(false); setImagemPreviewUrl(null); setPassTarget('password');
   };
   const startEdit = () => {
     if (!canEdit) return notificar('O seu cargo não permite editar o cofre.', 'erro');
@@ -2341,65 +2484,85 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
     setForm({ ...selected, secretPlain: '' } as any);
     setEditing(true);
     setPlain(null);
+    setImagemNova(null); setRemoverImagem(false); setImagemPreviewUrl(null); setPassTarget('password');
   };
-  const cancelEdit = () => { setEditing(false); setShowSecret(false); if (!selectedId) setForm({ categoria:'AT' }); };
+  const cancelEdit = () => {
+    setEditing(false); setShowSecret(false);
+    setImagemNova(null); setRemoverImagem(false); setImagemPreviewUrl(null);
+    if (!selectedId) setForm({ categoria:'AT' });
+  };
   const handleSave = async () => {
     if (!canEdit) return notificar('O seu cargo não permite editar o cofre.', 'erro');
     if (!form.titulo?.trim()) return notificar('Título é obrigatório', 'erro');
+
     const atual = (form as unknown as { segredo?: string }).segredo?.trim() || '';
     const novo = (form as unknown as { secretPlain?: string }).secretPlain?.trim() || '';
     const finalSeg = (novo || atual).trim();
-    const cipherExistente = (form as unknown as { cipher?: unknown }).cipher;
-    // Editar só metadados de uma entrada já cifrada não obriga a reescrever a password.
-    if (!finalSeg && cipherExistente) {
-      const entry = {
-        ...(form as unknown as CofreEntrada),
-        id: (form.id as string) || newCofreId(),
-        titulo: form.titulo!.trim(),
-        categoria: (form.categoria as CofreEntrada['categoria']) || 'OUTRO',
-        clienteId: form.clienteId,
-        clienteNome: clientes.find(c=>c.id===form.clienteId)?.nome,
-        username: form.username?.trim(),
-        url: form.url?.trim(),
-        notas: form.notas?.trim(),
-        segredo: '',
-        cipher: cipherExistente,
-        updatedAt: Date.now(),
-      } as unknown as CofreEntrada;
-      try {
-        await upsertCofre(entry);
-        setEditing(false); setShowSecret(false); setSelectedId(entry.id); setForm({ categoria:'AT' });
-      } catch (e) {
-        notificar('Não foi possível guardar: ' + (e instanceof Error ? e.message : String(e)), 'erro');
-      }
-      return;
-    }
-    if (!finalSeg || finalSeg === '—' || finalSeg === '-' || finalSeg === '...') return notificar('Password é obrigatória', 'erro');
-    const { getCofrePassphrase, setCofrePassphrase, encryptSecret, decryptSecret } = await import('./lib/cofreCrypto');
+    const cipherExistente = (form as unknown as { cipher?: CofreEntrada['cipher'] }).cipher;
+    const imagemExistente = (form as unknown as { imagem?: CofreEntrada['imagem'] }).imagem;
+    const imagemMantida = removerImagem ? undefined : imagemExistente;
+    const temConteudo = !!finalSeg || !!cipherExistente || !!imagemMantida || !!imagemNova;
+    if (!temConteudo) return notificar('Password ou imagem é obrigatória', 'erro');
+
+    const { getCofrePassphrase, setCofrePassphrase, encryptSecret, encryptBytes, decryptSecret, decryptBytes } = await import('./lib/cofreCrypto');
+    const precisaPass = !!finalSeg || !!imagemNova;
     let pass = getCofrePassphrase();
-    if (!pass) {
-      const criada = prompt('Passphrase do cofre (mínimo 6 caracteres). Sem ela, as passwords ficam cifradas e ninguém — nem o suporte — as consegue ler. Guarde-a bem: se a perder, perde o cofre.');
-      if (!criada || criada.length < 6) return notificar('Passphrase obrigatória (mínimo 6 caracteres). A password não foi guardada em texto simples.', 'erro');
+
+    if (precisaPass && !pass) {
+      const criada = prompt('Passphrase do cofre (mínimo 6 caracteres). Sem ela, as passwords e imagens ficam cifradas e ninguém — nem o suporte — as consegue ler. Guarde-a bem: se a perder, perde o cofre.');
+      if (!criada || criada.length < 6) return notificar('Passphrase obrigatória (mínimo 6 caracteres).', 'erro');
       const repetida = prompt('Repita a passphrase para confirmar (um erro aqui torna o cofre ilegível).');
       if (repetida !== criada) return notificar('As passphrases não coincidem — nada foi guardado.', 'erro');
       pass = criada;
     }
-    // A passphrase tem de abrir as entradas que já existem. Sem esta validação,
-    // uma gralha criava uma entrada cifrada com outra chave (ilegível).
-    const comCipher = cofre.find((e) => {
-      const c = (e as unknown as { cipher?: { ciphertext?: string } }).cipher;
-      return !!c?.ciphertext;
-    });
-    if (comCipher) {
+
+    if (precisaPass && pass) {
+      // A mesma passphrase tem de abrir o que já existe (password OU imagem).
+      const comPassword = cofre.find((e) => {
+        const c = (e as unknown as { cipher?: { ciphertext?: string } }).cipher;
+        return !!c?.ciphertext;
+      });
+      const comImagem = cofre.find((e) => {
+        const c = (e as unknown as { imagem?: { cipher?: { ciphertext?: string } } }).imagem?.cipher;
+        return !!c?.ciphertext;
+      });
       try {
-        await decryptSecret((comCipher as unknown as { cipher: never }).cipher, pass);
+        if (comPassword) {
+          await decryptSecret((comPassword as unknown as { cipher: never }).cipher, pass);
+        } else if (comImagem) {
+          await decryptBytes((comImagem as unknown as { imagem: { cipher: never } }).imagem.cipher, pass);
+        }
       } catch {
         setCofrePassphrase(null);
         return notificar('Passphrase diferente da usada no cofre. Nada foi guardado.', 'erro');
       }
+      setCofrePassphrase(pass);
     }
-    setCofrePassphrase(pass);
-    const cipher = await encryptSecret(finalSeg, pass);
+
+    if (imagemNova) {
+      const totalAtual = cofre.reduce((n, e) => n + ((e as unknown as { imagem?: { bytes?: number } }).imagem?.bytes || 0), 0)
+        - (imagemExistente?.bytes || 0);
+      if (totalAtual + imagemNova.bytes.length > MAX_TOTAL_IMAGENS_BYTES) {
+        return notificar('O cofre já tem imagens suficientes para a quota do browser. Remove alguma antes de guardar outra.', 'erro');
+      }
+    }
+
+    let cipher = cipherExistente;
+    if (finalSeg) cipher = await encryptSecret(finalSeg, pass!);
+
+    let imagem = imagemMantida;
+    if (imagemNova) {
+      const imagemCipher = await encryptBytes(imagemNova.bytes, pass!);
+      imagem = {
+        cipher: imagemCipher,
+        mime: imagemNova.mime,
+        bytes: imagemNova.bytes.length,
+        width: imagemNova.width,
+        height: imagemNova.height,
+        updatedAt: Date.now(),
+      };
+    }
+
     const entry: CofreEntrada = {
       id: (form.id as string) || newCofreId(),
       titulo: form.titulo!.trim(),
@@ -2410,14 +2573,17 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
       url: form.url?.trim(),
       notas: form.notas?.trim(),
       segredo: '',
-      cipher,
+      ...(cipher ? { cipher } : {}),
+      ...(imagem ? { imagem } : {}),
       createdAt: (form.createdAt as number) || Date.now(),
       updatedAt: Date.now(),
-      createdBy: 'local',
-    } as unknown as CofreEntrada;
+      createdBy: (form.createdBy as string) || 'local',
+    } as CofreEntrada;
+
     try {
       await upsertCofre(entry);
       setEditing(false); setShowSecret(false); setSelectedId(entry.id); setForm({ categoria:'AT' });
+      setImagemNova(null); setRemoverImagem(false); setImagemPreviewUrl(null);
     } catch (e) {
       notificar('Não foi possível guardar: ' + (e instanceof Error ? e.message : String(e)), 'erro');
     }
@@ -2426,7 +2592,7 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
     if (!canDelete) return notificar('Sem permissão para apagar entradas do cofre.', 'erro');
     const alvo = cofre.find(c=>c.id===id);
     const nome = [alvo?.titulo, alvo?.clienteNome].filter(Boolean).join(' — ');
-    if (!confirm(`Apagar ${nome ? `"${nome}"` : 'esta entrada'} do cofre?\n\nA password deixa de estar guardada. Esta ação não pode ser desfeita.`)) return;
+    if (!confirm(`Apagar ${nome ? `"${nome}"` : 'esta entrada'} do cofre?\n\nA password e a imagem deixam de estar guardadas. Esta ação não pode ser desfeita.`)) return;
     await deleteCofre(id);
     notificar('Entrada do cofre apagada.');
     if (selectedId === id) setSelectedId(filteredVisivel.find(c=>c.id!==id)?.id || null);
@@ -2454,7 +2620,7 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
           <div className="px-4 py-3 border-b border-zinc-200 flex items-center gap-3 bg-zinc-50">
             <div className="relative flex-1 max-w-[360px]">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-              <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Pesquisar passwords" className="w-full pl-9 pr-3 py-2 rounded-full border border-zinc-200 bg-white text-sm placeholder:text-zinc-400" />
+              <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Pesquisar passwords ou imagens" className="w-full pl-9 pr-3 py-2 rounded-full border border-zinc-200 bg-white text-sm placeholder:text-zinc-400" />
             </div>
             <select value={filtroCliente} onChange={e=>setFiltroCliente(e.target.value)} className="px-3 py-2 rounded-full border border-zinc-200 bg-white text-sm max-w-[200px]">
               <option value="">Todos os clientes</option>
@@ -2465,7 +2631,7 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
           <div className="py-16 text-center">
             <div className="w-12 h-12 rounded-full bg-zinc-100 flex items-center justify-center mx-auto"><Lock className="w-6 h-6 text-zinc-400" /></div>
             <h3 className="mt-3 font-semibold text-zinc-900">Cofre vazio</h3>
-            <p className="mt-1 text-sm text-zinc-500 max-w-md mx-auto">Guarde acessos do gabinete — todos os colaboradores com acesso ao cofre veem.</p>
+            <p className="mt-1 text-sm text-zinc-500 max-w-md mx-auto">Guarde acessos e mapas de códigos do gabinete — todos os colaboradores com acesso ao cofre veem.</p>
             {canEdit && <button onClick={startCreate} className="mt-4 px-5 py-2.5 rounded-xl bg-zinc-900 text-white text-sm font-medium">Guardar primeiro</button>}
           </div>
         </div>
@@ -2478,7 +2644,7 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
       <div className="px-3 sm:px-4 py-3 border-b border-zinc-200 bg-white flex flex-wrap items-center gap-3 gap-y-2 shrink-0">
         <div className="relative flex-1 max-w-[560px]">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-          <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Pesquisar passwords" className="w-full pl-9 pr-3 py-2 rounded-full bg-zinc-100 border border-transparent focus:bg-white focus:border-zinc-300 focus:outline-none text-sm placeholder:text-zinc-500" />
+          <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Pesquisar passwords ou imagens" className="w-full pl-9 pr-3 py-2 rounded-full bg-zinc-100 border border-transparent focus:bg-white focus:border-zinc-300 focus:outline-none text-sm placeholder:text-zinc-500" />
         </div>
         <select value={filtroCliente} onChange={e=>setFiltroCliente(e.target.value)} className="px-3 py-2 rounded-full border border-zinc-200 bg-white text-sm max-w-[200px]">
           <option value="">Todos os clientes</option>
@@ -2549,6 +2715,7 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
                   <span className="text-sm truncate">
                     {empresa && <><span className="font-semibold text-zinc-900">{empresa}</span><span className="text-zinc-400"> · </span></>}
                     <span className={empresa ? 'text-zinc-600' : 'text-zinc-800'}>{entry.titulo}</span>
+                    {entry.imagem && <ImageIcon className="ml-1.5 inline-block h-3.5 w-3.5 align-[-2px] text-zinc-400" aria-label="Tem imagem" />}
                   </span>
                   <ChevronRight className={`w-4 h-4 shrink-0 ${isSel ? 'text-[#0B57D0]' : 'text-zinc-400'}`} />
                 </button>
@@ -2577,13 +2744,23 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
                 <div><label className="block text-xs font-semibold text-zinc-700 mb-1">Utilizador</label><input required value={form.username||''} onChange={e=>setForm({...form, username:e.target.value})} placeholder="NIF ou utilizador" className="w-full px-3 py-2.5 rounded-xl border border-zinc-300 bg-white text-sm" /></div>
                 <div><label className="block text-xs font-semibold text-zinc-700 mb-1">Site / URL</label><input value={form.url||''} onChange={e=>setForm({...form, url:e.target.value})} placeholder="https://..." className="w-full px-3 py-2.5 rounded-xl border border-zinc-300 bg-white text-sm" /></div>
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-700 mb-1">Password *</label>
+                  <label className="block text-xs font-semibold text-zinc-700 mb-1">Password <span className="font-normal text-zinc-400">(opcional se guardar imagem)</span></label>
                   <div className="relative">
                     <input required={!form.id} value={(form as any).secretPlain||''} onChange={e=>setForm({...form, secretPlain:e.target.value} as any)} placeholder="••••••••" type={showSecret ? 'text' : 'password'} className="w-full pr-10 pl-3 py-2.5 rounded-xl border border-zinc-300 bg-white text-sm font-mono" />
                     <button type="button" onClick={()=>setShowSecret(v=>!v)} className="absolute right-1 top-1/2 -translate-y-1/2 p-2 rounded-md hover:bg-zinc-100 text-zinc-500">{showSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
                   </div>
                 </div>
                 <div><label className="block text-xs font-semibold text-zinc-700 mb-1">Nota</label><textarea value={form.notas||''} onChange={e=>setForm({...form, notas:e.target.value})} placeholder="Notas (opcional)" rows={3} className="w-full px-3 py-2.5 rounded-xl border border-zinc-300 bg-white text-sm" /></div>
+                <CofreImagemEditor
+                  nova={imagemNova}
+                  previewUrl={imagemPreviewUrl}
+                  existente={(form as unknown as { imagem?: CofreEntrada['imagem'] }).imagem}
+                  remover={removerImagem}
+                  aProcessar={aProcessarImagem}
+                  onEscolher={(f) => void escolherImagem(f)}
+                  onRemover={() => { setImagemNova(null); setImagemPreviewUrl(null); setRemoverImagem(true); }}
+                  onRestaurar={() => setRemoverImagem(false)}
+                />
                 <div className="flex justify-end gap-2 pt-2">
                   <button onClick={cancelEdit} className="px-5 py-2.5 rounded-full border border-zinc-300 bg-white text-sm font-medium">Cancelar</button>
                   <button onClick={handleSave} className="px-6 py-2.5 rounded-full bg-[#0B57D0] text-white text-sm font-medium">Guardar</button>
@@ -2615,7 +2792,7 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
                 <div>
                   <div className="text-[11px] font-semibold text-zinc-500 mb-1.5">Palavra-passe</div>
                   <div className="bg-[#ECEEF1] rounded-full px-4 py-2.5 flex items-center justify-between gap-2">
-                    <span className="text-sm font-mono tracking-widest truncate">{plain ? plain : '••••••••••••'}</span>
+                    <span className={`text-sm truncate ${plain ? 'font-mono tracking-widest' : (selected.cipher || getSegredoCompat(selected)) ? 'font-mono tracking-widest' : 'text-zinc-400'}`}>{plain ? plain : (selected.cipher || getSegredoCompat(selected)) ? '••••••••••••' : 'Sem password'}</span>
                     <span className="flex items-center gap-1 shrink-0">
                       <button onClick={() => { void handleReveal(); }} aria-label={plain ? 'Esconder password' : 'Mostrar password'} className="p-1 hover:bg-black/5 rounded-full">{plain ? <EyeOff className="w-4 h-4 text-zinc-600" /> : <Eye className="w-4 h-4 text-zinc-600" />}</button>
                       {plain && <button onClick={()=>handleCopy(plain)} aria-label="Copiar password" className="p-1 hover:bg-black/5 rounded-full"><Copy className="w-4 h-4 text-zinc-600" /></button>}
@@ -2626,6 +2803,24 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
                   <div className="text-[11px] font-semibold text-zinc-500 mb-1.5">Nota</div>
                   <div className={`rounded-full px-4 py-2.5 text-sm truncate ${selected.notas ? 'bg-[#ECEEF1]' : 'bg-[#ECEEF1] text-zinc-400 italic'}`}>{selected.notas || 'Nenhuma nota adicionada'}</div>
                 </div>
+                {selected.imagem && (
+                  <div className="sm:col-span-2">
+                    <div className="text-[11px] font-semibold text-zinc-500 mb-1.5">Mapa de códigos / imagem</div>
+                    <button
+                      type="button"
+                      onClick={() => void abrirImagem()}
+                      disabled={aAbrirImagem}
+                      className="w-full flex items-center justify-between gap-2 rounded-xl border border-zinc-300 bg-[#ECEEF1] px-4 py-2.5 text-sm hover:bg-zinc-200 disabled:opacity-50"
+                    >
+                      <span className="inline-flex items-center gap-2 font-semibold text-zinc-800">
+                        <ImageIcon className="w-4 h-4" /> {aAbrirImagem ? 'A abrir…' : 'Ver imagem cifrada'}
+                      </span>
+                      <span className="text-[11px] text-zinc-500">
+                        {Math.round((selected.imagem.bytes || 0) / 1024)} KB{selected.imagem.width ? ` · ${selected.imagem.width}×${selected.imagem.height}` : ''}
+                      </span>
+                    </button>
+                  </div>
+                )}
               </div>
               {selected.clienteNome && <div className="px-5 pb-2 text-[11px] text-zinc-500">{selected.clienteNome} • {selected.categoria}</div>}
               <div className="border-t border-zinc-100 px-4 py-3 flex items-center justify-between">
@@ -2646,7 +2841,17 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
             <div className="flex items-center justify-between"><h3 className="font-semibold">{form.id ? 'Editar' : 'Novo'}</h3><button onClick={cancelEdit} className="p-2"><X className="w-5 h-5" /></button></div>
             <input required value={form.titulo||''} onChange={e=>setForm({...form, titulo:e.target.value})} placeholder="Título *" className="w-full px-3 py-2.5 rounded-xl border border-zinc-300 text-sm" />
             <input required value={form.username||''} onChange={e=>setForm({...form, username:e.target.value})} placeholder="Utilizador" className="w-full px-3 py-2.5 rounded-xl border border-zinc-300 text-sm" />
-            <div className="relative"><input required={!form.id} value={(form as any).secretPlain||''} onChange={e=>setForm({...form, secretPlain:e.target.value} as any)} placeholder="Password *" type={showSecret?'text':'password'} className="w-full pr-10 pl-3 py-2.5 rounded-xl border border-zinc-300 text-sm font-mono" /><button onClick={()=>setShowSecret(v=>!v)} className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5">{showSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button></div>
+            <div className="relative"><input required={!form.id} value={(form as any).secretPlain||''} onChange={e=>setForm({...form, secretPlain:e.target.value} as any)} placeholder="Password (opcional com imagem)" type={showSecret?'text':'password'} className="w-full pr-10 pl-3 py-2.5 rounded-xl border border-zinc-300 text-sm font-mono" /><button onClick={()=>setShowSecret(v=>!v)} className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5">{showSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button></div>
+            <CofreImagemEditor
+              nova={imagemNova}
+              previewUrl={imagemPreviewUrl}
+              existente={(form as unknown as { imagem?: CofreEntrada['imagem'] }).imagem}
+              remover={removerImagem}
+              aProcessar={aProcessarImagem}
+              onEscolher={(f) => void escolherImagem(f)}
+              onRemover={() => { setImagemNova(null); setImagemPreviewUrl(null); setRemoverImagem(true); }}
+              onRestaurar={() => setRemoverImagem(false)}
+            />
             <div className="flex gap-2"><button onClick={cancelEdit} className="flex-1 py-2.5 rounded-full border border-zinc-300">Cancelar</button><button onClick={handleSave} className="flex-1 py-2.5 rounded-full bg-[#0B57D0] text-white">Guardar</button></div>
           </div>
         ) : selected ? (
@@ -2654,7 +2859,7 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
             <div className="font-semibold">{selected.titulo}</div>
             <div className="text-sm text-zinc-600">{selected.username || '—'}</div>
             <div className="flex items-center justify-between gap-2 rounded-xl bg-zinc-100 px-3 py-2">
-              <span className={`truncate text-sm ${plain ? 'font-mono' : 'tracking-widest'}`}>{plain || '••••••••••'}</span>
+              <span className={`truncate text-sm ${plain ? 'font-mono' : (selected.cipher || getSegredoCompat(selected)) ? 'tracking-widest' : 'text-zinc-400'}`}>{plain || ((selected.cipher || getSegredoCompat(selected)) ? '••••••••••' : 'Sem password')}</span>
               <span className="flex shrink-0 items-center gap-1">
                 <button type="button" onClick={() => void handleReveal()} aria-label={plain ? 'Esconder password' : 'Mostrar password'} className="p-1.5 rounded-full hover:bg-black/5">
                   {plain ? <EyeOff className="w-4 h-4 text-zinc-600" /> : <Eye className="w-4 h-4 text-zinc-600" />}
@@ -2666,6 +2871,11 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
                 )}
               </span>
             </div>
+            {selected.imagem && (
+              <button type="button" onClick={() => void abrirImagem()} disabled={aAbrirImagem} className="w-full flex items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-3 py-2.5 text-sm font-semibold text-[#0B57D0] disabled:opacity-50">
+                <ImageIcon className="w-4 h-4" /> {aAbrirImagem ? 'A abrir…' : 'Ver mapa de códigos'}
+              </button>
+            )}
             {!('cipher' in (selected as unknown as Record<string, unknown>)) && !!(selected as unknown as { segredo?: string }).segredo && (
               <div className="mt-2 text-[11px] font-[700] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
                 Guardada em texto simples (entrada antiga). Edite e guarde para cifrar com a passphrase.
@@ -2675,6 +2885,31 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
           </div>
         ) : null}
       </div>
+      {imagemModal && imagemUrl && selected && (
+        <div role="dialog" aria-modal="true" aria-label={`Mapa de códigos — ${selected.titulo}`} className="fixed inset-0 z-[60] flex flex-col bg-black/85">
+          <div className="flex items-center justify-between gap-3 px-3 py-3 sm:px-4 text-white">
+            <div className="min-w-0">
+              <div className="truncate text-sm font-semibold">{selected.titulo}</div>
+              <div className="text-[11px] text-white/60">Imagem cifrada{selected.clienteNome ? ` · ${selected.clienteNome}` : ''}</div>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <button type="button" onClick={() => setImagemZoom(z => Math.max(1, +(z - 0.25).toFixed(2)))} aria-label="Reduzir" className="rounded-full bg-white/10 p-2 hover:bg-white/20"><ZoomOut className="h-4 w-4" /></button>
+              <span className="w-11 text-center text-xs tabular-nums">{Math.round(imagemZoom * 100)}%</span>
+              <button type="button" onClick={() => setImagemZoom(z => Math.min(4, +(z + 0.25).toFixed(2)))} aria-label="Ampliar" className="rounded-full bg-white/10 p-2 hover:bg-white/20"><ZoomIn className="h-4 w-4" /></button>
+              <a href={imagemUrl} download={nomeFicheiroImagem(selected.titulo, selected.imagem?.mime)} aria-label="Descarregar imagem" className="rounded-full bg-white/10 p-2 hover:bg-white/20"><Download className="h-4 w-4" /></a>
+              <button type="button" onClick={fecharImagem} aria-label="Fechar imagem" className="rounded-full bg-white/10 p-2 hover:bg-white/20"><X className="h-4 w-4" /></button>
+            </div>
+          </div>
+          <div className="flex-1 overflow-auto p-3 sm:p-6">
+            <img
+              src={imagemUrl}
+              alt={`Mapa de códigos — ${selected.titulo}`}
+              style={{ width: `${imagemZoom * 100}%`, maxWidth: imagemZoom === 1 ? '100%' : 'none' }}
+              className="mx-auto block h-auto rounded-lg bg-white shadow-2xl"
+            />
+          </div>
+        </div>
+      )}
       {dupModal && (
         <div role="dialog" aria-modal="true" aria-label="Senhas duplicadas" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={()=>{ if(!apagandoDup) setDupModal(false); }}>
           <div onClick={e=>e.stopPropagation()} className="bg-white rounded-2xl w-full max-w-md shadow-xl flex flex-col max-h-[85vh]">
@@ -2703,7 +2938,51 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
         </div>
       )}
       {passModal && (
-        <div role="dialog" aria-modal="true" aria-label="Desbloquear cofre" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={()=>setPassModal(false)}><div onClick={e=>e.stopPropagation()} className="bg-white rounded-2xl p-6 w-full max-w-sm"><h3 className="font-semibold">Desbloquear cofre</h3><p className="text-xs text-zinc-600 mt-1">Sem esta passphrase ninguém lê. Se a perder, perde o cofre.</p><input autoFocus type="password" value={passInput} onChange={e=>setPassInput(e.target.value)} placeholder="Passphrase" className="w-full mt-3 px-3 py-2.5 rounded-xl border text-sm"/><div className="flex justify-end gap-2 mt-4"><button onClick={()=>setPassModal(false)} className="px-4 py-2 rounded-full border text-sm">Cancelar</button><button onClick={async()=>{ const { setCofrePassphrase, decryptSecret }=await import('./lib/cofreCrypto'); const c=(selected as unknown as {cipher:never}).cipher as never; try{ const pt=await decryptSecret(c as never, passInput); setCofrePassphrase(passInput); setPlain(pt); setPassModal(false); setPassInput(''); }catch{ setCofrePassphrase(null); alert('Passphrase errada. Tenta outra vez.'); } }} className="px-4 py-2 rounded-full bg-[#0B57D0] text-white text-sm">Desbloquear</button></div></div></div>
+        <div role="dialog" aria-modal="true" aria-label="Desbloquear cofre" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setPassModal(false)}>
+          <div onClick={e => e.stopPropagation()} className="bg-white rounded-2xl p-6 w-full max-w-sm">
+            <h3 className="font-semibold">{passTarget === 'imagem' ? 'Desbloquear imagem' : 'Desbloquear cofre'}</h3>
+            <p className="text-xs text-zinc-600 mt-1">Sem esta passphrase ninguém lê. Se a perder, perde o cofre.</p>
+            <input
+              autoFocus
+              type="password"
+              value={passInput}
+              onChange={e => setPassInput(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') document.getElementById('cofre-desbloquear')?.click(); }}
+              placeholder="Passphrase"
+              className="w-full mt-3 px-3 py-2.5 rounded-xl border text-sm"
+            />
+            <div className="flex justify-end gap-2 mt-4">
+              <button onClick={() => setPassModal(false)} className="px-4 py-2 rounded-full border text-sm">Cancelar</button>
+              <button
+                id="cofre-desbloquear"
+                onClick={async () => {
+                  const { setCofrePassphrase, decryptSecret, decryptBytes } = await import('./lib/cofreCrypto');
+                  try {
+                    if (passTarget === 'imagem' && selected?.imagem?.cipher) {
+                      await decryptBytes(selected.imagem.cipher, passInput);
+                      setCofrePassphrase(passInput);
+                      const pass = passInput;
+                      setPassModal(false); setPassInput('');
+                      await abrirImagem(pass);
+                    } else if (selected?.cipher) {
+                      const pt = await decryptSecret(selected.cipher, passInput);
+                      setCofrePassphrase(passInput);
+                      setPlain(pt);
+                      setPassModal(false); setPassInput('');
+                    } else {
+                      setCofrePassphrase(passInput);
+                      setPassModal(false); setPassInput('');
+                    }
+                  } catch {
+                    setCofrePassphrase(null);
+                    alert('Passphrase errada. Tenta outra vez.');
+                  }
+                }}
+                className="px-4 py-2 rounded-full bg-[#0B57D0] text-white text-sm"
+              >Desbloquear</button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

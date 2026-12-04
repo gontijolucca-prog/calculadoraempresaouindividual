@@ -55,6 +55,27 @@ export async function encryptSecret(plain: string, passphrase: string): Promise<
   return { ciphertext: b64e(ct), iv: b64e(iv), salt: b64e(salt), iter: ITER, v: 1 };
 }
 
+/** Cifra bytes (imagens) com a mesma passphrase do cofre. */
+export async function encryptBytes(bytes: Uint8Array, passphrase: string): Promise<CofreCipher> {
+  if (!bytes || bytes.length === 0) throw new Error('bytes vazios');
+  if (!passphrase || passphrase.length < 6) throw new Error('passphrase curta (min 6)');
+  const salt = crypto.getRandomValues(new Uint8Array(SALT_LEN));
+  const iv = crypto.getRandomValues(new Uint8Array(IV_LEN));
+  const key = await deriveKey(passphrase, salt);
+  const ct = await crypto.subtle.encrypt({ name: ALGO, iv: iv as BufferSource }, key, bytes as BufferSource);
+  return { ciphertext: b64e(ct), iv: b64e(iv), salt: b64e(salt), iter: ITER, v: 1 };
+}
+
+export async function decryptBytes(cipher: CofreCipher, passphrase: string): Promise<Uint8Array> {
+  if (!cipher?.ciphertext || !cipher?.iv || !cipher?.salt) throw new Error('cipher inválido');
+  const salt = b64d(cipher.salt);
+  const iv = b64d(cipher.iv);
+  const ct = b64d(cipher.ciphertext);
+  const key = await deriveKey(passphrase, salt, cipher.iter ?? ITER);
+  const pt = await crypto.subtle.decrypt({ name: ALGO, iv: iv as BufferSource }, key, ct as BufferSource);
+  return new Uint8Array(pt);
+}
+
 export async function decryptSecret(cipher: CofreCipher, passphrase: string): Promise<string> {
   if (!cipher?.ciphertext || !cipher?.iv || !cipher?.salt) throw new Error('cipher inválido');
   const salt = b64d(cipher.salt);

@@ -38,6 +38,9 @@ a regra for quebrada. Correr tudo: `npm test` (ou `npx tsc --noEmit` primeiro).
 | 31 | Empresas com o **mesmo nome** e NIFs diferentes são o mesmo cliente (pessoas com o mesmo nome e NIFs diferentes não) | `lib/mapaClientes.ts`, `lib/empresasDedupe.ts` | `mapaClientes.test.ts`, `empresasDedupe.test.ts` |
 | 32 | Antes de fundir, tarefas/obrigações/cofre das cópias já aparecem na ficha que fica, e as obrigações ativas são a união das cópias | `resolverClientesEmRegistos`, `unirObrigacoesAtivas` | `mapaClientes.test.ts` |
 | 33 | Ao fundir NIFs diferentes, o NIF alternativo fica registado (`nifsAlternativos` + nota) — nunca desaparece sem rasto | `fundirFichas`, `juntarEmpresas` | `gabineteMerge.test.ts`, `empresasDedupe.test.ts` |
+| 34 | Imagens do cofre são comprimidas (≤300 KB) e cifradas (AES-GCM); nunca vão em claro para o storage/Firestore | `lib/cofreImagem.ts`, `lib/cofreCrypto.ts` | `cofreImagem.test.ts`, `cofreCrypto.test.ts` |
+| 35 | Uma entrada só com imagem não é “vazia” (não é apagada pelo “Limpar vazias”) e conta como conteúdo na deduplicação | `isCofreVazia`, `lib/cofreDedupe.ts` | `cofreDedupe.test.ts` |
+| 36 | O cofre atualiza na hora após guardar/apagar (também offline), sem esperar pelo snapshot | `useGabineteCofre`, `notificarAtualizacaoLocal('cofre')` | verificação no browser |
 
 ## O que ainda depende da contabilista
 

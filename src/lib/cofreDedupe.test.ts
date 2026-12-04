@@ -134,3 +134,22 @@ describe('cofreDedupe — ids fantasma', () => {
     assert.equal(r[0].apagar.length, 1);
   });
 });
+
+describe('cofreDedupe — imagem conta como conteúdo', () => {
+  it('não apaga uma entrada sem imagem quando a outra tem mapa de códigos', () => {
+    const grupos = gruposCofreDuplicadas([
+      { id: 'sem', titulo: 'Banco', categoria: 'BANCO', clienteId: 'c1', username: '', segredo: 'x' },
+      { id: 'com', titulo: 'Banco', categoria: 'BANCO', clienteId: 'c1', username: '', segredo: '', imagem: { bytes: 1000 } },
+    ]);
+    assert.equal(grupos.length, 0);
+  });
+
+  it('duas entradas com imagem continuam a poder ser deduplicadas', () => {
+    const grupos = gruposCofreDuplicadas([
+      { id: 'a', titulo: 'Banco', categoria: 'BANCO', clienteId: 'c1', username: '', segredo: '', imagem: { bytes: 1000 }, updatedAt: 1000 },
+      { id: 'b', titulo: 'Banco', categoria: 'BANCO', clienteId: 'c1', username: '', segredo: '', imagem: { bytes: 2000 }, updatedAt: 2000 },
+    ]);
+    assert.equal(grupos.length, 1);
+    assert.equal(grupos[0].manter.id, 'b');
+  });
+});
