@@ -37,7 +37,7 @@ import { imprimirElemento } from './lib/printElement';
 // Cofre simples (sem cifra) — Firestore só visível pela própria conta (gabinete/{uid}/cofre/*)
 import GuiaSugestao from './components/GuiaSugestao';
 import { gruposCofreDuplicadas } from './lib/cofreDedupe';
-import { comprimirImagem, urlDaImagem, nomeFicheiroImagem, estimarGuardado, MAX_TOTAL_IMAGENS_BYTES, type ImagemComprimida } from './lib/cofreImagem';
+import { comprimirImagem, urlDaImagem, nomeFicheiroImagem, estimarGuardado, retirarImagemParaReciclagem, restaurarImagemDaReciclagem, purgarImagemDaReciclagem, contarImagensNaReciclagem, MAX_TOTAL_IMAGENS_BYTES, type ImagemComprimida } from './lib/cofreImagem';
 import { clientesUnicos, filtrarClientesBase, nomeGestor, resolverClientesEmRegistos, unirObrigacoesAtivas } from './lib/mapaClientes';
 import { nifAgrupavel } from './lib/nif';
 import { alternarId, filtrarLinhasObrigacao } from './lib/obrigacoesUi';
@@ -2175,7 +2175,11 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
   const [imagemModal, setImagemModal] = useState(false);
   const [imagemUrl, setImagemUrl] = useState<string | null>(null);
   const [imagemZoom, setImagemZoom] = useState(1);
-  const [passTarget, setPassTarget] = useState<'password' | 'imagem'>('password');
+  const [passTarget, setPassTarget] = useState<'password' | 'imagem' | 'imagem-guardar'>('password');
+  // Ficheiro escolhido no painel (adicionar/substituir) à espera de passphrase.
+  const [acaoImagemPendente, setAcaoImagemPendente] = useState<File | null>(null);
+  const inputImagemDiretaRef = useRef<HTMLInputElement | null>(null);
+  const [reciclagemAberta, setReciclagemAberta] = useState(false);
   const [aAbrirImagem, setAAbrirImagem] = useState(false);
 
   useEffect(() => {
@@ -2388,6 +2392,131 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
     setImagemZoom(1);
   };
 
+  // Cabe mais uma imagem destas sem estourar a quota do browser?
+  const cabeImagem = (bytesNovo: number, ignorarEntradaId?: string): boolean => {
+    const guardado = (b?: number) => (b ? estimarGuardado(b) : 0);
+    const total = cofre.reduce((n, e) => {
+      if (e.id === ignorarEntradaId) return n;
+      return n + guardado(e.imagem?.bytes);
+    }, 0);
+    return total + guardado(bytesNovo) <= estimarGuardado(MAX_TOTAL_IMAGENS_BYTES);
+  };
+
+  // A mesma passphrase tem de abrir o que já existe (password OU imagem).
+  const validarPassParaGuardar = async (pass: string): Promise<boolean> => {
+    const { decryptSecret, decryptBytes } = await import('./lib/cofreCrypto');
+    const comPassword = cofre.find((e) => !!(e as unknown as { cipher?: { ciphertext?: string } }).cipher?.ciphertext);
+    const comImagem = cofre.find((e) => !!((e as unknown as { imagem?: { cipher?: { ciphertext?: string } } }).imagem?.cipher?.ciphertext));
+    if (!comPassword && !comImagem) return true;
+    try {
+      if (comPassword) await decryptSecret((comPassword as unknown as { cipher: never }).cipher, pass);
+      else if (comImagem) await decryptBytes((comImagem as unknown as { imagem: { cipher: never } }).imagem.cipher, pass);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  // Guardar a imagem escolhida no painel, sem entrar em Editar.
+  const guardarImagemDireta = async (comp: ImagemComprimida, pass: string) => {
+    if (!selected || !canEdit) return;
+    if (!cabeImagem(comp.bytes.length, selected.id)) {
+      return notificar('O cofre já tem imagens suficientes para a quota do browser. Remove alguma antes de guardar outra.', 'erro');
+    }
+    setAProcessarImagem(true);
+    try {
+      const { setCofrePassphrase, encryptBytes } = await import('./lib/cofreCrypto');
+      const imagemCipher = await encryptBytes(comp.bytes, pass);
+      await upsertCofre({
+        ...selected,
+        imagem: {
+          cipher: imagemCipher, mime: comp.mime, bytes: comp.bytes.length,
+          width: comp.width, height: comp.height, nome: comp.nome, updatedAt: Date.now(),
+        },
+        updatedAt: Date.now(),
+      } as unknown as CofreEntrada);
+      setCofrePassphrase(pass);
+      notificar('Imagem guardada (cifrada).');
+    } catch (e) {
+      notificar('Não foi possível guardar: ' + (e instanceof Error ? e.message : String(e)), 'erro');
+    } finally {
+      setAProcessarImagem(false);
+      setAcaoImagemPendente(null);
+    }
+  };
+
+  // Escolher fotografia no painel: comprime já; a passphrase só é pedida se
+  // ainda não estiver desbloqueada (aí o ficheiro espera no passModal).
+  const escolherImagemDireta = async (file: File) => {
+    if (!selected || !canEdit) return;
+    setAProcessarImagem(true);
+    try {
+      const comp = await comprimirImagem(file);
+      const { getCofrePassphrase } = await import('./lib/cofreCrypto');
+      const pass = getCofrePassphrase();
+      if (pass) {
+        if (!(await validarPassParaGuardar(pass))) {
+          const { setCofrePassphrase } = await import('./lib/cofreCrypto');
+          setCofrePassphrase(null);
+          setAcaoImagemPendente(new File([file], file.name, { type: file.type }));
+          setPassTarget('imagem-guardar'); setPassInput(''); setPassModal(true);
+          return notificar('Passphrase diferente da usada no cofre. Escreve a correta para guardar.', 'erro');
+        }
+        await guardarImagemDireta(comp, pass);
+      } else {
+        // Sem redimensionar outra vez: guarda os bytes já comprimidos.
+        const bytes = comp.bytes;
+        const blob = new Blob([bytes as unknown as BlobPart], { type: comp.mime });
+        setAcaoImagemPendente(new File([blob], comp.nome || 'mapa.jpg', { type: comp.mime }));
+        setPassTarget('imagem-guardar'); setPassInput(''); setPassModal(true);
+      }
+    } catch (e) {
+      notificar(e instanceof Error ? e.message : 'Não consegui preparar a imagem.', 'erro');
+    } finally {
+      setAProcessarImagem(false);
+    }
+  };
+
+  // Eliminar no painel = mover para a reciclagem (reversível), sem Editar.
+  const eliminarImagemDireta = async () => {
+    if (!selected?.imagem || !canEdit) return;
+    if (!confirm(`Mover a imagem de "${selected.titulo}" para a reciclagem? Podes restaurá-la depois.`)) return;
+    try {
+      await upsertCofre(retirarImagemParaReciclagem(selected as CofreEntrada) as unknown as CofreEntrada);
+      notificar('Imagem movida para a reciclagem.');
+    } catch (e) {
+      notificar('Não foi possível mover: ' + (e instanceof Error ? e.message : String(e)), 'erro');
+    }
+  };
+
+  const restaurarImagem = async (entradaId: string, indice: number) => {
+    if (!canEdit) return notificar('O seu cargo não permite editar o cofre.', 'erro');
+    const alvo = cofre.find(c => c.id === entradaId);
+    if (!alvo) return;
+    try {
+      await upsertCofre(restaurarImagemDaReciclagem(alvo as CofreEntrada, indice) as unknown as CofreEntrada);
+      notificar('Imagem restaurada.');
+    } catch (e) {
+      notificar('Não foi possível restaurar: ' + (e instanceof Error ? e.message : String(e)), 'erro');
+    }
+  };
+
+  const purgarImagem = async (entradaId: string, indice: number) => {
+    if (!canDelete) return notificar('Sem permissão para apagar.', 'erro');
+    const alvo = cofre.find(c => c.id === entradaId);
+    if (!alvo) return;
+    if (!confirm('Apagar esta imagem definitivamente? Não há volta a dar.')) return;
+    if (!confirm('Confirma: a imagem será apagada para sempre.')) return;
+    try {
+      await upsertCofre(purgarImagemDaReciclagem(alvo as CofreEntrada, indice) as unknown as CofreEntrada);
+      notificar('Imagem apagada definitivamente.');
+    } catch (e) {
+      notificar('Não foi possível apagar: ' + (e instanceof Error ? e.message : String(e)), 'erro');
+    }
+  };
+
+  const reciclagemCount = useMemo(() => contarImagensNaReciclagem(cofre), [cofre]);
+
   const handleShare = async () => {
     if (!selected) return;
     const seg = plain || '';
@@ -2591,6 +2720,26 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
             aria-label={purging ? 'A limpar vazias' : `Limpar ${vaziasCount} vazias`}
           ><Trash2 className="w-3.5 h-3.5 sm:mr-1" /><span className="hidden sm:inline">{purging ? 'A limpar...' : `Limpar ${vaziasCount} vazias`}</span></button>
         )}
+        <input
+          ref={inputImagemDiretaRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          className="hidden"
+          aria-hidden="true"
+          tabIndex={-1}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.currentTarget.value = '';
+            if (f) void escolherImagemDireta(f);
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => setReciclagemAberta(true)}
+          className="inline-flex px-3 py-2 rounded-full border border-zinc-300 bg-white text-zinc-700 text-xs font-semibold hover:bg-zinc-100"
+          title="Imagens eliminadas — restaurar ou apagar definitivamente"
+          aria-label={reciclagemCount > 0 ? `Reciclagem de imagens (${reciclagemCount})` : 'Reciclagem de imagens (vazia)'}
+        ><Archive className="w-3.5 h-3.5 sm:mr-1" /><span className="hidden sm:inline">{reciclagemCount > 0 ? `Reciclagem (${reciclagemCount})` : 'Reciclagem'}</span></button>
         {canEdit && <button onClick={startCreate} className="hidden sm:inline-flex px-4 py-2 rounded-full bg-[#0B57D0] text-white text-sm font-medium hover:bg-[#0B4BBA]"><Plus className="w-4 h-4 mr-1.5" /> Adicionar</button>}
         {canEdit && <button onClick={startCreate} className="sm:hidden w-9 h-9 rounded-full bg-[#0B57D0] text-white flex items-center justify-center"><Plus className="w-4 h-4" /></button>}
       </div>
@@ -2702,24 +2851,41 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
                   <div className="text-[11px] font-semibold text-zinc-500 mb-1.5">Nota</div>
                   <div className={`rounded-full px-4 py-2.5 text-sm truncate ${selected.notas ? 'bg-[#ECEEF1]' : 'bg-[#ECEEF1] text-zinc-400 italic'}`}>{selected.notas || 'Nenhuma nota adicionada'}</div>
                 </div>
-                {selected.imagem && (
-                  <div className="sm:col-span-2">
-                    <div className="text-[11px] font-semibold text-zinc-500 mb-1.5">Mapa de códigos / imagem</div>
-                    <button
-                      type="button"
-                      onClick={() => void abrirImagem()}
-                      disabled={aAbrirImagem}
-                      className="w-full flex items-center justify-between gap-2 rounded-xl border border-zinc-300 bg-[#ECEEF1] px-4 py-2.5 text-sm hover:bg-zinc-200 disabled:opacity-50"
-                    >
-                      <span className="inline-flex items-center gap-2 font-semibold text-zinc-800">
-                        <ImageIcon className="w-4 h-4" /> {aAbrirImagem ? 'A abrir…' : 'Ver imagem cifrada'}
-                      </span>
-                      <span className="text-[11px] text-zinc-500">
-                        {Math.round((selected.imagem.bytes || 0) / 1024)} KB{selected.imagem.width ? ` · ${selected.imagem.width}×${selected.imagem.height}` : ''}
-                      </span>
-                    </button>
-                  </div>
-                )}
+                <div className="sm:col-span-2">
+                  <div className="text-[11px] font-semibold text-zinc-500 mb-1.5">Mapa de códigos / imagem</div>
+                  {selected.imagem ? (
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => void abrirImagem()}
+                        disabled={aAbrirImagem}
+                        className="w-full flex items-center justify-between gap-2 rounded-xl border border-zinc-300 bg-[#ECEEF1] px-4 py-2.5 text-sm hover:bg-zinc-200 disabled:opacity-50"
+                      >
+                        <span className="inline-flex items-center gap-2 font-semibold text-zinc-800">
+                          <ImageIcon className="w-4 h-4" /> {aAbrirImagem ? 'A abrir…' : 'Ver imagem cifrada'}
+                        </span>
+                        <span className="text-[11px] text-zinc-500">
+                          {Math.round((selected.imagem.bytes || 0) / 1024)} KB{selected.imagem.width ? ` · ${selected.imagem.width}×${selected.imagem.height}` : ''}
+                        </span>
+                      </button>
+                      {canEdit && (
+                        <div className="flex gap-2">
+                          <button type="button" onClick={() => inputImagemDiretaRef.current?.click()} disabled={aProcessarImagem} className="flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-[#0B57D0] hover:bg-zinc-50 disabled:opacity-50">{aProcessarImagem ? 'A preparar…' : 'Substituir'}</button>
+                          <button type="button" onClick={() => void eliminarImagemDireta()} className="flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50">Eliminar</button>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-dashed border-zinc-300 bg-white px-4 py-3 text-sm">
+                      <p className="text-zinc-500 text-[13px]">Sem imagem.</p>
+                      {canEdit && (
+                        <button type="button" onClick={() => inputImagemDiretaRef.current?.click()} disabled={aProcessarImagem} className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-[#0B57D0] hover:bg-zinc-50 disabled:opacity-50">
+                          <ImagePlus className="w-3.5 h-3.5" /> {aProcessarImagem ? 'A preparar…' : 'Adicionar imagem'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
               {selected.clienteNome && <div className="px-5 pb-2 text-[11px] text-zinc-500">{selected.clienteNome} • {selected.categoria}</div>}
               <div className="border-t border-zinc-100 px-4 py-3 flex items-center justify-between">
@@ -2778,10 +2944,24 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
                 )}
               </span>
             </div>
-            {selected.imagem && (
-              <button type="button" onClick={() => void abrirImagem()} disabled={aAbrirImagem} className="w-full flex items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-3 py-2.5 text-sm font-semibold text-[#0B57D0] disabled:opacity-50">
-                <ImageIcon className="w-4 h-4" /> {aAbrirImagem ? 'A abrir…' : 'Ver mapa de códigos'}
-              </button>
+            {selected.imagem ? (
+              <div className="space-y-2">
+                <button type="button" onClick={() => void abrirImagem()} disabled={aAbrirImagem} className="w-full flex items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-3 py-2.5 text-sm font-semibold text-[#0B57D0] disabled:opacity-50">
+                  <ImageIcon className="w-4 h-4" /> {aAbrirImagem ? 'A abrir…' : 'Ver mapa de códigos'}
+                </button>
+                {canEdit && (
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => inputImagemDiretaRef.current?.click()} disabled={aProcessarImagem} className="flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-[#0B57D0] disabled:opacity-50">{aProcessarImagem ? 'A preparar…' : 'Substituir'}</button>
+                    <button type="button" onClick={() => void eliminarImagemDireta()} className="flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-rose-700">Eliminar</button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              canEdit ? (
+                <button type="button" onClick={() => inputImagemDiretaRef.current?.click()} disabled={aProcessarImagem} className="w-full flex items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-300 bg-white px-3 py-2.5 text-sm font-semibold text-[#0B57D0] disabled:opacity-50">
+                  <ImagePlus className="w-4 h-4" /> {aProcessarImagem ? 'A preparar…' : 'Adicionar imagem'}
+                </button>
+              ) : null
             )}
             {!('cipher' in (selected as unknown as Record<string, unknown>)) && !!(selected as unknown as { segredo?: string }).segredo && (
               <div className="mt-2 text-[11px] font-[700] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
@@ -2817,10 +2997,48 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
           </div>
         </div>
       )}
+      {reciclagemAberta && (
+        <div role="dialog" aria-modal="true" aria-label="Reciclagem de imagens do cofre" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setReciclagemAberta(false)}>
+          <div onClick={e => e.stopPropagation()} className="bg-white rounded-2xl w-full max-w-md shadow-xl flex flex-col max-h-[85vh]">
+            <div className="px-5 pt-5 pb-3 border-b border-zinc-100">
+              <h3 className="font-semibold text-zinc-900">Reciclagem de imagens</h3>
+              <p className="mt-1 text-xs text-zinc-600">Imagens eliminadas dos acessos. Restaurar repõe na entrada; apagar definitivo não tem volta.</p>
+            </div>
+            <div className="px-5 py-3 overflow-auto space-y-3">
+              {reciclagemCount === 0 && (
+                <p className="py-8 text-center text-sm text-zinc-500">Reciclagem vazia — nada para restaurar.</p>
+              )}
+              {cofre.filter(e => (e.imagemLixeira?.length ?? 0) > 0).map(e => (
+                <div key={e.id} className="rounded-xl border border-zinc-200 p-3">
+                  <div className="text-sm font-semibold text-zinc-900 truncate">{e.titulo}</div>
+                  {e.clienteNome && <div className="text-[11px] text-zinc-500 truncate">{e.clienteNome}</div>}
+                  <div className="mt-2 space-y-2">
+                    {(e.imagemLixeira ?? []).map((img, i) => (
+                      <div key={`${e.id}-${i}`} className="flex items-center justify-between gap-2 rounded-lg bg-zinc-50 border border-zinc-200 px-2.5 py-2">
+                        <span className="min-w-0 text-xs text-zinc-600 truncate">
+                          {Math.round((img.bytes || 0) / 1024)} KB
+                          {img.eliminadaEm ? ` · ${new Date(img.eliminadaEm).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ''}
+                        </span>
+                        <span className="flex shrink-0 gap-1">
+                          {canEdit && <button type="button" onClick={() => void restaurarImagem(e.id, i)} className="px-3 py-1.5 rounded-full bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">Restaurar</button>}
+                          {canDelete && <button type="button" onClick={() => void purgarImagem(e.id, i)} className="px-3 py-1.5 rounded-full bg-white border border-rose-200 text-rose-700 text-xs font-semibold hover:bg-rose-50">Apagar</button>}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="px-5 py-4 border-t border-zinc-100 flex justify-end">
+              <button onClick={() => setReciclagemAberta(false)} className="px-4 py-2 rounded-full border border-zinc-300 text-sm">Fechar</button>
+            </div>
+          </div>
+        </div>
+      )}
       {passModal && (
         <div role="dialog" aria-modal="true" aria-label="Desbloquear cofre" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setPassModal(false)}>
           <div onClick={e => e.stopPropagation()} className="bg-white rounded-2xl p-6 w-full max-w-sm">
-            <h3 className="font-semibold">{passTarget === 'imagem' ? 'Desbloquear imagem' : 'Desbloquear cofre'}</h3>
+            <h3 className="font-semibold">{passTarget === 'password' ? 'Desbloquear cofre' : 'Desbloquear imagem'}</h3>
             <p className="text-xs text-zinc-600 mt-1">Sem esta passphrase ninguém lê. Se a perder, perde o cofre.</p>
             <input
               autoFocus
@@ -2838,7 +3056,14 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
                 onClick={async () => {
                   const { setCofrePassphrase, decryptSecret, decryptBytes } = await import('./lib/cofreCrypto');
                   try {
-                    if (passTarget === 'imagem' && selected?.imagem?.cipher) {
+                    if (passTarget === 'imagem-guardar' && acaoImagemPendente) {
+                      const ficheiro = acaoImagemPendente;
+                      if (!(await validarPassParaGuardar(passInput))) { setCofrePassphrase(null); throw new Error('mau'); }
+                      setCofrePassphrase(passInput);
+                      setPassModal(false); setPassInput('');
+                      const comp = await comprimirImagem(ficheiro);
+                      await guardarImagemDireta(comp, passInput);
+                    } else if (passTarget === 'imagem' && selected?.imagem?.cipher) {
                       await decryptBytes(selected.imagem.cipher, passInput);
                       setCofrePassphrase(passInput);
                       const pass = passInput;

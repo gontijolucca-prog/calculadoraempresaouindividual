@@ -2,6 +2,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   validarFicheiroImagem, estimarGuardado, nomeFicheiroImagem,
+  retirarImagemParaReciclagem, restaurarImagemDaReciclagem, purgarImagemDaReciclagem,
+  contarImagensNaReciclagem,
   MAX_FICHEIRO_IMAGEM, MAX_IMAGEM_BYTES, MAX_TOTAL_IMAGENS_BYTES,
 } from './cofreImagem';
 
@@ -45,5 +47,49 @@ describe('cofreImagem — nome do ficheiro', () => {
   });
   it('sem título usa um nome seguro', () => {
     assert.equal(nomeFicheiroImagem('   '), 'mapa-codigos.jpg');
+  });
+});
+
+describe('cofreImagem — reciclagem', () => {
+  const img = (id: string, bytes = 1000) => ({ id, bytes, mime: 'image/jpeg' });
+
+  it('eliminar move a ativa para a reciclagem com data', () => {
+    const r = retirarImagemParaReciclagem({ imagem: img('a'), imagemLixeira: [] }, 123);
+    assert.equal(r.imagem, undefined);
+    assert.equal(r.imagemLixeira?.length, 1);
+    assert.equal(r.imagemLixeira?.[0].eliminadaEm, 123);
+  });
+
+  it('eliminar acumula sem perder as anteriores', () => {
+    const r = retirarImagemParaReciclagem({ imagem: img('b'), imagemLixeira: [{ ...img('a'), eliminadaEm: 1 }] }, 2);
+    assert.equal(r.imagemLixeira?.length, 2);
+  });
+
+  it('restaurar repõe a imagem e guarda a ativa que lá estava', () => {
+    const r = restaurarImagemDaReciclagem(
+      { imagem: img('nova'), imagemLixeira: [{ ...img('velha'), eliminadaEm: 5 }] }, 0, 9,
+    );
+    assert.equal((r.imagem as { id: string }).id, 'velha');
+    assert.equal(r.imagemLixeira?.length, 1);
+    assert.equal((r.imagemLixeira?.[0] as { id: string }).id, 'nova');
+  });
+
+  it('restaurar com índice inválido não mexe', () => {
+    const e = { imagem: img('a'), imagemLixeira: [] as never[] };
+    assert.deepEqual(restaurarImagemDaReciclagem(e, 3), e);
+  });
+
+  it('apagar definitivo remove só essa', () => {
+    const r = purgarImagemDaReciclagem(
+      { imagemLixeira: [{ ...img('a'), eliminadaEm: 1 }, { ...img('b'), eliminadaEm: 2 }] }, 0,
+    );
+    assert.equal(r.imagemLixeira?.length, 1);
+    assert.equal((r.imagemLixeira?.[0] as { id: string }).id, 'b');
+  });
+
+  it('conta as imagens na reciclagem de várias entradas', () => {
+    assert.equal(contarImagensNaReciclagem([
+      { imagemLixeira: [img('a')] }, { imagem: img('b') }, { imagemLixeira: [img('c'), img('d')] },
+    ]), 3);
   });
 });

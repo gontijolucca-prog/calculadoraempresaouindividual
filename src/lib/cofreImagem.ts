@@ -148,3 +148,66 @@ export function nomeFicheiroImagem(titulo: string, mime = 'image/jpeg'): string 
     .toLowerCase() || 'mapa-codigos';
   return `${base}.${mime === 'image/png' ? 'png' : 'jpg'}`;
 }
+
+/**
+ * Reciclagem de imagens do cofre — pura e testável.
+ *
+ * Eliminar uma imagem nunca apaga: move-a para `imagemLixeira` da mesma
+ * entrada, com a data de eliminação. Restaurar repõe (se já houver outra
+ * imagem ativa, esta passa também para a reciclagem — nada se perde).
+ * Apagar definitivo remove mesmo.
+ */
+export interface ImagemGuardada {
+  bytes?: number;
+  eliminadaEm?: number;
+}
+
+export interface EntradaComReciclagem {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  imagem?: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  imagemLixeira?: any[];
+}
+
+/** Eliminar = mover a imagem ativa para a reciclagem, com data. */
+export function retirarImagemParaReciclagem<E extends EntradaComReciclagem>(
+  entrada: E,
+  agora: number = Date.now(),
+): E {
+  if (!entrada.imagem) return entrada;
+  const reciclada = { ...entrada.imagem, eliminadaEm: agora };
+  return {
+    ...entrada,
+    imagem: undefined,
+    imagemLixeira: [...(entrada.imagemLixeira ?? []), reciclada],
+  };
+}
+
+/** Restaurar = a imagem da reciclagem volta a ativa; a ativa (se houver) é guardada. */
+export function restaurarImagemDaReciclagem<E extends EntradaComReciclagem>(
+  entrada: E,
+  indice: number,
+  agora: number = Date.now(),
+): E {
+  const lista = entrada.imagemLixeira ?? [];
+  if (indice < 0 || indice >= lista.length) return entrada;
+  const { eliminadaEm: _removida, ...restaurada } = lista[indice] as Record<string, unknown>;
+  const lixeira = lista.filter((_, i) => i !== indice);
+  if (entrada.imagem) lixeira.push({ ...entrada.imagem, eliminadaEm: agora });
+  return { ...entrada, imagem: restaurada, imagemLixeira: lixeira };
+}
+
+/** Apagar definitivo = remover da reciclagem, sem recuperação. */
+export function purgarImagemDaReciclagem<E extends EntradaComReciclagem>(
+  entrada: E,
+  indice: number,
+): E {
+  const lista = entrada.imagemLixeira ?? [];
+  if (indice < 0 || indice >= lista.length) return entrada;
+  return { ...entrada, imagemLixeira: lista.filter((_, i) => i !== indice) };
+}
+
+/** Quantas imagens eliminadas há na reciclagem de uma lista de entradas. */
+export function contarImagensNaReciclagem<E extends EntradaComReciclagem>(lista: E[]): number {
+  return lista.reduce((n, e) => n + (e.imagemLixeira?.length ?? 0), 0);
+}

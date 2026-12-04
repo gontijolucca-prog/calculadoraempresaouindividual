@@ -75,3 +75,4 @@ for f in src/lib/*.test.ts src/lib/deck/*.test.ts functions/*.test.ts; do node -
 | 41 | Cofre no telemóvel tem os mesmos campos do desktop; "Limpar vazias" exige permissão | `Gabinete.tsx` | verificação no browser |
 | 42 | Quota de imagens conta o base64 guardado; falha de quota mostra erro em vez de perder dados | `Gabinete.tsx`, `storage.ts`, `gabinete.ts` | `cofreImagem.test.ts` |
 | 43 | Duplicados fundem-se sozinhos (sem botões): grupos fortes do gabinete e da carteira ao abrir; cópias do cofre escondidas na lista | `Gabinete.tsx`, `EmpresasList.tsx` | verificação no browser + `fantasmas.test.ts`, `empresasDedupe.test.ts` |
+| 44 | Imagem gere-se no painel (adicionar/substituir/eliminar sem Editar); eliminadas vão para a reciclagem do cofre (restaurar/apagar) | `Gabinete.tsx`, `lib/cofreImagem.ts` | `cofreImagem.test.ts` + verificação no browser |

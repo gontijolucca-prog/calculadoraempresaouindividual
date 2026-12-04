@@ -755,6 +755,8 @@ export interface CofreImagem {
   height?: number;
   nome?: string;
   updatedAt: number;
+  /** Quando está na reciclagem: quando foi eliminada. Ausente = imagem ativa. */
+  eliminadaEm?: number;
 }
 
 export interface CofreEntrada {
@@ -772,6 +774,9 @@ export interface CofreEntrada {
   cipher?: CofreCipher;
   /** Mapa de códigos/fotografia cifrada, consultável no cofre. */
   imagem?: CofreImagem;
+  /** Reciclagem de imagens desta entrada: eliminar move para aqui em vez de
+   *  apagar. Restaurar repõe; apagar definitivo remove. */
+  imagemLixeira?: CofreImagem[];
   // audit sem expor segredo
   createdAt: number;
   updatedAt: number;
@@ -1163,6 +1168,8 @@ function isCofreVazia(e: CofreEntrada): boolean {
     if (v && v !== '—' && v !== '-' && v !== '...') return false;
   }
   // Uma entrada só com imagem (mapa de códigos sem password) não está vazia.
+  // Uma entrada com reciclagem também não: a lixeira só se limpa na reciclagem.
+  if (Array.isArray(o.imagemLixeira) && o.imagemLixeira.length > 0) return false;
   return !o.cipher && !o.imagem;
 }
 export function listCofreVazias(): CofreEntrada[] {

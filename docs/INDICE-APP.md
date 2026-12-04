@@ -65,6 +65,8 @@ Serve para testar sem esquecer nenhum sítio.
 13. Imagem/mapa de códigos: escolher fotografia, ver pré-visualização, guardar cifrada, ampliar e descarregar.
 14. Entrada só com imagem (sem password): guardar, consultar e não aparece em “Limpar vazias”.
 15. Substituir/remover a imagem sem reescrever a password.
+16. Imagem direta no painel (sem entrar em Editar): adicionar, substituir e eliminar.
+17. Reciclagem na página do cofre: restaurar ou apagar definitivamente.
 
 ## 5. Guias (“Aprender esta página”)
 
@@ -113,7 +115,7 @@ em contabilista). Código: `lib/permissions.ts`; teste: `permissions.test.ts`.
 
 ## 8. Invariantes e QA
 
-- **`docs/QA-LOGICA.md`** — 42 regras que a app tem de cumprir, com o teste de
+- **`docs/QA-LOGICA.md`** — 44 regras que a app tem de cumprir, com o teste de
   cada uma e o que ainda aguarda a contabilista.
 - **`docs/QA-GUIAS.md`** — como verificar os 106 passos dos 31 guias.
 - **`docs/QA-FANTASMAS.md`** — teste de integração `qa-merge.html` (clientes
