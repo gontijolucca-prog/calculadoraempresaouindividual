@@ -35,6 +35,9 @@ a regra for quebrada. Correr tudo: `npm test` (ou `npx tsc --noEmit` primeiro).
 | 28 | Financiamento: desembolso e capital com IVA; custo líquido = bruto − IVA recuperado | `lib/viaturasFinanciamento.ts` | `viaturasFinanciamento.test.ts` |
 | 29 | PPC = 80% do IRS do ano (não 25%) e dependentes abatem ao IRS do gerente | `lib/fiscal.ts` | `fiscal.test.ts` (A, J) |
 | 30 | Mínimo de existência (14×SMN + dependentes) limita o IRS anual do salário | `lib/salario.ts` | `salario.test.ts` (I) |
+| 31 | Empresas com o **mesmo nome** e NIFs diferentes são o mesmo cliente (pessoas com o mesmo nome e NIFs diferentes não) | `lib/mapaClientes.ts`, `lib/empresasDedupe.ts` | `mapaClientes.test.ts`, `empresasDedupe.test.ts` |
+| 32 | Antes de fundir, tarefas/obrigações/cofre das cópias já aparecem na ficha que fica, e as obrigações ativas são a união das cópias | `resolverClientesEmRegistos`, `unirObrigacoesAtivas` | `mapaClientes.test.ts` |
+| 33 | Ao fundir NIFs diferentes, o NIF alternativo fica registado (`nifsAlternativos` + nota) — nunca desaparece sem rasto | `fundirFichas`, `juntarEmpresas` | `gabineteMerge.test.ts`, `empresasDedupe.test.ts` |
 
 ## O que ainda depende da contabilista
 

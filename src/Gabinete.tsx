@@ -36,7 +36,7 @@ import { imprimirElemento } from './lib/printElement';
 // Cofre simples (sem cifra) — Firestore só visível pela própria conta (gabinete/{uid}/cofre/*)
 import GuiaSugestao from './components/GuiaSugestao';
 import { gruposCofreDuplicadas } from './lib/cofreDedupe';
-import { clientesUnicos, filtrarClientesBase, nomeGestor, resolverClientesEmRegistos } from './lib/mapaClientes';
+import { clientesUnicos, filtrarClientesBase, nomeGestor, resolverClientesEmRegistos, unirObrigacoesAtivas } from './lib/mapaClientes';
 import { alternarId, gruposFantasmaSemSenha, filtrarLinhasObrigacao } from './lib/obrigacoesUi';
 import { rotuloAcesso, urlCurto } from './lib/cofreRotulos';
 import { filtrarCofre } from './lib/cofreFiltro';
@@ -122,9 +122,17 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
   // Mapas: todos os clientes ou só o que está a trabalhar.
   const mapasComAmbito = tab === 'dashboard' || tab === 'mapa-controlo' || tab === 'mapa-rh' || tab === 'obrigacoes';
   const soClienteAtivo = ambitoMapas === 'ativo' && !!activeClienteId;
+  // Os mapas mostram as obrigações ativas de TODAS as cópias antes de fundir.
+  const clientesMapasBase = useMemo(() => {
+    const porManter = new Map<string, (typeof unicosG.grupos)[number]>(unicosG.grupos.map(g => [g.manter.id, g] as const));
+    return clientesVisiveis.map(c => {
+      const g = porManter.get(c.id);
+      return g ? unirObrigacoesAtivas(c, g.apagar) : c;
+    });
+  }, [clientesVisiveis, unicosG]);
   const clientesMapas = useMemo(
-    () => (soClienteAtivo ? clientesVisiveis.filter((c) => c.id === activeClienteId) : clientesVisiveis),
-    [clientesVisiveis, soClienteAtivo, activeClienteId],
+    () => (soClienteAtivo ? clientesMapasBase.filter((c) => c.id === activeClienteId) : clientesMapasBase),
+    [clientesMapasBase, soClienteAtivo, activeClienteId],
   );
   const tarefasMapas = soClienteAtivo ? tarefas : tarefasRaw;
   const obrigacoesMapas = soClienteAtivo ? obrigacoes : obrigacoesRaw;

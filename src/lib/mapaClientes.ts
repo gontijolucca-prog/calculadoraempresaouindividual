@@ -145,6 +145,20 @@ export function nomeGestor(colabs: { id: string; nome?: string }[], id?: string)
 }
 
 /**
+ * Antes de fundir, os mapas têm de mostrar as obrigações ativas de todas as
+ * cópias. Se uma delas não tem lista (= todas), o cliente sintético também não
+ * tem; caso contrário, une as listas sem repetir.
+ */
+export function unirObrigacoesAtivas<T extends GabineteCliente>(manter: T, copias: T[]): T {
+  const todos = [manter, ...copias];
+  if (todos.some((c) => !c.obrigacoesAtivas)) {
+    return { ...manter, obrigacoesAtivas: undefined };
+  }
+  const ativas = [...new Set(todos.flatMap((c) => c.obrigacoesAtivas || []))];
+  return { ...manter, obrigacoesAtivas: ativas };
+}
+
+/**
  * Registos guardados com o id de uma cópia passam a apontar para a ficha que
  * fica. Assim, esconder a cópia não faz desaparecer as tarefas/obrigações dos
  * mapas antes de o utilizador fundir.

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { clientesUnicos, filtrarClientesBase, nifDigitos, nomeGestor, ordenarClientes, resolverClientesEmRegistos } from './mapaClientes';
+import { clientesUnicos, filtrarClientesBase, nifDigitos, nomeGestor, ordenarClientes, resolverClientesEmRegistos, unirObrigacoesAtivas } from './mapaClientes';
 import type { GabineteCliente } from './gabinete';
 
 const cli = (o: Partial<GabineteCliente> & { id: string; nome: string }): GabineteCliente => ({
@@ -284,5 +284,23 @@ describe('mapaClientes — registos com id de cópia', () => {
   it('sem mapa devolve a mesma lista (sem copiar)', () => {
     const lista = [{ id: 't1', clienteId: 'ghost' }];
     assert.equal(resolverClientesEmRegistos(lista, new Map()), lista);
+  });
+});
+
+describe('mapaClientes — obrigações ativas antes de fundir', () => {
+  it('une as listas das cópias', () => {
+    const r = unirObrigacoesAtivas(
+      cli({ id: 'a', obrigacoesAtivas: ['iva'] } as never),
+      [cli({ id: 'b', obrigacoesAtivas: ['iva', 'ss'] } as never)],
+    );
+    assert.deepEqual(r.obrigacoesAtivas, ['iva', 'ss']);
+  });
+
+  it('se uma cópia não tem lista (= todas), o resultado é todas', () => {
+    const r = unirObrigacoesAtivas(
+      cli({ id: 'a', obrigacoesAtivas: ['iva'] } as never),
+      [cli({ id: 'b' } as never)],
+    );
+    assert.equal(r.obrigacoesAtivas, undefined);
   });
 });
