@@ -37,8 +37,9 @@ export function seedEnqFromSaft(emp: EmpresaRecord | null | undefined, profile: 
   // ── Rendimentos por natureza ──
   const vendas = r2(n(pv.rai_711) + n(pv.rai_712));
   const prest72 = r2(n(pv.rai_72));
-  const subsidiosExploracao = r2(n(pv.rai_75)); // subsídios à exploração — coef. 0,30
-  const restantes = r2(n(pv.rai_78));           // outros rendimentos — coef. 0,10
+  // Subsídios e outros: 74 + 75 + 76 + 77 + 78 + 79 (só 75/78 iam para o mapa).
+  const subsidiosExploracao = r2(n(pv.rai_74) + n(pv.rai_75) + n(pv.rai_76) + n(pv.rai_77) + n(pv.rai_78) + n(pv.rai_79));
+  const restantes = 0;
   const servProf151 = profile?.atividadePrincipal ? coefFromProfile(profile.atividadePrincipal) === 0.75 : false;
   if (vendas || prest72 || subsidiosExploracao || restantes) {
     seed.rend = {
@@ -50,7 +51,7 @@ export function seedEnqFromSaft(emp: EmpresaRecord | null | undefined, profile: 
     };
     if (vendas) preenchidos.push('vendas (contas 711/712)');
     if (prest72) preenchidos.push(`prestações de serviços (72) → ${servProf151 ? 'art. 151.º (atividade do perfil)' : 'outros serviços'}`);
-    if (restantes) preenchidos.push('subsídios e outros rendimentos (75/78)');
+    if (subsidiosExploracao) preenchidos.push('subsídios e outros rendimentos (74–79)');
     // O SAF-T é do exercício anterior — serve de base às validações de elegibilidade.
     seed.faturacaoAnoAnterior = r2(vendas + prest72 + subsidiosExploracao + restantes);
     preenchidos.push('faturação do ano anterior (total do SAF-T)');
@@ -64,7 +65,9 @@ export function seedEnqFromSaft(emp: EmpresaRecord | null | undefined, profile: 
   }
 
   // ── Tributações autónomas: motor do Previsão (sem duplicar fórmulas) ──
-  if (n(pv.ta_representacao) || n(pv.ta_ajadasCusto) || n(pv.ta_despNaoDocPrincipal) || (pv.viaturas?.length ?? 0) > 0) {
+  // Viaturas: o parser guarda em profile.veiculos (não em previsa.viaturas).
+  const viaturasSaft = (profile as unknown as { veiculos?: unknown[] } | undefined)?.veiculos ?? [];
+  if (n(pv.ta_representacao) || n(pv.ta_ajadasCusto) || n(pv.ta_despNaoDocPrincipal) || (pv.viaturas?.length ?? 0) > 0 || viaturasSaft.length > 0) {
     const ta = calculate({ ...defaultPreviSaState(), ...pv }).taTotal;
     if (ta > 0) {
       seed.taManual = r2(ta);

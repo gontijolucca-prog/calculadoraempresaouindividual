@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { clientesUnicos, filtrarClientesBase, nifDigitos, nomeGestor, ordenarClientes, resolverClientesEmRegistos, unirObrigacoesAtivas } from './mapaClientes';
+import { clientesUnicos, filtrarClientesBase, nifDigitos, nomeGestor, ordenarClientes, resolverClientesEmRegistos, unirObrigacoesAtivas, semRegistosApagados } from './mapaClientes';
 import type { GabineteCliente } from './gabinete';
 
 const cli = (o: Partial<GabineteCliente> & { id: string; nome: string }): GabineteCliente => ({
@@ -302,5 +302,22 @@ describe('mapaClientes — obrigações ativas antes de fundir', () => {
       [cli({ id: 'b' } as never)],
     );
     assert.equal(r.obrigacoesAtivas, undefined);
+  });
+});
+
+describe('mapaClientes — registos de fichas apagadas', () => {
+  it('esconde o que aponta para fichas na Lixeira, mantém o resto', () => {
+    const lista = [
+      { id: 't1', clienteId: 'c1' },
+      { id: 't2', clienteId: 'c2' },
+      { id: 't3' },
+    ];
+    const r = semRegistosApagados(lista, new Set(['c1']));
+    assert.deepEqual(r.map(x => x.id), ['t2', 't3']);
+  });
+
+  it('sem apagados devolve a mesma lista', () => {
+    const lista = [{ id: 't1', clienteId: 'c1' }];
+    assert.equal(semRegistosApagados(lista, new Set()), lista);
   });
 });

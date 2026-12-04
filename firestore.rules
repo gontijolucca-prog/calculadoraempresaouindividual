@@ -100,9 +100,25 @@ service cloud.firestore {
         && request.auth.uid == request.resource.data.ownerUid
         && (gabineteId == request.auth.uid || gabineteId.matches('^gab_[a-z0-9]{8,}$'));
       // Só o dono/admin altera a equipa. Auto-adesão por link foi removida.
+      // members/customRoles só mudam com cargo atual 'admin' (ou dono): sem
+      // isto, um cargo personalizado com 'gerir-equipa' promovia-se a si
+      // próprio a admin ou atribuía-se permissões (escalada de privilégios).
       allow update: if request.auth != null && (
         souDonoDoGabinete(gabineteId)
-        || (souAdminDoGabinete(gabineteId) && request.resource.data.ownerUid == resource.data.ownerUid)
+        || (souAdminDoGabinete(gabineteId)
+          && request.resource.data.ownerUid == resource.data.ownerUid
+          && (
+            request.resource.data.members == resource.data.members
+            || (request.auth.uid == resource.data.ownerUid
+              || gabRole(gabineteId) == 'admin')
+          )
+          && (
+            !('customRoles' in request.resource.data)
+            || request.resource.data.customRoles == resource.data.get('customRoles', {})
+            || (request.auth.uid == resource.data.ownerUid
+              || gabRole(gabineteId) == 'admin')
+          )
+        )
       );
       allow delete: if request.auth != null && request.auth.uid == resource.data.ownerUid;
     }

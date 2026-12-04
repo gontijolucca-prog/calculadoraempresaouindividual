@@ -8,7 +8,7 @@
  * que o editor usa — para o papel e o ecrã dizerem o mesmo número.
  */
 import type { OfficeSettings } from './officeSettings';
-import type { HonorariosConfig } from './honorarios';
+import { PRAZO_ALTERACAO_DIAS, type HonorariosConfig } from './honorarios';
 import { pricingFor, type DeckCliente } from './deck/build';
 
 export const GAMA_URL = 'https://gamma.app/create';
@@ -75,7 +75,7 @@ export function buildGamaPrompt(
   linhas.push('## Investimento');
   linhas.push(preco.subtitle);
   for (const item of preco.items) linhas.push(`- ${item.label}: ${item.value}`);
-  linhas.push('IVA à taxa legal em vigor. 60 dias de aviso prévio para alterações.');
+  linhas.push(`IVA à taxa legal em vigor. ${PRAZO_ALTERACAO_DIAS} dias de aviso prévio para alterações.`);
   linhas.push('');
 
   linhas.push('## Plano de arranque (90 dias)');

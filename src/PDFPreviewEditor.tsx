@@ -71,11 +71,11 @@ function brandFromOffice(office?: OfficeSettings): Brand {
     };
   }
   return {
-    color: C.blue,
+    color: o!.corPrimaria || C.blue,
     name: o!.nome || 'Estudo 360',
     subtitleShort: o!.tipo === 'sociedade' ? 'Sociedade de Contabilidade' : 'Contabilidade Certificada',
     subtitleLong: o!.tipo === 'sociedade' ? 'Sociedade de Contabilidade Certificada' : 'Contabilista Certificado',
-    logoDataUrl: null,
+    logoDataUrl: o!.logoDataUrl || null,
   };
 }
 
@@ -85,7 +85,7 @@ function brandFromOffice(office?: OfficeSettings): Brand {
 function BrandLogo({ brand, width, height }: { brand: Brand; width: number; height: number }) {
   return (
     <img
-      src="/logo.svg"
+      src={brand.logoDataUrl || '/logo.svg'}
       alt=""
       style={{ width, height, objectFit: 'contain', display: 'block' }}
     />

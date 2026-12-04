@@ -42,7 +42,7 @@ function args(over: Partial<Parameters<typeof prepararEmpresaSAFT>[0]> = {}) {
     id: 'emp_1',
     fileName: 'cliente.xml',
     text: XML,
-    result: mkResult({ nomeCliente: 'Atlântico Lda', nif: '123 456 789' }),
+    result: mkResult({ nomeCliente: 'Atlântico Lda', nif: '518 123 456' }),
     existentes: new Set<string>(),
     now: NOW,
     orcamentoXml: LOTE_SAFT_XML_BUDGET,
@@ -57,8 +57,8 @@ describe('prepararEmpresaSAFT', () => {
     const d = prepararEmpresaSAFT(args());
     if (d.tipo !== 'criada') assert.fail(`esperava criada, veio ${d.tipo}`);
     assert.equal(d.nome, 'Atlântico Lda');
-    assert.equal(d.nif, '123456789');
-    assert.equal(d.empresa.nif, '123456789');
+    assert.equal(d.nif, '518123456');
+    assert.equal(d.empresa.nif, '518123456');
     assert.equal(d.empresa.createdAt, NOW);
     assert.equal(d.empresa.saftFileName, 'cliente.xml');
     assert.equal(d.empresa.saftImportedAt, NOW);
@@ -80,12 +80,12 @@ describe('prepararEmpresaSAFT', () => {
 
   it('NIF já na carteira → repetida, sem criar', () => {
     const d = prepararEmpresaSAFT(args({
-      result: mkResult({ nomeCliente: 'Repetida Lda', nif: '123456789' }),
-      existentes: new Set(['123456789']),
+      result: mkResult({ nomeCliente: 'Repetida Lda', nif: '518 123 456' }),
+      existentes: new Set(['518123456']),
     }));
     assert.equal(d.tipo, 'repetida');
     if (d.tipo !== 'repetida') return;
-    assert.equal(d.nif, '123456789');
+    assert.equal(d.nif, '518123456');
     assert.equal(d.nome, 'Repetida Lda');
   });
 
@@ -124,5 +124,32 @@ describe('prepararEmpresaSAFT', () => {
     assert.equal(d.empresa.profile.contabilidadeAbertura?.caixaDepositos, 111);
     assert.equal(d.empresa.previsa?.volumeNegocios, 12345);
     assert.equal(d.empresa.previsa?.nif, '');
+  });
+});
+
+describe('prepararEmpresaSAFT — sem NIF', () => {
+  it('mesmo nome normalizado (pontuação diferente) é repetida', () => {
+    const d = prepararEmpresaSAFT(args({
+      result: mkResult({ nomeCliente: 'Atlântico, Lda' }),
+      nomesExistentes: new Set(['atlantico lda']),
+    }));
+    assert.equal(d.tipo, 'repetida');
+  });
+
+  it('nome diferente sem NIF cria', () => {
+    const d = prepararEmpresaSAFT(args({
+      result: mkResult({ nomeCliente: 'Outro Cliente, Lda' }),
+      nomesExistentes: new Set(['atlantico lda']),
+    }));
+    if (d.tipo !== 'criada') assert.fail(`esperava criada, veio ${d.tipo}`);
+  });
+
+  it('NIF de preenchimento não dedupica por NIF (vai por nome)', () => {
+    const d = prepararEmpresaSAFT(args({
+      result: mkResult({ nomeCliente: 'X Lda', nif: '999999990' }),
+      existentes: new Set(['999999990']),
+    }));
+    if (d.tipo !== 'criada') assert.fail(`esperava criada, veio ${d.tipo}`);
+    assert.equal(d.nif, '');
   });
 });

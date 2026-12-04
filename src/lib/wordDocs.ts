@@ -143,9 +143,12 @@ function drLinhas(p: PreviSaState) {
   const operacional = ebitda - deprec;
   const jurosObtidos = p.rai_79;
   const jurosSuportados = p.rai_69;
-  const rai = operacional + jurosObtidos - jurosSuportados;
+  const raiCalc = operacional + jurosObtidos - jurosSuportados;
+  // Sem "calcular RAI", vale o RAI manual do Modelo 22 (c701) — igual ao Previsão.
+  const raiManual = !p.useRaiCalc && Number.isFinite(p.c701_rai) && (p.c701_rai as number) !== 0;
+  const rai = raiManual ? (p.c701_rai as number) : raiCalc;
   return { vendas, subsidios, trabProprios, cmvCmc, fse, pessoal, imparidade, provisoes,
-    outrosRend, outrosGastos, ebitda, deprec, operacional, jurosObtidos, jurosSuportados, rai };
+    outrosRend, outrosGastos, ebitda, deprec, operacional, jurosObtidos, jurosSuportados, rai, raiManual };
 }
 
 // ─── Embrulho Word-HTML ───────────────────────────────────────────────────────
@@ -266,6 +269,7 @@ export function buildDemonstracaoResultados(emp: EmpresaRecord, office: OfficeSe
   const c = ctx(emp, office);
   const d = drLinhas(c.prev);
   const { valor: imposto, estimado: impostoEst } = impostoPeriodo(c);
+  const raiNota = (d as { raiManual?: boolean }).raiManual ? ' <span class="meta">(RAI manual do Modelo 22)</span>' : '';
   const liquido = cv(c.cont, 'resultadoLiquido') ?? (imposto != null && Number.isFinite(d.rai) ? d.rai - imposto : null);
   const margemLiquida = d.vendas > 0 && liquido != null ? (liquido / d.vendas) * 100 : null;
   const r = (label: string, v: number | null, opts: { tot?: boolean; ind?: boolean } = {}) =>
@@ -274,7 +278,7 @@ export function buildDemonstracaoResultados(emp: EmpresaRecord, office: OfficeSe
 <div class="kpis">
   <div class="kpi"><small>Vendas e servi&ccedil;os</small><strong>${val(d.vendas) || '&mdash;'}</strong></div>
   <div class="kpi"><small>EBITDA</small><strong>${val(d.ebitda) || '&mdash;'}</strong></div>
-  <div class="kpi"><small>Resultado antes de impostos</small><strong>${val(d.rai) || '&mdash;'}</strong></div>
+  <div class="kpi"><small>Resultado antes de impostos</small><strong>${val(d.rai) || '&mdash;'}</strong>${raiNota}</div>
   <div class="kpi"><small>Resultado l&iacute;quido</small><strong>${val(liquido) || '&mdash;'}</strong></div>
 </div>
 ${barras([
@@ -301,7 +305,7 @@ ${r('Gastos / revers&otilde;es de deprecia&ccedil;&atilde;o e de amortiza&ccedil
 ${r('Total resultado operacional (antes de gastos de financiamento e impostos)', d.operacional, { tot: true })}
 ${r('Juros e rendimentos similares obtidos', d.jurosObtidos)}
 ${r('Juros e gastos similares suportados', d.jurosSuportados ? -d.jurosSuportados : null)}
-${r('Total resultado antes de impostos', d.rai, { tot: true })}
+${r(`Total resultado antes de impostos${(d as { raiManual?: boolean }).raiManual ? ' (manual)' : ''}`, d.rai, { tot: true })}
 ${r('Imposto sobre o rendimento do per&iacute;odo', imposto != null ? -imposto : null)}
 ${r('Total resultado l&iacute;quido do per&iacute;odo', liquido, { tot: true })}
 </table>
@@ -387,7 +391,9 @@ export function buildAlteracoesCapitalProprio(emp: EmpresaRecord, office: Office
   const capital = cv(c.cont, 'capitalRealizado') ?? c.emp.profile?.societaria?.capitalSocial ?? null;
   const reservasRT = cv(c.cont, 'reservasResultadosTransitados');
   const outras = cv(c.cont, 'outrasVariacoesCapital');
-  const rl = resultadoLiquido(c).valor;
+  const rlRes = resultadoLiquido(c);
+  const rl = rlRes.valor;
+  const rlNota = rlRes.estimado ? ' <span class="meta">(estimativa Previsão — confirmar no fecho)</span>' : '';
   // Posição no INÍCIO do período: APENAS saldos de abertura do SAF-T (= fecho
   // do ano anterior). Sem abertura fica traço — copiar o fecho para o início
   // implicaria "zero movimentos no período", o que seria contabilisticamente
@@ -426,7 +432,7 @@ export function buildAlteracoesCapitalProprio(emp: EmpresaRecord, office: Office
 ${head}
 ${row(`Posi&ccedil;&atilde;o no in&iacute;cio do per&iacute;odo ${c.ano}`, inicio, anyData)}
 ${row('Altera&ccedil;&otilde;es no per&iacute;odo', {})}
-${row('Resultado l&iacute;quido do per&iacute;odo', { 9: rl }, rl != null)}
+${row('Resultado l&iacute;quido do per&iacute;odo' + rlNota, { 9: rl }, rl != null)}
 ${row('Opera&ccedil;&otilde;es com detentores de capital', {})}
 ${row(`Posi&ccedil;&atilde;o no fim do per&iacute;odo ${c.ano}`, fim, anyData)}
 </table>
@@ -445,7 +451,9 @@ function buildBalancoBody(c: Ctx, comQuebra = true): string {
   const inv = cv(k, 'inventarios'), cli = cv(k, 'clientes'), eoepA = cv(k, 'estadoOutrosAtivo'),
         outrosA = cv(k, 'outrosAtivosCorrentes'), caixa = cv(k, 'caixaDepositos');
   const cap = cv(k, 'capitalRealizado'), resRT = cv(k, 'reservasResultadosTransitados'), outrasV = cv(k, 'outrasVariacoesCapital');
-  const rl = resultadoLiquido(c).valor;
+  const rlResB = resultadoLiquido(c);
+  const rl = rlResB.valor;
+  const rlNotaB = rlResB.estimado ? ' <span class="meta">(estimativa Previsão)</span>' : '';
   const fin = cv(k, 'financiamentosObtidos'), forn = cv(k, 'fornecedores'), eoepP = cv(k, 'estadoOutrosPassivo'), outrosP = cv(k, 'outrosPassivos');
   const anyAsset = [aft, intang, invFin, inv, cli, eoepA, outrosA, caixa].some(x => x != null);
   const anyCP = [cap, resRT, rl, outrasV].some(x => x != null);
@@ -492,7 +500,7 @@ ${bsec('Capital pr&oacute;prio')}
 ${brow('Capital realizado', cap, false, capA)}
 ${brow('Reservas e resultados transitados', resRT, false, resRTA)}
 ${brow('Outras varia&ccedil;&otilde;es no capital pr&oacute;prio', outrasV, false, outrasVA)}
-${brow('Resultado l&iacute;quido do per&iacute;odo', rl, false, rlA)}
+${brow('Resultado l&iacute;quido do per&iacute;odo' + rlNotaB, rl, false, rlA)}
 ${brow('Total do capital pr&oacute;prio', totalCP, true, totalCPA)}
 ${bsec('Passivo')}
 ${brow('Financiamentos obtidos', fin, false, finA)}
@@ -556,6 +564,8 @@ ${row('Ativo', 'Ativos intang&iacute;veis', cv(k, 'ativoIntangivel'))}
 ${row('Ativo', 'Investimentos financeiros', cv(k, 'investimentosFinanceiros'))}
 ${row('Ativo', 'Invent&aacute;rios', cv(k, 'inventarios'))}
 ${row('Ativo', 'Clientes', cv(k, 'clientes'))}
+${row('Ativo', 'Estado e outros entes p&uacute;blicos (ativo)', cv(k, 'estadoOutrosAtivo'))}
+${row('Ativo', 'Outros ativos correntes', cv(k, 'outrosAtivosCorrentes'))}
 ${row('Ativo', 'Caixa e dep&oacute;sitos', cv(k, 'caixaDepositos'))}
 ${row('Balan&ccedil;o', 'Total do ativo', totalAtivo || null)}
 ${row('Capital pr&oacute;prio', 'Capital realizado', cv(k, 'capitalRealizado'))}
@@ -601,6 +611,13 @@ ${row('Fluxos', 'Pagamentos de financiamento', pagFin ? -pagFin : null)}
 ${row('Fluxos', 'Atividades de financiamento', fluxoFin)}
 ${row('Fluxos', 'Varia&ccedil;&atilde;o de caixa', variacaoCaixa)}
 ${row('Fluxos', 'Caixa no fim do per&iacute;odo', caixaFim)}
+${(() => {
+  const caixaIni = cv(c.contAb, 'caixaDepositos');
+  if (caixaFim == null || caixaIni == null) return '';
+  const esperada = caixaIni + variacaoCaixa;
+  if (Math.abs(esperada - caixaFim) < 0.005) return '';
+  return `<tr><td colspan="3" class="meta">Nota: a varia&ccedil;&atilde;o apurada (${val(variacaoCaixa)}) não bate certo com a diferen&ccedil;a de saldos (${val(caixaFim - caixaIni)}) — há movimentos por explicar nos dados.</td></tr>`;
+})()}
 </table>
 <p class="meta">Nota: a s&iacute;ntese usa os mesmos dados das pe&ccedil;as detalhadas. Valores ausentes ficam assinalados e n&atilde;o s&atilde;o inventados.</p>
 ${assinaturas()}

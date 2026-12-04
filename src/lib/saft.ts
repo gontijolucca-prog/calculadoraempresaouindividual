@@ -1,6 +1,7 @@
 import type { ClientProfile, ContabilidadeData } from '../ClientProfile';
 import type { PreviSaState } from '../previSaState';
 import { repairMojibake } from './mojibake';
+import { nifIdentificavel } from './nif';
 
 export interface SAFTDetail {
   label: string;
@@ -461,8 +462,9 @@ export function parseSAFT(xmlText: string): SAFTParseResult {
   }
 
   // Territory from postal code + region
-  if (cpNumeric >= 9000 && cpNumeric <= 9399) previsa.territorio = 'madeira';
-  else if (cpNumeric >= 9400 && cpNumeric <= 9999) previsa.territorio = 'acores';
+  // Madeira = 9000–9499 (9400 é Porto Santo, não Açores); Açores = 9500–9999.
+  if (cpNumeric >= 9000 && cpNumeric <= 9499) previsa.territorio = 'madeira';
+  else if (cpNumeric >= 9500 && cpNumeric <= 9999) previsa.territorio = 'acores';
   else if (cpNumeric > 0) previsa.territorio = 'continental';
   if (regionTxt) {
     const r = regionTxt.toLowerCase();
@@ -942,7 +944,6 @@ export function parseSAFT(xmlText: string): SAFTParseResult {
   let cashVATCount = 0;
   let eacCodeDetected = '';
   let invoiceCountWithEAC = 0;
-  let salesNetIVA = { continental: 0, madeira: 0, acores: 0 };
 
   // Para detectar funcionários nos pagamentos
   let workerNifsCount = 0;
@@ -982,21 +983,27 @@ export function parseSAFT(xmlText: string): SAFTParseResult {
       if (!byType[invType]) byType[invType] = { count: 0, gross: 0, net: 0 };
       byType[invType].count++;
 
-      // NC (Nota Crédito) subtracts; the rest add. Cancelled invoices ignored.
+      // NC (Nota Crédito), TD (talão de devolução), DA/RE (devoluções/estornos)
+      // subtraem; ND e o resto somam. Anuladas ignoradas.
       let sign = 1;
-      if (invType === 'NC' || invType === 'ND') sign = invType === 'NC' ? -1 : 1;
+      if (['NC', 'TD', 'DA', 'RE'].includes(invType)) sign = -1;
+      else if (invType === 'ND') sign = 1;
       const effective = isCancelled ? 0 : net * sign;
-      byType[invType].gross += gross;
-      byType[invType].net   += effective;
-      if (!isCancelled) salesNetTotal += effective;
+      if (!isCancelled) {
+        byType[invType].gross += gross;
+        byType[invType].net   += effective;
+        salesNetTotal += effective;
+      }
 
       if (!isCancelled) {
         // Faturação por cliente (CustomerID, com fallback ao NIF se presente)
         const custId = text(inv, 'CustomerID') || text(inv, 'CustomerTaxID');
         if (custId) porCliente.set(custId, (porCliente.get(custId) ?? 0) + effective);
-        // Sazonalidade mensal
+        // Sazonalidade mensal — parse local (new Date("AAAA-MM-DD") é UTC e
+        // caía no dia/mês anterior em Portugal).
         const invDate = text(inv, 'InvoiceDate');
-        const mes = invDate ? new Date(invDate).getMonth() : NaN;
+        const mPartes = /^(\d{4})-(\d{2})-(\d{2})/.exec(invDate);
+        const mes = mPartes ? parseInt(mPartes[2], 10) - 1 : NaN;
         if (Number.isInteger(mes) && mes >= 0 && mes <= 11) porMes[mes] += effective;
         // IVA liquidado (total da fatura)
         ivaLiquidado += num(totals, 'TaxPayable') * sign;
@@ -1017,9 +1024,6 @@ export function parseSAFT(xmlText: string): SAFTParseResult {
         const taxCountry = text(taxEl, 'TaxCountryRegion');
         if (taxCode === 'NOR' || taxCode === 'INT' || taxCode === 'RED') hasNormalIVA = true;
         if (taxCode === 'ISE') hasISE = true;
-        if (taxCountry === 'PT-MA') salesNetIVA.madeira += num(lineEls[j], 'CreditAmount');
-        else if (taxCountry === 'PT-AC') salesNetIVA.acores += num(lineEls[j], 'CreditAmount');
-        else if (taxCountry === 'PT') salesNetIVA.continental += num(lineEls[j], 'CreditAmount');
         // IVA por taxa: base líquida da linha (crédito − débito p/ NC) × taxa
         if (!isCancelled) {
           const taxa = num(taxEl, 'TaxPercentage');
@@ -1078,17 +1082,19 @@ export function parseSAFT(xmlText: string): SAFTParseResult {
       filled.push('Regime de IVA (isento)');
       details.push({ group: 'Dados Fiscais', label: 'Regime de IVA', value: 'Isento (art.º 9.º CIVA)' });
     } else if (hasNormalIVA) {
-      profile.regimeIva = 'normal_mensal';
-      filled.push('Regime de IVA (normal)');
-      details.push({ group: 'Dados Fiscais', label: 'Regime de IVA', value: 'Regime Normal' });
+      // O SAF-T não prova periodicidade mensal (só VN ≥ 650k obriga); por
+      // omissão fica o trimestral — confirme na ficha se for mensal.
+      profile.regimeIva = 'normal_trimestral';
+      filled.push('Regime de IVA (normal trimestral — confirme se for mensal)');
+      details.push({ group: 'Dados Fiscais', label: 'Regime de IVA', value: 'Regime Normal (trimestral por omissão)' });
     }
 
     if (eacCodeDetected) {
-      profile.cae = eacCodeDetected;
-      filled.push('CAE');
+      // EAC (âmbito de certificação) não é CAE: não preencher o perfil para
+      // não sugerir a atividade errada. Fica só como referência.
       details.push({
         group: 'Dados Fiscais',
-        label: 'CAE (código atividade)',
+        label: 'EAC (âmbito de certificação — não é CAE)',
         value: `${eacCodeDetected}${invoiceCountWithEAC > 1 ? ` (em ${invoiceCountWithEAC} documentos)` : ''}`,
       });
     }
@@ -1241,7 +1247,16 @@ export function parseSAFT(xmlText: string): SAFTParseResult {
   // PROFILE population
   // ═════════════════════════════════════════════════════════════════
   if (companyName) { profile.nomeCliente = companyName; filled.push('Nome'); }
-  if (taxRegNr)    { profile.nif         = taxRegNr;    filled.push('NIF'); }
+  if (taxRegNr) {
+    // "Consumidor final" (999999990) e NIFs de teste não identificam ninguém:
+    // preencher criava empresas-fantasma na carteira.
+    if (nifIdentificavel(taxRegNr)) {
+      profile.nif = taxRegNr;
+      filled.push('NIF');
+    } else {
+      warnings.push(`NIF do SAF-T ("${taxRegNr}") inválido ou reservado — confirme o NIF antes de guardar.`);
+    }
+  }
   if (telephone)   { profile.telefone    = telephone;   filled.push('Telefone'); }
   if (email && email.includes('@')) { profile.email = email; filled.push('Email'); }
 
@@ -1271,19 +1286,16 @@ export function parseSAFT(xmlText: string): SAFTParseResult {
   }
 
   if (taxBasis === 'C' || taxBasis === 'L' || taxBasis === 'I') {
-    profile.tipoEntidade = 'lda';
     profile.regimeContabilidade = 'organizada';
-    if (taxBasis !== 'I') warnings.push(`TaxAccountingBasis "${taxBasis}" sugere contabilidade organizada — confirme o tipo de entidade`);
-    filled.push('Tipo de entidade', 'Regime de contabilidade');
+    if (taxBasis !== 'I') warnings.push(`TaxAccountingBasis "${taxBasis}" sugere contabilidade organizada — confirme o tipo de entidade na ficha`);
+    filled.push('Regime de contabilidade');
   } else if (taxBasis === 'S') {
-    profile.tipoEntidade = 'eni';
     profile.regimeContabilidade = 'simplificado';
-    filled.push('Tipo de entidade', 'Regime de contabilidade');
+    filled.push('Regime de contabilidade');
   } else if (taxBasis === 'F' || taxBasis === 'R' || taxBasis === 'T' || taxBasis === 'E') {
-    // Simplified billing — sem GL: provavelmente ENI
-    profile.tipoEntidade = 'eni';
+    // Simplified billing — sem GL. Não prova ENI (uma Lda também fatura assim).
     profile.regimeContabilidade = 'simplificado';
-    filled.push('Tipo de entidade', 'Regime de contabilidade');
+    filled.push('Regime de contabilidade');
   }
 
   if (period > 2000) {

@@ -12,6 +12,7 @@ import {
   type EmpresaRecord, type SimulationRecord,
 } from './lib/empresas';
 import { gruposDuplicadas } from './lib/empresasDedupe';
+import { nifAgrupavel } from './lib/nif';
 import { limparDuplicadas } from './lib/dedupeAcao';
 import { SIM_LABELS, type SimView } from './lib/simSummary';
 import { cn } from './lib/utils';

@@ -8,6 +8,7 @@
  */
 
 import type { TocCustomerDraft } from './toconline';
+import { nifAgrupavel } from './nif';
 
 export type TipoCliente = 'empresa' | 'particular' | 'outro' | 'sem-nif';
 
@@ -48,7 +49,7 @@ export function filtrarClientes(
   const digitos = filtros.digitos?.length ? new Set(filtros.digitos) : null;
   const loc = norm(filtros.localidade || '').trim();
   return lista.filter((c) => {
-    if (filtros.soNovos && c.nif && nifsExistentes.has(c.nif)) return false;
+    if (filtros.soNovos) { const dn = nifAgrupavel(c.nif) ?? ''; if (dn && nifsExistentes.has(dn)) return false; }
     if (tipos && !tipos.has(classificarNif(c.nif))) return false;
     if (digitos && !digitos.has(primeiroDigito(c.nif))) return false;
     if (loc && norm(c.localidade) !== loc) return false;
@@ -71,8 +72,9 @@ export function nifsDuplicados(lista: TocCustomerDraft[]): Set<string> {
   const vistos = new Set<string>();
   const dups = new Set<string>();
   for (const c of lista) {
-    if (!c.nif) continue;
-    if (vistos.has(c.nif)) dups.add(c.nif); else vistos.add(c.nif);
+    const dn = nifAgrupavel(c.nif) ?? '';
+    if (!dn) continue;
+    if (vistos.has(dn)) dups.add(dn); else vistos.add(dn);
   }
   return dups;
 }

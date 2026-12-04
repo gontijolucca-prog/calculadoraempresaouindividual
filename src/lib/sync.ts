@@ -14,6 +14,8 @@ export interface OutboxOp {
   path: string;
   docId: string;
   data?: unknown;
+  /** Gabinete ativo quando a operação foi enfileirada (evita escrever noutro). */
+  gabineteId?: string;
 }
 
 export interface SyncSnapshot {

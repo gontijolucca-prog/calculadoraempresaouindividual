@@ -4,7 +4,7 @@
  * preço vem de `pricingFor()` e o ajuste manual é registado no próprio deck.
  */
 import type { OfficeSettings } from '../officeSettings';
-import { calcularProposta, type HonorariosConfig } from '../honorarios';
+import { calcularProposta, PRAZO_ALTERACAO_DIAS, type HonorariosConfig } from '../honorarios';
 import { pricingFor, eur, type DeckCliente } from './build';
 import { newCardId, type DeckCard, type DeckDoc, type DeckTheme } from './types';
 
@@ -124,7 +124,7 @@ export function buildPropostaTailored(input: PropostaTailoredInput): DeckDoc {
       body: [
         mensalBase ? `Mensalidade de tabela: ${eur(mensalBase)}/mês.` : '',
         ajuste ? `Valor acordado: ${eur(mensalFinal)}/mês. ${ajusteTxt}` : '',
-        'IVA à taxa legal em vigor. 60 dias de aviso prévio para alterações.',
+        `IVA à taxa legal em vigor. ${PRAZO_ALTERACAO_DIAS} dias de aviso prévio para alterações.`,
       ].filter(Boolean).join(' '),
     },
     {

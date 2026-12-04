@@ -161,16 +161,18 @@ function limparPendentesAnteriores(path: string, id: string, ate: number): void 
 export function queueSet(path: string, id: string, data: unknown): void {
   beginWrite();
   const inicio = Date.now();
+  const gid = getGabineteOfficeId();
   safeSetDoc(path, id, data)
     .then(() => { endWrite(); limparPendentesAnteriores(path, id, inicio); })
-    .catch((e) => { endWrite(e); enqueueOp({ kind: 'set', path, docId: id, data }); });
+    .catch((e) => { endWrite(e); enqueueOp({ kind: 'set', path, docId: id, data, gabineteId: gid }); });
 }
 export function queueRemove(path: string, id: string): void {
   beginWrite();
   const inicio = Date.now();
+  const gid = getGabineteOfficeId();
   safeDeleteDoc(path, id)
     .then(() => { endWrite(); limparPendentesAnteriores(path, id, inicio); })
-    .catch((e) => { endWrite(e); enqueueOp({ kind: 'delete', path, docId: id }); });
+    .catch((e) => { endWrite(e); enqueueOp({ kind: 'delete', path, docId: id, gabineteId: gid }); });
 }
 
 /** Repete as operações pendentes da outbox. Devolve quantas ficaram resolvidas. */
@@ -179,7 +181,12 @@ export async function flushOutbox(): Promise<number> {
   if (ops.length === 0) { clearSyncError(); return 0; }
   let remaining = ops;
   let done = 0;
+  const ativo = getGabineteOfficeId();
   for (const op of ops) {
+    // Operação de outro gabinete (offline → troca de gabinete → online):
+    // fica na fila até voltar lá; escrever aqui poluiria outro gabinete.
+    const opGabinete = (op as { gabineteId?: string }).gabineteId;
+    if (opGabinete && opGabinete !== ativo) continue;
     beginWrite();
     try {
       if (op.kind === 'set') await safeSetDoc(op.path, op.docId, op.data);
@@ -190,9 +197,17 @@ export async function flushOutbox(): Promise<number> {
     } catch (e) {
       const code = (e as { code?: string })?.code || '';
       if (code === 'permission-denied' || code === 'invalid-argument') {
-        // Erro permanente: repetir a cada 45 s só queima quota. Descarta e avisa.
+        // Erro permanente: repetir a cada 45 s só queima quota. Descarta,
+        // avisa e repõe a coleção a partir do servidor para a UI não mentir.
         remaining = dropOp(remaining, op.id);
         endWrite(`Escrita recusada pelo servidor (${code}); operação removida da fila.`);
+        const col = op.path.split('/')[1];
+        if (col) {
+          try {
+            await fetchAll(col);
+            notificarAtualizacaoLocal(col);
+          } catch { /* offline: fica o cache */ }
+        }
       } else {
         remaining = bumpTries(remaining, op.id);
         endWrite(e);
@@ -1092,7 +1107,17 @@ function comCalendarioLocal(items: Obrigacao[]): Obrigacao[] {
   // registos de calendário antigos que já estejam no Firestore.
   const extras = locais.filter((o) => o.origem === 'calendario_fiscal');
   const baseSemCalendario = items.filter((o) => o.origem !== 'calendario_fiscal');
-  return extras.length ? [...baseSemCalendario, ...extras] : baseSemCalendario;
+  // Se o utilizador marcou/dispensou/apagou uma referência no servidor, isso
+  // vale mais do que o modelo estático: dispensar voltava a aparecer.
+  const fundo = items.filter((o) => o.origem === 'calendario_fiscal');
+  const finais = extras.map((e) => {
+    const srv = fundo.find((s) => s.id === e.id);
+    if (srv && ((srv.updatedAt || 0) > (e.updatedAt || 0) || srv.deletedAt || srv.estado === 'dispensada' || srv.estado === 'entregue')) return srv;
+    return e;
+  });
+  return finais.length || baseSemCalendario.length !== items.length
+    ? [...baseSemCalendario, ...finais]
+    : items;
 }
 
 // ─── CRUD — Cofre ────────────────────────────────────────────────────────────
@@ -1851,7 +1876,7 @@ export function mapTipoEntidadeCliente(t?: string): GabineteCliente['tipoEntidad
 }
 
 // Migração: cada EmpresaRecord vira GabineteCliente (one-off, idempotente por NIF)
-export async function migrarEmpresasParaGabinete(empresas: { id: string; nome: string; nif: string; empresaId?: string; profile?: { regimeIva?: string; tipoEntidade?: string } }[]): Promise<number> {
+export async function migrarEmpresasParaGabinete(empresas: { id: string; nome: string; nif: string; empresaId?: string; profile?: { regimeIva?: string; tipoEntidade?: string; email?: string; telefone?: string; morada?: string; codigoPostal?: string; localidade?: string; cae?: string; caeDescricao?: string; inicioAtividade?: number; regimeContabilidade?: string; nrFuncionarios?: number } }[]): Promise<number> {
   const existentes = listClientesCache();
   const nifsExistentes = new Set(existentes.map(c => (c.nif || '').replace(/\D/g, '')));
   const empresaIds = new Set(existentes.map(c => c.empresaId).filter(Boolean) as string[]);
@@ -1871,6 +1896,14 @@ export async function migrarEmpresasParaGabinete(empresas: { id: string; nome: s
       regimeIva,
       estado: 'ativo',
       empresaId,
+      email: e.profile?.email,
+      telefone: e.profile?.telefone,
+      municipio: e.profile?.localidade,
+      caes: e.profile?.cae,
+      caeDescricao: e.profile?.caeDescricao,
+      inicioAtividade: e.profile?.inicioAtividade,
+      regimeContab: e.profile?.regimeContabilidade === 'simplificado' ? 'simplificado'
+        : e.profile?.regimeContabilidade === 'organizada' ? 'organizada' : undefined,
       createdAt: Date.now(),
       updatedAt: Date.now(),
     };

@@ -38,7 +38,7 @@ import { imprimirElemento } from './lib/printElement';
 import GuiaSugestao from './components/GuiaSugestao';
 import { gruposCofreDuplicadas } from './lib/cofreDedupe';
 import { comprimirImagem, urlDaImagem, nomeFicheiroImagem, estimarGuardado, retirarImagemParaReciclagem, restaurarImagemDaReciclagem, purgarImagemDaReciclagem, contarImagensNaReciclagem, MAX_TOTAL_IMAGENS_BYTES, type ImagemComprimida } from './lib/cofreImagem';
-import { clientesUnicos, filtrarClientesBase, nomeGestor, resolverClientesEmRegistos, unirObrigacoesAtivas } from './lib/mapaClientes';
+import { clientesUnicos, filtrarClientesBase, nomeGestor, resolverClientesEmRegistos, unirObrigacoesAtivas, semRegistosApagados } from './lib/mapaClientes';
 import { nifAgrupavel } from './lib/nif';
 import { alternarId, filtrarLinhasObrigacao } from './lib/obrigacoesUi';
 import { rotuloAcesso, urlCurto } from './lib/cofreRotulos';
@@ -89,15 +89,26 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
   const idUnico = unicosG.idUnico;
   const clientesVisiveis = unicosG.visiveis;
   const resolverId = useCallback((id?: string | null) => (id ? (idUnico.get(id) ?? id) : id), [idUnico]);
+  // Fichas apagadas (Lixeira) não arrastam os seus registos: sem isto, as
+  // tarefas/obrigações de um cliente apagado continuavam nas contagens e nas
+  // listas, órfãs e sem forma de as alcançar.
+  const idsApagados = useMemo(
+    () => new Set(clientesAll.filter(c => c.deletedAt).map(c => c.id)),
+    [clientesAll],
+  );
+  const semApagados = useCallback(
+    <T extends { clienteId?: string }>(lista: T[]): T[] => semRegistosApagados(lista, idsApagados),
+    [idsApagados],
+  );
   // Registos guardados com o id de uma cópia passam a apontar para a ficha que
   // fica. Sem isto, esconder a cópia fazia as tarefas/obrigações dela
   // desaparecerem dos mapas até o utilizador fundir.
-  const tarefasRaw = useMemo(() => resolverClientesEmRegistos(filterActive(tarefasAll), idUnico), [tarefasAll, idUnico]);
-  const obrigacoesRaw = useMemo(() => resolverClientesEmRegistos(filterActive(obrigacoesAll), idUnico), [obrigacoesAll, idUnico]);
-  const contactosAllAtivos = useMemo(() => resolverClientesEmRegistos(filterActive(contactosAll), idUnico), [contactosAll, idUnico]);
-  const alertasAllAtivos = useMemo(() => resolverClientesEmRegistos(filterActive(alertasAll), idUnico), [alertasAll, idUnico]);
-  const ocorrenciasAllAtivas = useMemo(() => resolverClientesEmRegistos(filterActive(ocorrenciasAll), idUnico), [ocorrenciasAll, idUnico]);
-  const documentosAllAtivos = useMemo(() => resolverClientesEmRegistos(filterActive(documentosAll), idUnico), [documentosAll, idUnico]);
+  const tarefasRaw = useMemo(() => semApagados(resolverClientesEmRegistos(filterActive(tarefasAll), idUnico)), [tarefasAll, idUnico, semApagados]);
+  const obrigacoesRaw = useMemo(() => semApagados(resolverClientesEmRegistos(filterActive(obrigacoesAll), idUnico)), [obrigacoesAll, idUnico, semApagados]);
+  const contactosAllAtivos = useMemo(() => semApagados(resolverClientesEmRegistos(filterActive(contactosAll), idUnico)), [contactosAll, idUnico, semApagados]);
+  const alertasAllAtivos = useMemo(() => semApagados(resolverClientesEmRegistos(filterActive(alertasAll), idUnico)), [alertasAll, idUnico, semApagados]);
+  const ocorrenciasAllAtivas = useMemo(() => semApagados(resolverClientesEmRegistos(filterActive(ocorrenciasAll), idUnico)), [ocorrenciasAll, idUnico, semApagados]);
+  const documentosAllAtivos = useMemo(() => semApagados(resolverClientesEmRegistos(filterActive(documentosAll), idUnico)), [documentosAll, idUnico, semApagados]);
   // `activeEmpresaId` é o id da empresa no registo; as coleções do gabinete
   // guardam o id da FICHA do cliente. Quando são diferentes (empresas migradas),
   // filtrar pelo id da empresa deixava agenda/tarefas/obrigações vazias.
@@ -117,11 +128,11 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
   // Entradas do cofre guardadas com o id de uma cópia passam a apontar para a
   // ficha que fica — senão a mesma conta aparece duas vezes e o filtro falha.
   const cofreResolvido = useMemo(
-    () => cofre.map(e => {
+    () => semApagados(cofre.map(e => {
       const alvo = e.clienteId ? idUnico.get(e.clienteId) : undefined;
       return alvo ? { ...e, clienteId: alvo } : e;
-    }),
-    [cofre, idUnico],
+    })),
+    [cofre, idUnico, semApagados],
   );
   // Mapas: todos os clientes ou só o que está a trabalhar.
   const mapasComAmbito = tab === 'dashboard' || tab === 'mapa-controlo' || tab === 'mapa-rh' || tab === 'obrigacoes';
@@ -353,7 +364,7 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
             {tab === 'equipa' && (!rolePronto ? <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500">A verificar permissões…</div> : ((can(effectiveRole, 'gerir-equipa') || can(effectiveRole, 'gerir-acessos')) ? <GabineteEquipa role={effectiveRole} /> : <SemPermissao titulo="Equipa" />))}
             {tab === 'agenda' && <AgendaView tarefas={tarefas} obrigacoes={obrigacoes} alertas={alertasF} clientes={clientesVisiveis} />}
             {tab === 'obrigacoes' && <ObrigacoesView obrigacoes={obrigacoesMapas} clientes={clientesMapas} activeEmpresaId={soClienteAtivo ? activeClienteId : null} canGerirObrigacoes={can(effectiveRole, 'gerir-obrigacoes')} />}
-            {tab === 'lixeira' && (!rolePronto ? <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500">A verificar permissões…</div> : (can(effectiveRole, 'restaurar') ? <LixeiraView clientesAll={clientesAll} tarefasAll={tarefasAll} obrigacoesAll={obrigacoesAll} contactosAll={contactosAll} alertasAll={alertasAll} ocorrenciasAll={ocorrenciasAll} documentosAll={documentosAll} canPurgar={can(effectiveRole, 'purgar')} /> : <SemPermissao titulo="Lixeira" />))}
+            {tab === 'lixeira' && (!rolePronto ? <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500">A verificar permissões…</div> : (can(effectiveRole, 'restaurar') ? <LixeiraView clientesAll={clientesAll} tarefasAll={tarefasAll} obrigacoesAll={obrigacoesAll} contactosAll={contactosAll} alertasAll={alertasAll} ocorrenciasAll={ocorrenciasAll} documentosAll={documentosAll} cofreAll={cofre} canPurgar={can(effectiveRole, 'purgar')} canVerCofre={can(effectiveRole, 'ver-cofre')} /> : <SemPermissao titulo="Lixeira" />))}
             {tab === 'cofre' && (!rolePronto ? <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500">A verificar permissões…</div> : (can(effectiveRole, 'ver-cofre') ? <CofreView cofre={cofreResolvido} clientes={clientes} canDelete={can(effectiveRole, 'apagar')} canEdit={can(effectiveRole, 'editar-cofre')} /> : <SemPermissao titulo="Cofre" />))}
           </>
         )}
@@ -3124,9 +3135,10 @@ function SemPermissao({ titulo }: { titulo: string }) {
 // ─── Lixeira — registos com deletedAt; restaurar (admin+contab.) / purgar (admin)
 type LixeiraRegisto = { tipo: LixeiraColKey; id: string; titulo: string; clienteNome?: string; deletedAt: number };
 
-function LixeiraView({ clientesAll, tarefasAll, obrigacoesAll, contactosAll, alertasAll, ocorrenciasAll, documentosAll, canPurgar }: {
+function LixeiraView({ clientesAll, tarefasAll, obrigacoesAll, contactosAll, alertasAll, ocorrenciasAll, documentosAll, cofreAll, canPurgar, canVerCofre }: {
   clientesAll: GabineteCliente[]; tarefasAll: Tarefa[]; obrigacoesAll: Obrigacao[]; contactosAll: ContactoGabinete[];
-  alertasAll: AlertaGabinete[]; ocorrenciasAll: OcorrenciaGabinete[]; documentosAll: GabineteDocumento[]; canPurgar: boolean;
+  alertasAll: AlertaGabinete[]; ocorrenciasAll: OcorrenciaGabinete[]; documentosAll: GabineteDocumento[]; cofreAll: CofreEntrada[];
+  canPurgar: boolean; canVerCofre: boolean;
 }) {
   const [ocultos, setOcultos] = useState<Set<string>>(new Set());
   const esconder = (tipo: LixeiraColKey, id: string) => setOcultos(prev => { const n = new Set(prev); n.add(`${tipo}:${id}`); return n; });
@@ -3147,7 +3159,14 @@ function LixeiraView({ clientesAll, tarefasAll, obrigacoesAll, contactosAll, ale
     restaurarGabineteItem(r.tipo, r.id);
     esconder(r.tipo, r.id);
   };
+  const temCofre = (clienteId: string) => cofreAll.some(e => e.clienteId === clienteId);
   const purgar = async (r: LixeiraRegisto) => {
+    // Apagar o cofre exige poder vê-lo (regra do servidor): sem isso, a purga
+    // do cliente ficava a meio — tarefas fora, senhas órfãs dentro.
+    if (r.tipo === 'clientes' && temCofre(r.id) && !canVerCofre) {
+      notificar('Este cliente tem senhas no cofre e o seu cargo não as pode ver. Peça a um contabilista/admin para o apagar.', 'erro');
+      return;
+    }
     const aviso = r.tipo === 'clientes'
       ? `Apagar definitivamente “${r.titulo}” E todos os registos ligados a ele (tarefas, obrigações, senhas do cofre, documentos)? Não há volta a dar.`
       : `Apagar definitivamente “${r.titulo}”? Não há volta a dar.`;
@@ -3173,8 +3192,10 @@ function LixeiraView({ clientesAll, tarefasAll, obrigacoesAll, contactosAll, ale
             onClick={async () => {
               if (!confirm(`Esvaziar a lixeira (${entradas.length} registos)? Clientes apagados levam consigo os registos ligados. Não há volta a dar.`)) return;
               for (const r of entradas) {
-                if (r.tipo === 'clientes') await purgarClienteDefinitivo(r.id);
-                else await purgarGabineteItem(r.tipo, r.id);
+                if (r.tipo === 'clientes') {
+                  if (temCofre(r.id) && !canVerCofre) continue; // fica para quem vir o cofre
+                  await purgarClienteDefinitivo(r.id);
+                } else await purgarGabineteItem(r.tipo, r.id);
                 esconder(r.tipo, r.id);
               }
             }}

@@ -216,24 +216,24 @@ export async function restaurarBackupGabinete(
   const v = validarBackup(backup);
   if (v.ok === false) throw new BackupError(v.erro);
 
+  // Uma cópia só pode ser reposta no gabinete onde foi criada. Restaurar
+  // noutro gabinete misturava NIFs, senhas do cofre e cifras de outro sítio.
+  if (!backup.gabinete?.id || backup.gabinete.id !== gabineteId) {
+    throw new BackupError('Esta cópia é de outro gabinete. Abra o gabinete correto para a restaurar.');
+  }
+
   const porColecao: Record<string, number> = {};
   let importados = 0;
-  // Cópia do mesmo gabinete: a Lixeira faz parte do estado e é preservada.
-  // Cópia de outro gabinete: `deletedAt` não viaja (os ids são de outro sítio).
-  const mesmoGabinete = preservarLixeira(backup.gabinete?.id, gabineteId);
 
   for (const col of BACKUP_COLS) {
     const lista = backup.colecoes?.[col];
     if (!Array.isArray(lista) || lista.length === 0) continue;
     for (const item of lista) {
       const registo = item as Record<string, unknown>;
-      const id = String(registo.id);
-      if (mesmoGabinete) {
-        guardarRegistoGabinete(col, id, registo);
-      } else {
-        const { deletedAt: _ignorado, ...semLixeira } = registo;
-        guardarRegistoGabinete(col, id, semLixeira);
-      }
+      // meta (catálogos/pilares): os docs antigos não trazem id; o id é o nome
+      // do documento e sem ele seria criado um doc "undefined".
+      if (typeof registo.id !== 'string') continue;
+      guardarRegistoGabinete(col, String(registo.id), registo);
     }
     porColecao[col] = lista.length;
     importados += lista.length;

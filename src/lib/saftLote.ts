@@ -10,6 +10,8 @@
 import type { SAFTParseResult } from './saft';
 import { normalizeXmlEncodingToUtf8 } from './saft';
 import type { EmpresaRecord } from './empresas';
+import { nifAgrupavel } from './nif';
+import { normalizarNome } from './mapaClientes';
 import { SAFT_REPARSE_REV } from './empresas';
 import type { ClientProfile } from '../ClientProfile';
 import type { PreviSaState } from '../previSaState';
@@ -38,8 +40,10 @@ export function prepararEmpresaSAFT(args: {
   /** XML em bruto, já descodificado pelo caller (decodeSaftText). */
   text: string;
   result: SAFTParseResult;
-  /** NIFs (só dígitos) já na carteira; o caller adiciona o novo após criar. */
+  /** NIFs agrupáveis já na carteira; o caller adiciona o novo após criar. */
   existentes: Set<string>;
+  /** Nomes normalizados já na carteira (para ficheiros sem NIF). */
+  nomesExistentes?: Set<string>;
   now: number;
   /** Caracteres de XML que ainda cabem neste lote. */
   orcamentoXml: number;
@@ -52,8 +56,14 @@ export function prepararEmpresaSAFT(args: {
     return { tipo: 'erro', erro: 'Nenhum campo reconhecido no ficheiro.' };
   }
   const nome = (result.profile.nomeCliente || '').trim() || fileName.replace(/\.xml$/i, '');
-  const nif = String(result.profile.nif ?? '').replace(/\D/g, '');
+  // nifAgrupavel tira prefixos (+351/00351) e rejeita fillers (999999990,
+  // 123456789): sem isto, o mesmo NIF escrito de outra forma criava duplicadas.
+  const nif = nifAgrupavel(result.profile.nif) ?? '';
   if (nif && existentes.has(nif)) return { tipo: 'repetida', nome, nif };
+  // Sem NIF, o nome normalizado decide (dois ficheiros do mesmo cliente).
+  if (!nif && args.nomesExistentes?.has(normalizarNome(nome))) {
+    return { tipo: 'repetida', nome, nif };
+  }
 
   const profile: ClientProfile = { ...baseProfile, ...result.profile };
   if (result.contabilidade && Object.keys(result.contabilidade).length > 0) {

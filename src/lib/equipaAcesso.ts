@@ -57,13 +57,13 @@ export class EquipaAcessoError extends Error {
   }
 }
 
-async function idTokenObrigatorio(): Promise<string> {
-  const token = await auth.currentUser?.getIdToken();
+async function idTokenObrigatorio(forcar = false): Promise<string> {
+  const token = await auth.currentUser?.getIdToken(forcar);
   if (!token) throw new EquipaAcessoError('sessao_invalida');
   return token;
 }
 
-async function postApi<T>(path: string, body: Record<string, unknown>, comSessao = true): Promise<T> {
+async function postApi<T>(path: string, body: Record<string, unknown>, comSessao = true, repetir = true): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (comSessao) headers.Authorization = `Bearer ${await idTokenObrigatorio()}`;
   const controller = new AbortController();
@@ -76,7 +76,27 @@ async function postApi<T>(path: string, body: Record<string, unknown>, comSessao
       signal: controller.signal,
     });
     const data = await response.json().catch(() => ({})) as T & ErroApi;
-    if (!response.ok) throw new EquipaAcessoError(data.erro || 'falha_servidor');
+    if (!response.ok) {
+      // Sessão caducada a meio (>1h com a tab aberta): renova o token e tenta
+      // uma única vez antes de mandar o utilizador entrar outra vez.
+      if (repetir && comSessao && (data.erro === 'sessao_invalida' || response.status === 401)) {
+        try {
+          headers.Authorization = `Bearer ${await idTokenObrigatorio(true)}`;
+          const retry = await fetch(path, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(body),
+          });
+          const retryData = await retry.json().catch(() => ({})) as T & ErroApi;
+          if (retry.ok) return retryData;
+          throw new EquipaAcessoError(retryData.erro || 'sessao_invalida');
+        } catch (e) {
+          if (e instanceof EquipaAcessoError) throw e;
+          throw new EquipaAcessoError(data.erro || 'sessao_invalida');
+        }
+      }
+      throw new EquipaAcessoError(data.erro || 'falha_servidor');
+    }
     return data;
   } catch (error) {
     if (error instanceof EquipaAcessoError) throw error;
@@ -145,17 +165,22 @@ export function loginTecnico(email: string, password: string): Promise<{
 export async function vincularContaNormal(password: string): Promise<{ ok: true; gabinetesVinculados: string[] }> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 8000);
+  const tentar = async (forcar: boolean) => fetch('/api/vincular-conta', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${await idTokenObrigatorio(forcar)}`,
+    },
+    body: JSON.stringify({ password }),
+    signal: controller.signal,
+  });
   try {
-    const response = await fetch('/api/vincular-conta', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${await idTokenObrigatorio()}`,
-      },
-      body: JSON.stringify({ password }),
-      signal: controller.signal,
-    });
-    const data = await response.json().catch(() => ({})) as { ok?: boolean; gabinetesVinculados?: string[]; erro?: string };
+    let response = await tentar(false);
+    let data = await response.json().catch(() => ({})) as { ok?: boolean; gabinetesVinculados?: string[]; erro?: string };
+    if ((!response.ok || !data.ok) && (data.erro === 'sessao_invalida' || response.status === 401)) {
+      response = await tentar(true);
+      data = await response.json().catch(() => ({})) as { ok?: boolean; gabinetesVinculados?: string[]; erro?: string };
+    }
     if (!response.ok || !data.ok) throw new EquipaAcessoError(data.erro || 'falha_vinculacao');
     return { ok: true, gabinetesVinculados: data.gabinetesVinculados || [] };
   } catch (error) {

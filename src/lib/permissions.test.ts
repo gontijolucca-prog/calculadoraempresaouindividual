@@ -117,9 +117,9 @@ describe('permissions — tabs do gabinete', () => {
     assert.ok(t.includes('tarefas'));
     for (const escondida of ['cofre', 'equipa', 'lixeira']) assert.ok(!t.includes(escondida));
   });
-  it('sem cargo não esconde nada', () => {
-    assert.equal(tabsGabinete(null), null);
-    assert.equal(tabsGabinete(undefined), null);
+  it('sem cargo não mostra nada até resolver (fail-closed)', () => {
+    assert.deepEqual(tabsGabinete(null), []);
+    assert.deepEqual(tabsGabinete(undefined), []);
   });
 });
 

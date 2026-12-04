@@ -11,11 +11,13 @@ import { paletaPdf } from './lib/pdfTheme';
 export default function PacoteCapa({
   profile,
   office,
+  /** Ano do exercício a que o pacote diz respeito (documentos usam ano−1). */
+  ano = new Date().getFullYear() - 1,
 }: {
   profile: ClientProfile;
   office: OfficeSettings;
+  ano?: number;
 }) {
-  const ano = new Date().getFullYear();
   const escritorio = office.nome?.trim() || 'Estudo 360';
   const cliente = profile.nomeCliente?.trim() || 'Cliente';
   const accent = office.corPrimaria || '#0677FF';
@@ -56,6 +58,7 @@ export default function PacoteCapa({
       <div className="pc-rule" />
       <div className="pc-kicker" style={{ marginTop: "8mm" }}>Conteúdo do pacote</div>
       <ul className="pc-list">
+        <li><b>Simulação fiscal</b><span>ENI vs sociedade, cenários</span></li>
         <li><b>Proposta de honorários</b><span>Serviços, mensalidade e condições</span></li>
         <li><b>Contrato de prestação de serviços</b><span>Cláusulas, RGPD e assinaturas</span></li>
       </ul>

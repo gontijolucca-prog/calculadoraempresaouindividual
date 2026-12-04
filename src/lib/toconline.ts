@@ -9,6 +9,7 @@
  */
 import { loadFromStorage, saveToStorage, clearStorage } from './storage';
 import { getActiveGabineteId } from './gabinetes';
+import { nifAgrupavel } from './nif';
 
 export interface TocConfig {
   oauthUrl: string;
@@ -227,11 +228,21 @@ export function getLastTocDebug(): any { return lastTocDebug; }
 /** Lista clientes da empresa ligada — via proxy /api/toconline (evita CORS). */
 export async function fetchTocCustomers(cfg: TocConfig): Promise<TocCustomerDraft[]> {
   const token = await getValidTocToken(cfg);
+  // Normaliza o NIF à entrada: tira prefixos e rejeita fillers/inválidos
+  // (ficam sem NIF e entram pelo fluxo manual com nome). Sem isto, o mesmo
+  // NIF escrito de outra forma criava duplicadas na carteira.
+  const normalizar = (lista: unknown): TocCustomerDraft[] => {
+    if (!Array.isArray(lista)) return [];
+    return (lista as TocCustomerDraft[]).map((c) => ({
+      ...c,
+      nif: nifAgrupavel(c?.nif) ?? '',
+    }));
+  };
   try {
     const j = await callTocProxy({ action: 'customers', apiUrl: cfg.apiUrl, accessToken: token });
     lastTocDebug = (j as any)?.debug ?? null;
-    if (Array.isArray(j.data)) return j.data as TocCustomerDraft[];
-    if (Array.isArray(j)) return j as TocCustomerDraft[];
+    if (Array.isArray(j.data)) return normalizar(j.data);
+    if (Array.isArray(j)) return normalizar(j);
     return [];
   } catch (e: any) {
     const msg = String(e?.message || '');
@@ -239,7 +250,7 @@ export async function fetchTocCustomers(cfg: TocConfig): Promise<TocCustomerDraf
       const nt = await refreshTocToken(cfg);
       const j2 = await callTocProxy({ action: 'customers', apiUrl: cfg.apiUrl, accessToken: nt.accessToken });
       lastTocDebug = (j2 as any)?.debug ?? null;
-      if (Array.isArray(j2.data)) return j2.data as TocCustomerDraft[];
+      if (Array.isArray(j2.data)) return normalizar(j2.data);
       return [];
     }
     throw e;

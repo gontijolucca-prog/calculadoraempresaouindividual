@@ -136,7 +136,7 @@ export default function MinutaContrato({
         <div style={{ background: C.white, borderRadius: 12, padding: 16, border: `1px solid ${C.line}`, fontSize: 14, lineHeight: 1.8, color: C.dark }}>
           <p style={{ marginBottom: 12 }}>Contrato de prestação de serviços contabilísticos entre o escritório e o cliente.</p>
           <p style={{ marginBottom: 12 }}><strong>Objeto:</strong> Prestação de serviços de contabilidade, fiscalidade e administração.</p>
-          <p style={{ marginBottom: 12 }}><strong>Retribuição:</strong> {eur(Object.values(honorarios.baseMensal || {})[0] || 0)}/mês + IVA</p>
+          <p style={{ marginBottom: 12 }}><strong>Retribuição:</strong> {eur(proposta.mensalSemIVA)}/mês + IVA</p>
           <p style={{ marginBottom: 12 }}><strong>Duração:</strong> 12 meses, renovável.</p>
           <div style={{ textAlign: 'center', marginTop: 16 }}>
             <button onClick={() => window.print()} style={{ background: C.blue, color: C.white, border: 'none', borderRadius: 8, padding: '10px 24px', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>Imprimir contrato</button>
@@ -253,7 +253,7 @@ export default function MinutaContrato({
           <li>
             O presente contrato tem início em <strong>{ptDate(dataInicio)}</strong> e durará até ao termo do exercício económico em curso,
             renovando-se por sucessivos períodos de um ano, se não for denunciado, por qualquer das Partes, com a antecedência mínima de
-            30 (trinta) dias, em relação à data do termo do prazo inicial ou de qualquer renovação.
+            30 (trinta) dias {/* PRAZO_DENUNCIA_DIAS em lib/honorarios.ts — manter igual */}, em relação à data do termo do prazo inicial ou de qualquer renovação.
           </li>
           <li>A parte que viole o prazo de aviso prévio referido no número anterior, ficará obrigada a indemnizar a outra, no montante correspondente ao período de aviso prévio em falta ou até ao termo do contrato.</li>
         </ol>

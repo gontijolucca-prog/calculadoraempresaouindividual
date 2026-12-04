@@ -840,6 +840,9 @@ export async function removerAcesso(
     }, { merge: true }),
     guardarPerfil(env, revoked),
     deleteFirestoreDoc(env, `gabinete/${cred.gabineteId}/colaboradores/${credentialId}`),
+    // Sem isto, a password técnica continuava válida e o token antigo passava
+    // no lookup até expirar. Best-effort: a remoção não falha por causa disto.
+    updateAuthUser(env, { localId: cred.uid, disable: true, revoke: true }).catch(() => {}),
     writeAccessAudit(env, {
       uid: auth.uid,
       email: auth.email,
@@ -906,22 +909,8 @@ export async function loginTecnico(
 
   const revogadas = credenciais.filter((c) => c.status === 'revoked');
   const revogadasMatch = await tentarPasswords(env, revogadas, password);
-  if (revogadasMatch.length > 1) throw new AccessError('credenciais_ambiguas', 409);
-  if (revogadasMatch.length === 1) {
-    const { cred } = revogadasMatch[0];
-    const token = await createEmployeeCustomToken(
-      env,
-      cred.uid,
-      technicalClaims(cred.credentialId, cred.gabineteId),
-    );
-    return {
-      ok: true,
-      token,
-      credentialId: cred.credentialId,
-      gabineteId: cred.gabineteId,
-      status: 'revoked',
-    };
-  }
+  // Conta removida: nunca emitir token. O frontend já traduz este código.
+  if (revogadasMatch.length > 0) throw new AccessError('acesso_revogado', 403);
   throw new AccessError('credenciais_invalidas', 401);
 }
 

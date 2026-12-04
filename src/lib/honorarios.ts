@@ -90,6 +90,14 @@ function activeGabineteId(): string | null {
 }
 function storageKey(): string { return `gabinete:honorariosConfig:${activeGabineteId() || ''}`; }
 
+/**
+ * Prazos comerciais únicos (proposta, minuta, deck, Gama): a minuta manda
+ * (contrato-tipo OCC) e tudo o resto copia. Mudar aqui muda em todo o lado.
+ */
+export const PRAZO_PROPOSTA_DIAS = 30; // validade da proposta
+export const PRAZO_DENUNCIA_DIAS = 30; // denúncia do contrato
+export const PRAZO_ALTERACAO_DIAS = 30; // aviso prévio de alterações de preço/âmbito
+
 export function loadHonorariosConfig(): HonorariosConfig {
   if (!activeGabineteId()) {
     return loadFromStorage<HonorariosConfig | null>(LEGACY_KEY, null) || defaultHonorariosConfig;

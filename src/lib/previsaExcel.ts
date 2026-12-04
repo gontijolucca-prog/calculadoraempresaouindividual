@@ -22,6 +22,7 @@
  */
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate';
 import type { PreviSaState } from '../previSaState';
+import { saldosPorAno } from './previsaCalc';
 
 const REGIME_TO_C2: Record<string, number> = {
   geral: 1, madeira: 2, acores: 3, interioridade: 5, startup: 1,
@@ -193,14 +194,18 @@ export function buildPrevisãoXlsx(template: Uint8Array, state: PreviSaState): U
   // ── Quadro 09 (prejuízos fiscais): as linhas do template são RELATIVAS ao
   // período (D121 = Ano-1 … D115 = Ano-7; D114 = anos até 2017) — alinhar os
   // campos por ano do estado com o período exportado.
-  let prejAntigos = nf('prej_ate2017');
+  // Só saldos elegíveis (o utilizador marca por ano) e com o ano de 2025
+  // incluído — antes exportava brutos e ignorava 2025.
+  const saldos = saldosPorAno(state as unknown as PreviSaState).filter(r => r.elegivel && r.saldo > 0);
+  const porAno = new Map(saldos.map(r => [r.ano, r.saldo]));
+  let prejAntigos = porAno.get(0) ?? 0;
   for (let back = 1; back <= 7; back++) {
     const y = anoFiscal - back;
-    const v = y >= 2018 && y <= 2024 ? nf(`prej_${y}`) : 0;
+    const v = y >= 2018 && y <= 2025 ? (porAno.get(y) ?? 0) : 0;
     if (v !== 0) edits.push([Q7Q9, `D${122 - back}`, v]);
   }
-  for (let y = 2018; y <= 2024; y++) {
-    if (y < anoFiscal - 7) prejAntigos += nf(`prej_${y}`);
+  for (let y = 2018; y <= 2025; y++) {
+    if (y < anoFiscal - 7) prejAntigos += porAno.get(y) ?? 0;
   }
   if (prejAntigos !== 0) edits.push([Q7Q9, 'D114', prejAntigos]);
 

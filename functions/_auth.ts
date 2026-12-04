@@ -40,9 +40,9 @@ export async function verifyFirebaseRequest(
       },
     );
     if (!res.ok) return null;
-    const data = await res.json() as { users?: Array<{ localId?: string; email?: string }> };
+    const data = await res.json() as { users?: Array<{ localId?: string; email?: string; disabled?: boolean }> };
     const user = data.users?.[0];
-    if (!user?.localId) return null;
+    if (!user?.localId || user.disabled) return null;
     return { uid: user.localId, email: String(user.email || '') };
   } catch {
     return null;

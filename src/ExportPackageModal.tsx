@@ -63,6 +63,11 @@ export default function ExportPackageModal({
 }: Props) {
   const [active, setActive] = useState<DocId>('simulacao');
   const [includeMinuta, setIncludeMinuta] = useState(true);
+  // Serviços extra partilhados entre Proposta e Minuta: desligar um extra na
+  // proposta reflete-se logo na minuta (antes cada uma calculava por si).
+  const [servicosIds, setServicosIds] = useState<string[] | undefined>(undefined);
+  // Mudar de cliente recomeça a seleção (não herda extras do anterior).
+  useEffect(() => { setServicosIds(undefined); }, [profile.nif, profile.nomeCliente]);
   const officeOk = officeSettingsAreComplete(office);
 
   // Close on Escape
@@ -263,6 +268,8 @@ export default function ExportPackageModal({
                     profile={profile}
                     office={office}
                     honorarios={honorarios}
+                    servicosIds={servicosIds}
+                    onServicosIdsChange={setServicosIds}
                   />
                 )}
               </div>

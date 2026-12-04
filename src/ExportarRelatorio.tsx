@@ -781,10 +781,14 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
                         <PacoteCapa profile={profile} office={office} />
                       )}
                       {docId === 'proposta' && (
-                        <Proposta profile={profile} office={office} honorarios={honorarios} />
+                        <div key={emp?.id ?? 'sem-empresa'} style={{ display: 'contents' }}>
+                          <Proposta profile={profile} office={office} honorarios={honorarios} />
+                        </div>
                       )}
                       {docId === 'minuta' && (
-                        <MinutaContrato profile={profile} office={office} honorarios={honorarios} />
+                        <div key={emp?.id ?? 'sem-empresa'} style={{ display: 'contents' }}>
+                          <MinutaContrato profile={profile} office={office} honorarios={honorarios} />
+                        </div>
                       )}
                     </div>
                   )}

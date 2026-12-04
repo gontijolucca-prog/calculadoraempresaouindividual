@@ -131,6 +131,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         email: u.email || '',
         type,
         at: Date.now(),
+        verified: !!u.emailVerified,
         app: 'estudo360',
       });
     } catch { /* offline ou rules antigas — login continua */ }

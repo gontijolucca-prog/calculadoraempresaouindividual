@@ -91,6 +91,21 @@ export function imprimirUmaFolha(
   const piso = opcoes.piso ?? 0.45;
   const seletor = opcoes.seletor ?? '.pp-page, .mc-page, .deck-page';
   const alvoPx = ((opcoes.paisagem ? 210 : 297) * 96) / 25.4;
+  // A pré-visualização do pacote aplica zoom ao contentor (pkgScale). Medir
+  // com esse zoom composto encolhia a impressão. Retira-se enquanto se mede
+  // e repõe-se no fim.
+  const zoomsAncestrais: Array<{ el: HTMLElement; zoom: string }> = [];
+  if (root) {
+    let ancestral = root.parentElement;
+    while (ancestral && ancestral !== document.body) {
+      if (ancestral instanceof HTMLElement && ancestral.style.zoom) {
+        zoomsAncestrais.push({ el: ancestral, zoom: ancestral.style.zoom });
+        ancestral.style.zoom = '';
+      }
+      ancestral = ancestral.parentElement;
+    }
+  }
+  const reporZooms = () => { for (const { el, zoom } of zoomsAncestrais) el.style.zoom = zoom; };
 
   if (!root) {
     window.print();
@@ -190,6 +205,7 @@ export function imprimirUmaFolha(
         window.print();
       } finally {
         setTimeout(() => {
+          reporZooms();
           root.style.zoom = zoomOriginal;
           root.style.removeProperty('--uma-folha-pt');
           root.classList.remove('uma-folha-flow', 'uma-folha-texto');

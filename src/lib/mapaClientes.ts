@@ -159,6 +159,19 @@ export function unirObrigacoesAtivas<T extends GabineteCliente>(manter: T, copia
 }
 
 /**
+ * Registos de fichas apagadas (Lixeira) não aparecem em lado nenhum.
+ * Sem isto, apagar um cliente deixava as tarefas/obrigações dele nas listas,
+ * órfãs e sem forma de as alcançar.
+ */
+export function semRegistosApagados<T extends { clienteId?: string }>(
+  lista: T[],
+  idsApagados: Set<string>,
+): T[] {
+  if (idsApagados.size === 0) return lista;
+  return lista.filter(x => !x.clienteId || !idsApagados.has(x.clienteId));
+}
+
+/**
  * Registos guardados com o id de uma cópia passam a apontar para a ficha que
  * fica. Assim, esconder a cópia não faz desaparecer as tarefas/obrigações dos
  * mapas antes de o utilizador fundir.

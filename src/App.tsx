@@ -39,6 +39,8 @@ import {
   SAFT_REPARSE_REV,
 } from './lib/empresas';
 import { empresasUnicas } from './lib/empresasDedupe';
+import { nifAgrupavel } from './lib/nif';
+import { normalizarNome } from './lib/mapaClientes';
 import type { SimulationRecord, EmpresaRecord } from './lib/empresas';
 import type { DiagnosticoState } from './DiagnosticoAutonomia';
 import type { ImoveisState } from './ImoveisEmpresa';
@@ -1201,13 +1203,13 @@ function AppContent() {
   // Importação em lote do TOConline: cria registos e não descarta clientes sem
   // NIF (ficam com NIF vazio; o utilizador completa depois na ficha).
   const handleImportTOCOnline = (drafts: import('./lib/toconline').TocCustomerDraft[]) => {
-    const existentes = new Set(listEmpresas().map(e => (e.nif || '').replace(/\D/g, '')).filter(Boolean));
-    const nomes = new Set(listEmpresas().map(e => (e.nome || '').trim().toLowerCase()).filter(Boolean));
+    const existentes = new Set(listEmpresas().map(e => nifAgrupavel(e.nif) ?? '').filter(Boolean));
+    const nomes = new Set(listEmpresas().map(e => normalizarNome(e.nome)).filter(Boolean));
     const now = Date.now();
     let n = 0;
     for (const d of drafts) {
-      const nif = (d.nif || '').replace(/\D/g, '');
-      const nomeLc = (d.nome || '').trim().toLowerCase();
+      const nif = nifAgrupavel(d.nif) ?? '';
+      const nomeLc = normalizarNome(d.nome);
       if (nif && existentes.has(nif)) continue;
       if (!nif && (!nomeLc || nomes.has(nomeLc))) continue;
       if (nif) existentes.add(nif); else nomes.add(nomeLc);
@@ -1277,7 +1279,8 @@ function AppContent() {
     files: File[],
     onProgress?: (feitos: number, total: number) => void,
   ): Promise<SaftLoteResumo> => {
-    const existentes = new Set(listEmpresas().map(e => (e.nif || '').replace(/\D/g, '')));
+    const existentes = new Set(listEmpresas().map(e => nifAgrupavel(e.nif) ?? '').filter(Boolean));
+    const nomesExistentes = new Set(listEmpresas().map(e => normalizarNome(e.nome)).filter(Boolean));
     const resumo: SaftLoteResumo = { criadas: [], repetidas: [], erros: [] };
     let orcamento = LOTE_SAFT_XML_BUDGET;
     let feitos = 0;
@@ -1291,6 +1294,7 @@ function AppContent() {
           text,
           result,
           existentes,
+          nomesExistentes,
           now: Date.now(),
           orcamentoXml: orcamento,
           baseProfile: defaultProfile,
@@ -1316,8 +1320,9 @@ function AppContent() {
           if (!gravada) {
             resumo.erros.push({ fileName: file.name, erro: 'Sem espaço no armazenamento do navegador — não foi possível guardar.' });
           } else {
-            if (d.nif) existentes.add(d.nif);
-            if (xmlGuardado) orcamento -= text.length;
+            if (d.nif) { const nn = nifAgrupavel(d.nif); if (nn) existentes.add(nn); }
+            else { const nn2 = normalizarNome(d.nome); if (nn2) nomesExistentes.add(nn2); }
+            if (xmlGuardado) orcamento -= new TextEncoder().encode(text).length;
             logAudit('import_saft', file.name, { empresa: d.nome, saftWarnings: result.warnings?.length ?? 0 }, d.empresa.id);
             resumo.criadas.push({ id: d.empresa.id, nome: d.nome, nif: d.nif, xmlGuardado });
           }
@@ -1473,7 +1478,27 @@ function AppContent() {
           // silencioso do Exportar não correr (e para um REimport não ficar
           // bloqueado por uma marca antiga).
           logAudit('import_saft', file.name, { empresa: emp?.nome, saftWarnings: ((result as any)?.warnings?.length ?? 0) }, empId);
-          if (emp) upsertEmpresa({ ...emp, saftXml: normalizeXmlEncodingToUtf8(text), saftFileName: file.name, saftImportedAt: Date.now(), saftReprocessadoEm: Date.now(), saftReparseRev: SAFT_REPARSE_REV, previsa: newPrevisão });
+          if (emp) {
+            const xmlBytes = new TextEncoder().encode(text).length;
+            // SAF-Ts grandes (faturação anual) não cabem no armazenamento do
+            // browser: guarda-se tudo menos o XML em bruto, com aviso — em vez
+            // de falhar em silêncio e perder a importação.
+            const cabeXml = xmlBytes <= 1_200_000;
+            const base = { ...emp, saftFileName: file.name, saftImportedAt: Date.now(), saftReprocessadoEm: Date.now(), saftReparseRev: SAFT_REPARSE_REV, previsa: newPrevisão };
+            if (cabeXml) {
+              upsertEmpresa({ ...base, saftXml: normalizeXmlEncodingToUtf8(text) });
+              if (!getEmpresa(empId)) {
+                const { saftFileName: _f, saftImportedAt: _i, saftReprocessadoEm: _p, saftReparseRev: _r, ...semXml } = base;
+                upsertEmpresa(semXml);
+              }
+            } else {
+              const { saftFileName: _f, saftImportedAt: _i, saftReprocessadoEm: _p, saftReparseRev: _r, ...semXml } = base;
+              upsertEmpresa(semXml);
+            }
+            if (!cabeXml) {
+              setSaftModal({ open: true, filled: result.filled ?? [], empty: result.empty ?? [], warnings: [...(result.warnings ?? []), 'Ficheiro demasiado grande para guardar no navegador — os dados foram importados, mas o XML original não ficou guardado.'] });
+            }
+          }
         }
 
         // Em vez do resumo modal, abre logo o visualizador "Dados extraídos do

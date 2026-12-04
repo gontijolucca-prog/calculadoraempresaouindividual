@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import type { ClientProfile } from './ClientProfile';
 import type { OfficeSettings } from './lib/officeSettings';
-import { calcularProposta, type HonorariosConfig } from './lib/honorarios';
+import { calcularProposta, PRAZO_PROPOSTA_DIAS, type HonorariosConfig } from './lib/honorarios';
 import { imprimirUmaFolha } from './lib/printElement';
 import { PDF_COLORS, paletaPdf, type PaletaPdf } from './lib/pdfTheme';
 
@@ -143,7 +143,7 @@ export default function Proposta({ profile, office, honorarios, servicosIds, onS
       {/* Vista de formulário para mobile — layout vertical legível */}
       <div className="pp-mobile-form" style={{ display: 'none', maxWidth: 480, margin: '0 auto', padding: 16 }}>
         <h2 style={{ fontSize: 18, fontWeight: 800, color: C.dark, marginBottom: 12 }}>Proposta de Honorários</h2>
-        <p style={{ fontSize: 13, color: C.medium, marginBottom: 16 }}>{today()} · Ref.: {profile.nif || '(NIF)'}</p>
+        <p style={{ fontSize: 13, color: C.medium, marginBottom: 16 }}>{today()}{profile.nif ? ` · Ref.: ${profile.nif}` : ''}</p>
         <div style={{ background: C.white, borderRadius: 12, padding: 16, border: `1px solid ${C.line}` }}>
           {ativas.map((l, i) => (
             <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: `1px solid ${C.line}` }}>
@@ -184,7 +184,7 @@ export default function Proposta({ profile, office, honorarios, servicosIds, onS
           <div style={{ textAlign: 'right', fontSize: '9pt', color: C.medium }}>
             <div style={{ fontSize: '10pt', fontWeight: 700, color: cor, textTransform: 'uppercase', letterSpacing: 2 }}>Proposta de Honorários</div>
             <div style={{ marginTop: 4 }}>{today()}</div>
-            <div style={{ marginTop: 8, fontSize: '8pt' }}>Ref.: <strong>{profile.nif || '(NIF)'}</strong></div>
+            {profile.nif ? <div style={{ marginTop: 8, fontSize: '8pt' }}>Ref.: <strong>{profile.nif}</strong></div> : null}
           </div>
         </div>
 
@@ -387,11 +387,11 @@ Os serviços listados abaixo cobrem as obrigações contabilísticas e fiscais c
             onBlur={e => setEditaveis(p => ({ ...p, observacoes: e.currentTarget.innerText }))}
             style={{ outline: 'none', cursor: 'text', color: C.medium }}
           >
-            {editaveis.observacoes || `Os honorários acima são pagos mensalmente, até ao último dia útil do mês a que respeitam, por transferência bancária para o IBAN ${office.iban || '(IBAN do escritório)'}.
+            {editaveis.observacoes || `Os honorários acima são pagos mensalmente, até ao último dia útil do mês a que respeitam, por transferência bancária${office.iban ? ` para o IBAN ${office.iban}` : ''}.
 
 A faturação será emitida no início de cada mês. Material de expediente, deslocações e serviços extraordinários não incluídos na presente proposta serão objeto de orçamento prévio.
 
-A presente proposta é válida por 30 dias a contar da data acima e converte-se em contrato de prestação de serviços formal mediante assinatura do contrato anexo.`}
+A presente proposta é válida por {PRAZO_PROPOSTA_DIAS} dias a contar da data acima e converte-se em contrato de prestação de serviços formal mediante assinatura do contrato anexo.`}
           </div>
         </div>
 

@@ -143,7 +143,7 @@ export function criarPrevisãoPdf(state: PreviSaState, nome: string, escritorio:
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
   doc.setTextColor(...P.dark);
-  doc.text('Resultado do período', 14, yF + 6.5);
+  doc.text('Total a pagar / a recuperar', 14, yF + 6.5);
   doc.setFontSize(14);
   doc.setTextColor(...P.blue);
   doc.text(fmt(r.c367 || 0), 196, yF + 10.5, { align: 'right' });

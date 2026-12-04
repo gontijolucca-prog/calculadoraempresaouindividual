@@ -12,6 +12,7 @@ import {
 import { db, auth } from './firebase';
 import { withTimeout } from './withTimeout';
 import { loadFromStorage, saveToStorage, clearStorage } from './storage';
+import { logAudit } from './audit';
 
 export type GabineteRoleBase = 'admin' | 'contabilista' | 'estagiaria';
 export type GabineteRole = GabineteRoleBase | `custom:${string}`;
@@ -238,6 +239,7 @@ export async function removeFromGabinete(gabineteId: string, email: string, uid?
     members,
     updatedAt: Date.now(),
   } as any);
+  try { logAudit('equipa_remover', emailLc, { gabineteId }, gabineteId); } catch {}
 }
 
 // Cache curta do documento do gabinete: a mesma meta era lida várias vezes
@@ -296,6 +298,7 @@ export async function atualizarCargoColaborador(gabineteId: string, email: strin
   }
   if (!alterado) return;
   await updateDoc(ref, { members, updatedAt: Date.now() } as any);
+  try { logAudit('equipa_cargo', `${emailLc} → ${role}`, { gabineteId }, gabineteId); } catch {}
 }
 
 function membroEhDono(uid: string, data: GabineteMeta): boolean {
@@ -363,6 +366,7 @@ export async function guardarCargos(gabineteId: string, cargos: CargosCustom): P
     const pend = lerCargosPendentes();
     delete pend[gabineteId];
     saveToStorage(CARGOS_PEND_KEY, pend);
+    try { logAudit('equipa_cargos', `${Object.keys(cargos).length} cargo(s)`, { gabineteId }, gabineteId); } catch {}
     return true;
   } catch {
     const pend = lerCargosPendentes();
