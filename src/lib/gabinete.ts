@@ -270,6 +270,8 @@ export interface GabineteCliente {
   tags?: string[];
   empresaId?: string; // link para EmpresaRecord existente
   observacoes?: string;
+  /** IUC e IMI deste cliente: cada veículo/prédio gera alertas anuais. */
+  encargosAnuais?: EncargoAnual[];
   // Fase 1 — novos campos
   contactos?: ContactoQuadro[];
   alertas?: {
@@ -319,6 +321,19 @@ export interface AlertaGabinete {
   createdAt: number;
   updatedAt: number;
   deletedAt?: number;
+}
+
+/** Encargo anual do cliente (IUC por veículo, IMI por prédio). */
+export interface EncargoAnual {
+  id: string;
+  tipo: 'iuc' | 'imi';
+  /** Matrícula (IUC) ou identificação do prédio (IMI). */
+  descricao: string;
+  /** IUC: mês do aniversário da matrícula (1-12). */
+  mesMatricula?: number;
+  /** Valor anual estimado, em euros (decide as prestações de 2027/2028). */
+  valor?: number;
+  ativo?: boolean;
 }
 export interface OcorrenciaGabinete {
   id: string;

@@ -13,6 +13,8 @@ import {
 } from './lib/gabinete';
 import { mergePrazos } from './lib/gabineteSelectors';
 import { marcarObrigacaoEmTodoLado, marcarTarefaEmTodoLado } from './lib/obrigacaoEstado';
+import { alertasDeEncargos } from './lib/encargosAnuais';
+import { sincronizarAlertasEncargos } from './lib/encargosAlertas';
 import { toast } from './lib/toast';
 import { loadOfficeSettings } from './lib/officeSettings';
 import { exportarFichaGabinetePdf } from './lib/gabineteFichaPdf';
@@ -396,6 +398,7 @@ export default function VisaoGeralView({ cliente, contactos, alertas, ocorrencia
         {/* Coluna do meio: Obrigações + Situação + Tarefas */}
         <div className="space-y-3">
           {cliente && <ObrigacoesCard cliente={cliente} catalogo={catalogoObr} readOnly={!canEditFicha} />}
+          {cliente && <EncargosAnuaisCard cliente={cliente} readOnly={!canEditFicha} onAbrirCofre={onOpenCofre} />}
           <div className="bg-white rounded-xl border border-[#E2E8F0] p-4">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-[13px] font-[700] flex items-center gap-2 text-[#0B1D2D]"><span className="w-5 h-5 rounded-full bg-[#FFF7ED] border border-[#FED7AA] flex items-center justify-center text-[11px]">◉</span> Situação atual</h3>
@@ -813,6 +816,134 @@ export default function VisaoGeralView({ cliente, contactos, alertas, ocorrencia
 }
 
 // ─── Obrigações do cliente — checkboxes sincronizadas com o Quadro ──────────
+// ─── Encargos anuais (IUC/IMI) — alertas automáticos pelo calendário legal ──
+function EncargosAnuaisCard({ cliente, readOnly, onAbrirCofre }: { cliente: GabineteCliente; readOnly?: boolean; onAbrirCofre?: () => void }) {
+  const encargos = cliente.encargosAnuais || [];
+  const [showForm, setShowForm] = useState(false);
+  const [tipo, setTipo] = useState<'iuc' | 'imi'>('iuc');
+  const [descricao, setDescricao] = useState('');
+  const [mes, setMes] = useState(String(new Date().getMonth() + 1));
+  const [valor, setValor] = useState('');
+  const [aGravar, setAGravar] = useState(false);
+  const ano = new Date().getFullYear();
+  const previstos = alertasDeEncargos(cliente, ano).sort((a, b) => a.vencimento - b.vencimento);
+  const fmt = (ms: number) => new Intl.DateTimeFormat('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(ms));
+
+  // Mantém os alertas do ano alinhados sempre que a ficha abre (idempotente).
+  useEffect(() => {
+    if (readOnly || encargos.length === 0) return;
+    void sincronizarAlertasEncargos(cliente, ano).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cliente.id, cliente.encargosAnuais, readOnly, ano]);
+
+  const gravar = async () => {
+    const desc = descricao.trim();
+    if (!desc) { alert('Indica a matrícula (IUC) ou a identificação do prédio (IMI).'); return; }
+    setAGravar(true);
+    try {
+      const novo = {
+        id: 'enc_' + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3),
+        tipo,
+        descricao: desc,
+        ...(tipo === 'iuc' ? { mesMatricula: Math.min(12, Math.max(1, Number(mes) || 1)) } : {}),
+        valor: Number(String(valor).replace(',', '.')) || undefined,
+        ativo: true,
+      };
+      const upd = { ...cliente, encargosAnuais: [...encargos, novo] };
+      await upsertCliente(upd);
+      const r = await sincronizarAlertasEncargos(upd, ano);
+      toast(`✓ ${tipo.toUpperCase()} de ${desc} — ${r.criados} alerta(s) criado(s)`);
+      setDescricao(''); setValor(''); setShowForm(false);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Falha ao gravar o encargo');
+    } finally { setAGravar(false); }
+  };
+
+  const apagar = async (id: string) => {
+    if (!confirm('Remover este encargo? Os alertas dele saem da lista.')) return;
+    const upd = { ...cliente, encargosAnuais: encargos.filter(e => e.id !== id) };
+    await upsertCliente(upd);
+    await sincronizarAlertasEncargos(upd, ano);
+    toast('✓ Encargo removido');
+  };
+
+  return (
+    <div className="bg-white rounded-xl border border-[#E2E8F0] p-4">
+      <div className="flex items-center justify-between mb-1">
+        <h3 className="text-[13px] font-[700] flex items-center gap-2 text-[#0B1D2D]"><Calendar className="w-4 h-4 text-[#64748B]" /> IUC e IMI</h3>
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] text-[#64748B]">{encargos.length} encargo(s)</span>
+          {!readOnly && <button onClick={() => setShowForm(v => !v)} className="text-[11px] font-[600] px-2 py-0.5 rounded-full bg-white border border-[#E2E8F0] text-[var(--accent-strong)] hover:bg-zinc-50">+ Adicionar</button>}
+        </div>
+      </div>
+      <p className="text-[11px] text-[#94A3B8] mb-2.5">
+        Cada veículo/prédio gera os alertas do ano pelas datas legais. A AT não tem consulta de IUC/IMI por API — os valores são os que introduzires.
+      </p>
+
+      {showForm && !readOnly && (
+        <div className="space-y-1.5 mb-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-2">
+          <div className="flex gap-1.5">
+            <select value={tipo} onChange={e => setTipo(e.target.value as 'iuc' | 'imi')} className="px-2 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-[12px]">
+              <option value="iuc">IUC</option>
+              <option value="imi">IMI</option>
+            </select>
+            <input
+              value={descricao}
+              onChange={e => setDescricao(e.target.value)}
+              placeholder={tipo === 'iuc' ? 'Matrícula (ex: AA-00-BB)' : 'Prédio (ex: Rua X, art. 1234)'}
+              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-[12px]"
+            />
+          </div>
+          <div className="flex flex-wrap gap-1.5 items-center">
+            {tipo === 'iuc' && (
+              <label className="flex items-center gap-1.5 text-[11px] text-[#64748B]">
+                Mês do aniversário
+                <select value={mes} onChange={e => setMes(e.target.value)} className="px-2 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-[12px]">
+                  {['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'].map((n, i) => (
+                    <option key={n} value={String(i + 1)}>{n}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className="flex items-center gap-1.5 text-[11px] text-[#64748B]">
+              Valor anual (€)
+              <input value={valor} onChange={e => setValor(e.target.value)} inputMode="decimal" placeholder="opcional" className="w-24 px-2 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-[12px]" />
+            </label>
+            <button onClick={gravar} disabled={aGravar || !descricao.trim()} className="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white text-[11px] font-[600] disabled:opacity-50">
+              {aGravar ? 'A gravar…' : 'Gravar'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {encargos.length === 0 ? (
+        <div className="text-[12px] text-[#94A3B8] border-2 border-dashed rounded-lg p-3 text-center">Sem IUC nem IMI configurado{readOnly ? '.' : ' — usa Adicionar.'}</div>
+      ) : (
+        <ul className="space-y-1.5">
+          {encargos.map(e => {
+            const proximo = previstos.find(p => e.tipo === 'iuc' ? p.texto.startsWith('IUC') && p.texto.includes(e.descricao) : p.texto.startsWith('IMI'));
+            return (
+              <li key={e.id} className="flex items-center gap-2 text-[12.5px] group">
+                <span className={`shrink-0 text-[10px] font-[800] px-1.5 py-0.5 rounded border ${e.tipo === 'iuc' ? 'bg-blue-50 border-blue-200 text-blue-700' : 'bg-emerald-50 border-emerald-200 text-emerald-700'}`}>{e.tipo.toUpperCase()}</span>
+                <span className="min-w-0 flex-1 truncate text-[#334155]" title={e.descricao}>{e.descricao}</span>
+                {e.tipo === 'iuc' && e.mesMatricula ? <span className="shrink-0 text-[11px] text-[#94A3B8]">aniv. {String(e.mesMatricula).padStart(2, '0')}</span> : null}
+                {e.valor ? <span className="shrink-0 text-[11px] text-[#94A3B8] tabular-nums">{e.valor.toLocaleString('pt-PT')} €</span> : null}
+                {proximo ? <span className="shrink-0 text-[11px] text-[#64748B] whitespace-nowrap">{fmt(proximo.vencimento)}</span> : null}
+                {!readOnly && <button onClick={() => apagar(e.id)} title="Remover" className="opacity-60 group-hover:opacity-100 focus-visible:opacity-100 p-1 rounded hover:bg-rose-50"><Trash2 className="w-3 h-3 text-rose-600" /></button>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#F1F5F9] pt-2">
+        <span className="text-[10.5px] text-[#94A3B8]">Subutilizador AT e PSi guardam-se no Cofre (AT/SS).</span>
+        {onAbrirCofre && <button onClick={onAbrirCofre} className="text-[11px] font-[500] text-[var(--accent-strong)]">Abrir cofre</button>}
+      </div>
+    </div>
+  );
+}
+
 function ObrigacoesCard({ cliente, catalogo, readOnly }: { cliente: GabineteCliente; catalogo: ObrigacaoDef[]; readOnly?: boolean }) {
   const [saving, setSaving] = useState<string | null>(null);
   const [showAdd, setShowAdd] = useState(false);
