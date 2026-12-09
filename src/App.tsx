@@ -56,7 +56,7 @@ import { ThemeProvider } from './ThemeContext';
 import { MotionProvider, PageTransition } from './AnimatedPage';
 import { parseSAFT, decodeSaftText, normalizeXmlEncodingToUtf8, type SAFTParseResult } from './lib/saft';
 import { prepararEmpresaSAFT, LOTE_SAFT_XML_BUDGET, type SaftLoteResumo } from './lib/saftLote';
-import { migrarEmpresasParaGabinete, listClientesCache, sincronizarFichaGabinete } from './lib/gabinete';
+import { migrarEmpresasParaGabinete, listClientesCache, sincronizarFichaGabinete, deleteCliente } from './lib/gabinete';
 import { enforceProfileRules } from './lib/profileRules';
 import { DOC_TYPES, downloadAsWord } from './lib/wordDocs';
 import { raiFromPrevisão } from './lib/previsaCalc';
@@ -1185,9 +1185,16 @@ function AppContent() {
   /** Eliminação AUTORITATIVA: remove do localStorage E propaga já ao Firestore.
    *  Sem isto, o merge de arranque (união por id) ressuscitava a empresa apagada
    *  a partir da cloud ("Hydra"). Também limpa o currentEmpresaId em memória. */
-  const handleDeleteEmpresa = (id: string) => {
+  const handleDeleteEmpresa = async (id: string) => {
     logAudit('delete_empresa', id, undefined, id);
     deleteEmpresa(id);
+    // A ficha do gabinete ficava para trás e continuava a aparecer nos mapas
+    // (RH, Controlo) mesmo sem o cliente na Lista. Vai para a Lixeira (reversível).
+    for (const c of listClientesCache()) {
+      if (!c.deletedAt && c.empresaId === id) {
+        try { await deleteCliente(c.id); } catch { /* segue para a próxima */ }
+      }
+    }
     if (currentEmpresaId === id) {
       setCurrentEmpresaIdState(null);
       setClientProfile({ ...defaultProfile });

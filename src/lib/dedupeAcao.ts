@@ -9,8 +9,8 @@ import {
 } from './empresas';
 import { gruposDuplicadas, juntarEmpresas } from './empresasDedupe';
 import { listClientesCache, upsertCliente, fundirClientesDuplicados, deleteCliente, type GabineteCliente } from './gabinete';
-import { nifDigitos } from './nif';
-import { normalizarNome } from './mapaClientes';
+import { nifDigitos, nifAgrupavel } from './nif';
+import { normalizarNome, fichasOrfas } from './mapaClientes';
 import { apagarFichas, fundirFantasmas, type GrupoFantasmas, type ResultadoFusaoFantasmas } from './fantasmas';
 
 export interface ResultadoFusao {
@@ -92,6 +92,20 @@ export async function fundirClientesFantasma(
 /** Apaga (soft delete) fichas fantasma sem password no cofre. */
 export async function apagarClientesFantasma(candidatos: GabineteCliente[]): Promise<{ apagadas: number; falhas: string[] }> {
   return apagarFichas(candidatos, (id) => deleteCliente(id));
+}
+
+/**
+ * Manda para a Lixeira as fichas órfãs: as que estão no gabinete mas já não
+ * estão na Lista de Empresas (vão para os mapas na mesma). Reversível.
+ */
+export async function apagarFichasOrfas(): Promise<{ apagadas: number; falhas: string[] }> {
+  const empresas = listEmpresas();
+  const candidatas = fichasOrfas(
+    listClientesCache(),
+    new Set(empresas.map(e => e.id)),
+    new Set(empresas.map(e => nifAgrupavel(e.nif)).filter((n): n is string => !!n)),
+  );
+  return apagarFichas(candidatas, (id) => deleteCliente(id));
 }
 
 /** Corre a fusão para os grupos indicados (nif → id que fica). */

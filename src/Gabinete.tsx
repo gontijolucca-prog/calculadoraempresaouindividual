@@ -2,7 +2,7 @@ import React, { useCallback, useMemo, useRef, useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'motion/react';
 import { Search, Plus, CheckSquare, Calendar, Lock, Building2, Trash2, Eye, EyeOff, Copy, Shield, ArrowRight, Sparkles, ChevronLeft, ChevronRight, Clock, Briefcase, MessageSquare, X, Send, Archive, Share2, Pencil, ListChecks, Image as ImageIcon, ImagePlus, Download, ZoomIn, ZoomOut } from 'lucide-react';
 import { useGabineteClientes, useGabineteTarefas, useGabineteObrigacoes, useGabineteCofre, useGabineteContactosGeral, useGabineteAlertas, useGabineteOcorrencias, useGabineteDocumentos, useGabineteColaboradores } from './lib/useGabinete';
-import { fundirClientesFantasma } from './lib/dedupeAcao';
+import { fundirClientesFantasma, apagarFichasOrfas } from './lib/dedupeAcao';
 import { migrarAssuntosParaTarefasV1, linkColaboradorPorEmail, upsertCliente, deleteCliente, restaurarGabineteItem, purgarGabineteItem, purgarClienteDefinitivo, flushOutbox } from './lib/gabinete';
 import { filterActive } from './lib/gabineteSelectors';
 import { diasNoMes, inicioSemanaSegunda, diaValidoNoMes, primeiroDiaDoMes, itensOcultosNoDia } from './lib/agendaCalendario';
@@ -38,7 +38,7 @@ import { imprimirElemento } from './lib/printElement';
 import GuiaSugestao from './components/GuiaSugestao';
 import { gruposCofreDuplicadas } from './lib/cofreDedupe';
 import { comprimirImagem, urlDaImagem, nomeFicheiroImagem, estimarGuardado, retirarImagemParaReciclagem, restaurarImagemDaReciclagem, purgarImagemDaReciclagem, contarImagensNaReciclagem, MAX_TOTAL_IMAGENS_BYTES, type ImagemComprimida } from './lib/cofreImagem';
-import { clientesUnicos, filtrarClientesBase, nomeGestor, resolverClientesEmRegistos, unirObrigacoesAtivas, semRegistosApagados } from './lib/mapaClientes';
+import { clientesUnicos, filtrarClientesBase, nomeGestor, resolverClientesEmRegistos, unirObrigacoesAtivas, semRegistosApagados, fichasOrfas } from './lib/mapaClientes';
 import { nifAgrupavel } from './lib/nif';
 import { alternarId, filtrarLinhasObrigacao } from './lib/obrigacoesUi';
 import { rotuloAcesso, urlCurto } from './lib/cofreRotulos';
@@ -364,7 +364,7 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
             {tab === 'equipa' && (!rolePronto ? <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500">A verificar permissões…</div> : ((can(effectiveRole, 'gerir-equipa') || can(effectiveRole, 'gerir-acessos')) ? <GabineteEquipa role={effectiveRole} /> : <SemPermissao titulo="Equipa" />))}
             {tab === 'agenda' && <AgendaView tarefas={tarefas} obrigacoes={obrigacoes} alertas={alertasF} clientes={clientesVisiveis} />}
             {tab === 'obrigacoes' && <ObrigacoesView obrigacoes={obrigacoesMapas} clientes={clientesMapas} activeEmpresaId={soClienteAtivo ? activeClienteId : null} canGerirObrigacoes={can(effectiveRole, 'gerir-obrigacoes')} />}
-            {tab === 'lixeira' && (!rolePronto ? <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500">A verificar permissões…</div> : (can(effectiveRole, 'restaurar') ? <LixeiraView clientesAll={clientesAll} tarefasAll={tarefasAll} obrigacoesAll={obrigacoesAll} contactosAll={contactosAll} alertasAll={alertasAll} ocorrenciasAll={ocorrenciasAll} documentosAll={documentosAll} cofreAll={cofre} canPurgar={can(effectiveRole, 'purgar')} canVerCofre={can(effectiveRole, 'ver-cofre')} /> : <SemPermissao titulo="Lixeira" />))}
+            {tab === 'lixeira' && (!rolePronto ? <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500">A verificar permissões…</div> : (can(effectiveRole, 'restaurar') ? <LixeiraView clientesAll={clientesAll} tarefasAll={tarefasAll} obrigacoesAll={obrigacoesAll} contactosAll={contactosAll} alertasAll={alertasAll} ocorrenciasAll={ocorrenciasAll} documentosAll={documentosAll} cofreAll={cofre} canPurgar={can(effectiveRole, 'purgar')} canVerCofre={can(effectiveRole, 'ver-cofre')} canLimparOrfas={can(effectiveRole, 'editar-clientes')} /> : <SemPermissao titulo="Lixeira" />))}
             {tab === 'cofre' && (!rolePronto ? <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500">A verificar permissões…</div> : (can(effectiveRole, 'ver-cofre') ? <CofreView cofre={cofreResolvido} clientes={clientes} canDelete={can(effectiveRole, 'apagar')} canEdit={can(effectiveRole, 'editar-cofre')} /> : <SemPermissao titulo="Cofre" />))}
           </>
         )}
@@ -3135,13 +3135,26 @@ function SemPermissao({ titulo }: { titulo: string }) {
 // ─── Lixeira — registos com deletedAt; restaurar (admin+contab.) / purgar (admin)
 type LixeiraRegisto = { tipo: LixeiraColKey; id: string; titulo: string; clienteNome?: string; deletedAt: number };
 
-function LixeiraView({ clientesAll, tarefasAll, obrigacoesAll, contactosAll, alertasAll, ocorrenciasAll, documentosAll, cofreAll, canPurgar, canVerCofre }: {
+function LixeiraView({ clientesAll, tarefasAll, obrigacoesAll, contactosAll, alertasAll, ocorrenciasAll, documentosAll, cofreAll, canPurgar, canVerCofre, canLimparOrfas }: {
   clientesAll: GabineteCliente[]; tarefasAll: Tarefa[]; obrigacoesAll: Obrigacao[]; contactosAll: ContactoGabinete[];
   alertasAll: AlertaGabinete[]; ocorrenciasAll: OcorrenciaGabinete[]; documentosAll: GabineteDocumento[]; cofreAll: CofreEntrada[];
-  canPurgar: boolean; canVerCofre: boolean;
+  canPurgar: boolean; canVerCofre: boolean; canLimparOrfas: boolean;
 }) {
   const [ocultos, setOcultos] = useState<Set<string>>(new Set());
   const esconder = (tipo: LixeiraColKey, id: string) => setOcultos(prev => { const n = new Set(prev); n.add(`${tipo}:${id}`); return n; });
+  // Fichas órfãs: estão no gabinete (aparecem nos mapas) mas já não estão na
+  // Lista de Empresas. Só conta quando o registo tem empresas — com a lista
+  // ainda por sincronizar, tudo pareceria órfão.
+  const [aLimparOrfas, setALimparOrfas] = useState(false);
+  const orfasCount = useMemo(() => {
+    const emp = listEmpresas();
+    if (emp.length === 0) return 0;
+    return fichasOrfas(
+      clientesAll,
+      new Set(emp.map(e => e.id)),
+      new Set(emp.map(e => nifAgrupavel(e.nif)).filter((n): n is string => !!n)),
+    ).length;
+  }, [clientesAll]);
 
   const entradas: LixeiraRegisto[] = useMemo(() => {
     const list: LixeiraRegisto[] = [];
@@ -3202,6 +3215,26 @@ function LixeiraView({ clientesAll, tarefasAll, obrigacoesAll, contactosAll, ale
             className="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-sm font-semibold hover:bg-rose-100"
           >
             Esvaziar lixeira
+          </button>
+        )}
+        {canLimparOrfas && orfasCount > 0 && (
+          <button
+            onClick={async () => {
+              if (!confirm(`Mover ${orfasCount} ficha(s) órfã(s) para a lixeira? São fichas que aparecem nos mapas mas já não estão na Lista de Empresas. Podes restaurar depois.`)) return;
+              setALimparOrfas(true);
+              try {
+                const r = await apagarFichasOrfas();
+                notificar(r.apagadas === 1 ? '1 ficha órfã movida para a lixeira.' : `${r.apagadas} fichas órfãs movidas para a lixeira.`);
+              } catch (e) {
+                notificar(`Falha ao limpar: ${e instanceof Error ? e.message : String(e)}`, 'erro');
+              } finally {
+                setALimparOrfas(false);
+              }
+            }}
+            disabled={aLimparOrfas}
+            className="px-3 py-2 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-sm font-semibold hover:bg-amber-100 disabled:opacity-50"
+          >
+            {aLimparOrfas ? 'A limpar…' : `Limpar ${orfasCount} órfã(s)`}
           </button>
         )}
       </div>

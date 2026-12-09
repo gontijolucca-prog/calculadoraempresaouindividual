@@ -335,3 +335,28 @@ export function clientesUnicos<T extends GabineteCliente>(lista: T[]): ClientesU
     idUnico,
   };
 }
+
+/**
+ * Fichas órfãs: existem no gabinete (e aparecem nos mapas) mas já não estão
+ * na Lista de Empresas. Acontece ao apagar uma empresa da Lista sem tocar na
+ * ficha — a ficha fica e continua a aparecer no mapa de RH, Controlo, etc.
+ * Também apanha restos antigos/demo sem ligação nenhuma ao registo.
+ *
+ * - com empresaId → órfã se esse id não existe no registo.
+ * - sem empresaId → órfã se o NIF não é agrupável ou não existe no registo
+ *   (se o NIF existir no registo, a ficha liga-se sozinha ao ativar o cliente).
+ *
+ * Não toca em fichas já apagadas (Lixeira) — essas já estão escondidas.
+ */
+export function fichasOrfas<T extends GabineteCliente>(
+  fichas: T[],
+  empresasIds: Set<string>,
+  nifsRegisto: Set<string>,
+): T[] {
+  return fichas.filter(c => {
+    if (c.deletedAt) return false;
+    if (c.empresaId) return !empresasIds.has(c.empresaId);
+    const nif = nifAgrupavel(c.nif);
+    return !nif || !nifsRegisto.has(nif);
+  });
+}

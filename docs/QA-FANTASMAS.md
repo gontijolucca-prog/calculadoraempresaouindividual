@@ -23,6 +23,14 @@ Esperado: **12/12 · TODOS OS TESTES PASSARAM**.
 7. A fusão de fantasmas sem password só apanha cópias repetidas e move os registos para a ficha que fica.
 8. Um cliente com password no cofre nunca é apagado.
 9. A limpeza é reversível (Lixeira).
+10. Apagar da Lista de Empresas arrasta a ficha do gabinete para a Lixeira (cascata) — senão a ficha órfã continua nos mapas.
+11. Fichas órfãs (no gabinete, fora da Lista) limpam-se na Lixeira com "Limpar N órfã(s)"; com o registo vazio/por sincronizar o botão esconde-se para não gerar falsos positivos.
+
+## Órfãs (gabinete sem registo)
+
+`fichasOrfas` (`lib/mapaClientes.ts`, testes em `lib/orfas.test.ts`): empresaId que
+não existe no registo, ou sem empresaId com NIF fora do registo. Ficha sem
+empresaId cujo NIF existe no registo NÃO é órfã (liga-se sozinha ao ativar).
 
 ## Última execução
 
