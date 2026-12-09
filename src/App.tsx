@@ -57,6 +57,7 @@ import { MotionProvider, PageTransition } from './AnimatedPage';
 import { parseSAFT, decodeSaftText, normalizeXmlEncodingToUtf8, type SAFTParseResult } from './lib/saft';
 import { prepararEmpresaSAFT, LOTE_SAFT_XML_BUDGET, type SaftLoteResumo } from './lib/saftLote';
 import { migrarEmpresasParaGabinete, listClientesCache, sincronizarFichaGabinete, deleteCliente } from './lib/gabinete';
+import { ehFichaOrfa } from './lib/mapaClientes';
 import { enforceProfileRules } from './lib/profileRules';
 import { DOC_TYPES, downloadAsWord } from './lib/wordDocs';
 import { raiFromPrevisão } from './lib/previsaCalc';
@@ -1190,8 +1191,13 @@ function AppContent() {
     deleteEmpresa(id);
     // A ficha do gabinete ficava para trás e continuava a aparecer nos mapas
     // (RH, Controlo) mesmo sem o cliente na Lista. Vai para a Lixeira (reversível).
+    // Mesma regra dos mapas: nunca apagar uma ficha que ainda pode religar-se
+    // por NIF a outra empresa do registo.
+    const empresas = listEmpresas();
+    const ids = new Set(empresas.map(e => e.id));
+    const nifs = new Set(empresas.map(e => nifAgrupavel(e.nif)).filter((n): n is string => !!n));
     for (const c of listClientesCache()) {
-      if (!c.deletedAt && c.empresaId === id) {
+      if (c.empresaId === id && ehFichaOrfa(c, ids, nifs)) {
         try { await deleteCliente(c.id); } catch { /* segue para a próxima */ }
       }
     }

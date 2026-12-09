@@ -28,9 +28,10 @@ Esperado: **12/12 · TODOS OS TESTES PASSARAM**.
 
 ## Órfãs (gabinete sem registo)
 
-`fichasOrfas` (`lib/mapaClientes.ts`, testes em `lib/orfas.test.ts`): empresaId que
-não existe no registo, ou sem empresaId com NIF fora do registo. Ficha sem
-empresaId cujo NIF existe no registo NÃO é órfã (liga-se sozinha ao ativar).
+`fichasOrfas`/`ehFichaOrfa` (`lib/mapaClientes.ts`, testes em `lib/orfas.test.ts`):
+é órfã quem não tem `empresaId` vivo **e** não tem o NIF no registo. Uma ficha
+com `empresaId` morto mas NIF ainda no registo NÃO é órfã — religa-se sozinha ao
+ativar o cliente (evita apagar clientes reais em registos parcialmente sincronizados).
 
 ## Última execução
 

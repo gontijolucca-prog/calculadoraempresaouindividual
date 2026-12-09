@@ -342,21 +342,27 @@ export function clientesUnicos<T extends GabineteCliente>(lista: T[]): ClientesU
  * ficha — a ficha fica e continua a aparecer no mapa de RH, Controlo, etc.
  * Também apanha restos antigos/demo sem ligação nenhuma ao registo.
  *
- * - com empresaId → órfã se esse id não existe no registo.
- * - sem empresaId → órfã se o NIF não é agrupável ou não existe no registo
- *   (se o NIF existir no registo, a ficha liga-se sozinha ao ativar o cliente).
+ * Regra conservadora: só é órfã quem NÃO consegue religar-se sozinho. Uma ficha
+ * com o NIF ainda presente no registo nunca conta (ativa o cliente e ela liga-se
+ * à empresa certa), mesmo que o `empresaId` gravado já não exista.
  *
  * Não toca em fichas já apagadas (Lixeira) — essas já estão escondidas.
  */
+export function ehFichaOrfa(
+  c: GabineteCliente,
+  empresasIds: Set<string>,
+  nifsRegisto: Set<string>,
+): boolean {
+  if (c.deletedAt) return false;
+  if (c.empresaId && empresasIds.has(c.empresaId)) return false;
+  const nif = nifAgrupavel(c.nif);
+  return !nif || !nifsRegisto.has(nif);
+}
+
 export function fichasOrfas<T extends GabineteCliente>(
   fichas: T[],
   empresasIds: Set<string>,
   nifsRegisto: Set<string>,
 ): T[] {
-  return fichas.filter(c => {
-    if (c.deletedAt) return false;
-    if (c.empresaId) return !empresasIds.has(c.empresaId);
-    const nif = nifAgrupavel(c.nif);
-    return !nif || !nifsRegisto.has(nif);
-  });
+  return fichas.filter(c => ehFichaOrfa(c, empresasIds, nifsRegisto));
 }
