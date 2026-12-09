@@ -366,3 +366,31 @@ export function fichasOrfas<T extends GabineteCliente>(
 ): T[] {
   return fichas.filter(c => ehFichaOrfa(c, empresasIds, nifsRegisto));
 }
+
+/**
+ * Índices do registo (Lista de Empresas) para decidir quem aparece no site.
+ * A regra do produto: só os clientes da Lista podem aparecer em qualquer vista.
+ */
+export interface RegistoRef {
+  ids: Set<string>;
+  nifs: Set<string>;
+}
+
+export function refsDoRegisto(empresas: { id: string; nif?: string }[]): RegistoRef {
+  return {
+    ids: new Set(empresas.map(e => e.id)),
+    nifs: new Set(empresas.map(e => nifAgrupavel(e.nif)).filter((n): n is string => !!n)),
+  };
+}
+
+/** Fichas que pertencem ao registo. Registo ainda vazio (a sincronizar) não filtra nada. */
+export function filtrarPeloRegisto<T extends GabineteCliente>(fichas: T[], ref: RegistoRef): T[] {
+  if (ref.ids.size === 0) return fichas;
+  return fichas.filter(c => !ehFichaOrfa(c, ref.ids, ref.nifs));
+}
+
+/** Ids de fichas fora do registo — os seus registos não aparecem nas listas. */
+export function idsForaDoRegisto(fichas: GabineteCliente[], ref: RegistoRef): Set<string> {
+  if (ref.ids.size === 0) return new Set();
+  return new Set(fichas.filter(c => ehFichaOrfa(c, ref.ids, ref.nifs)).map(c => c.id));
+}

@@ -43,7 +43,7 @@ const clientes = [cli('c1', 'Empresa A'), cli('c2', 'Empresa B')];
 {
   const obrigacoes = [
     obr({ id: 'o1', clienteId: 'c1', vencimento: dia(12) }),                                     // 2 dias
-    obr({ id: 'o2', clienteId: 'c1', vencimento: dia(8), estado: 'atrasada' }),                   // atrasada
+    obr({ id: 'o2', clienteId: 'c1', periodo: '2026-02', vencimento: dia(8), estado: 'atrasada' }), // atrasada
     obr({ id: 'o3', clienteId: 'c2', vencimento: dia(9), estado: 'entregue' }),                   // ignorada
     obr({ id: 'o4', clienteId: 'c2', vencimento: dia(10), estado: 'dispensada' }),                // ignorada
     obr({ id: 'o5', clienteId: 'c2', vencimento: dia(30) }),                                      // fora

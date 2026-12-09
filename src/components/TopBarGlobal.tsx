@@ -3,10 +3,10 @@
  * Reaproveita os hooks do gabinete e o sino de notificações; não duplica
  * lógica de negócio. Escondida na impressão.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Eye, EyeOff, Loader2, LockKeyhole, X } from 'lucide-react';
 import NotificacoesBell from './NotificacoesBell';
-import { useGabineteClientes, useGabineteTarefas, useGabineteObrigacoes, useGabineteCofre, useGabineteAlertas } from '../lib/useGabinete';
+import { useGabineteTarefas, useGabineteObrigacoes, useGabineteCofre, useGabineteAlertas, useClientesDoRegisto } from '../lib/useGabinete';
 import { getActiveGabineteId, getGabineteMeta, clearActiveGabineteAndReload } from '../lib/gabinetes';
 import { subscribeSync, getSyncSnapshot } from '../lib/sync';
 import { flushOutbox } from '../lib/gabinete';
@@ -15,9 +15,14 @@ import { useAuth } from '../lib/auth';
 
 export default function TopBarGlobal({ title, subtitle, onGo, onOpenMenu, nav, activeClientName, onClientClick }: { title?: string; subtitle?: string; onGo?: (tab: string) => void; onOpenMenu?: () => void; nav?: ReactNode; activeClientName?: string; onClientClick?: () => void }) {
   const { user, employeeProfile, changePassword } = useAuth();
-  const clientes = useGabineteClientes();
+  const clientes = useClientesDoRegisto();
   const tarefas = useGabineteTarefas();
   const obrigacoes = useGabineteObrigacoes();
+  // A campainha segue a mesma regra do resto do site: só clientes da Lista.
+  const obrigacoesVisiveis = useMemo(() => {
+    const ids = new Set(clientes.filter(c => !c.deletedAt).map(c => c.id));
+    return obrigacoes.filter(o => !o.clienteId || ids.has(o.clienteId));
+  }, [obrigacoes, clientes]);
   const cofre = useGabineteCofre();
   const alertas = useGabineteAlertas();
   const [sync, setSync] = useState(() => getSyncSnapshot());
@@ -114,7 +119,7 @@ export default function TopBarGlobal({ title, subtitle, onGo, onOpenMenu, nav, a
               <span className="truncate">A trabalhar em {activeClientName}</span>
             </button>
           )}
-          <NotificacoesBell clientes={clientes} obrigacoes={obrigacoes} alertas={alertas} onGo={onGo} />
+          <NotificacoesBell clientes={clientes} obrigacoes={obrigacoesVisiveis} alertas={alertas} onGo={onGo} />
           {user && (
             <button
               type="button"

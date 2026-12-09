@@ -4,6 +4,7 @@
  * clássico off-by-one de vencimentos às 00:00.
  */
 import type { AlertaGabinete, GabineteCliente, Obrigacao } from './gabinete';
+import { chaveObrigacao, chavesFechadas } from './obrigacaoIdentidade';
 
 export type Severidade = 'atrasado' | 'hoje' | 'proximo' | 'futuro';
 export type TipoPrazo = 'obrigacao' | 'alerta' | 'saft' | 'calendario';
@@ -65,12 +66,35 @@ export function prazosNotificaveis({
 }: EntradaPrazos): PrazoNotificavel[] {
   const out: PrazoNotificavel[] = [];
   const nomePorId = new Map(clientes.map(c => [c.id, c.nome]));
+  // Uma obrigação feita numa célula do mapa não pode voltar a avisar como
+  // atrasada por causa do registo automático da mesma obrigação.
+  const fechadas = chavesFechadas(obrigacoes);
+  // A mesma obrigação real pode ter 2-3 registos (automática, célula, espelho):
+  // a campainha mostra UM aviso, não três. Guarda o registo mais cedo (prazo)
+  // e, em empate, o registo "real" (sem mapa), cujo título é o natural.
+  const porChave = new Map<string, Obrigacao>();
 
-  for (const o of obrigacoes) {
-    if (o.deletedAt) continue;
-    if (o.origem === 'calendario_fiscal') continue;
-    if (o.estado === 'entregue' || o.estado === 'dispensada') continue;
-    if (!o.vencimento) continue;
+  const candidatas = obrigacoes.filter(o => {
+    if (o.deletedAt) return false;
+    if (o.origem === 'calendario_fiscal') return false;
+    if (o.estado === 'entregue' || o.estado === 'dispensada') return false;
+    const chaveReal = chaveObrigacao(o);
+    if (chaveReal && fechadas.has(chaveReal)) return false;
+    return !!o.vencimento;
+  });
+  for (const o of candidatas) {
+    const k = chaveObrigacao(o);
+    if (!k) { porChave.set(`id:${o.id}`, o); continue; }
+    const atual = porChave.get(k);
+    if (!atual) { porChave.set(k, o); continue; }
+    const maisCedo = o.vencimento < atual.vencimento;
+    const empate = o.vencimento === atual.vencimento;
+    const oEhReal = !o.mapa && !o.pilarId;
+    const atualEhReal = !atual.mapa && !atual.pilarId;
+    if (maisCedo || (empate && oEhReal && !atualEhReal)) porChave.set(k, o);
+  }
+
+  for (const o of porChave.values()) {
     const dias = diasAte(o.vencimento, hoje);
     if (dias > janelaDias) continue;
     const tipo: TipoPrazo = o.catalogoId === 'saft' ? 'saft' : 'obrigacao';
@@ -129,8 +153,13 @@ export function porLer(
 
 /** Próximas datas de SAF-T online (dia 5 do mês seguinte). */
 export function proximosSaft(obrigacoes: Obrigacao[], hoje: number = Date.now(), limite = 3): PrazoNotificavel[] {
+  const fechadas = chavesFechadas(obrigacoes);
   return obrigacoes
     .filter(o => o.catalogoId === 'saft' && !o.deletedAt && o.origem !== 'calendario_fiscal')
+    .filter(o => {
+      const k = chaveObrigacao(o);
+      return !(k && fechadas.has(k));
+    })
     .map(o => {
       const dias = diasAte(o.vencimento, hoje);
       return {

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { deduplicarCelulas } from './mapaCelulas';
+import { filtrarPeloRegisto, refsDoRegisto, type RegistoRef } from './mapaClientes';
+import { listEmpresas } from './empresas';
 import { toast } from './toast';
 import {
   subscribeClientes, subscribeTarefas, subscribeObrigacoes, subscribeCofre, subscribeColaboradores, subscribeContactosGeral, subscribeAlertasGeral, subscribeOcorrencias, subscribeDocumentosGeral, subscribeConversas, subscribeModelos, subscribeEnvios, subscribeTempos, subscribeActas,
@@ -24,6 +26,34 @@ export function useGabineteClientes(): GabineteCliente[] {
   useEffect(() => subscribeClientes(setItems), []);
   useLocalUpdates('clientes', listClientesCache, setItems);
   return items;
+}
+
+/**
+ * Índices da Lista de Empresas (registo). Recalcula quando o registo muda —
+ * local, noutra aba (`storage`) ou pela subscrição live da cloud.
+ */
+export function useRegistoEmpresas(): RegistoRef {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setTick(v => v + 1);
+    window.addEventListener('estudo360:empresas-updated', bump);
+    window.addEventListener('storage', bump);
+    return () => {
+      window.removeEventListener('estudo360:empresas-updated', bump);
+      window.removeEventListener('storage', bump);
+    };
+  }, []);
+  return useMemo(() => refsDoRegisto(listEmpresas()), [tick]);
+}
+
+/**
+ * Clientes que podem aparecer no site: uma ficha fora da Lista de Empresas
+ * (mesmo que exista no gabinete) não aparece em mapas, listas nem contadores.
+ */
+export function useClientesDoRegisto(): GabineteCliente[] {
+  const all = useGabineteClientes();
+  const ref = useRegistoEmpresas();
+  return useMemo(() => filtrarPeloRegisto(all, ref), [all, ref]);
 }
 export function useGabineteTarefas(): Tarefa[] {
   const [items, setItems] = useState<Tarefa[]>(() => listTarefasCache());

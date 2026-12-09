@@ -18,8 +18,9 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useGabineteColaboradores, useGabineteClientes } from './lib/useGabinete';
+import { useGabineteColaboradores, useGabineteClientes, useRegistoEmpresas } from './lib/useGabinete';
 import { filterActive } from './lib/gabineteSelectors';
+import { filtrarPeloRegisto } from './lib/mapaClientes';
 import {
   getColaboradorInitials,
   guardarColaboradorLocal,
@@ -95,7 +96,9 @@ type CredenciaisVisiveis = {
 export default function GabineteEquipa({ role }: { role: GabineteRole }) {
   const colaboradores = useGabineteColaboradores();
   const clientesAll = useGabineteClientes();
-  const clientes = useMemo(() => filterActive(clientesAll), [clientesAll]);
+  const refRegisto = useRegistoEmpresas();
+  // Só os clientes da Lista de Empresas podem ser associados a colaboradores.
+  const clientes = useMemo(() => filtrarPeloRegisto(filterActive(clientesAll), refRegisto), [clientesAll, refRegisto]);
   const podeGerirEquipa = can(role, 'gerir-equipa');
   const podeGerirAcessos = can(role, 'gerir-acessos');
 

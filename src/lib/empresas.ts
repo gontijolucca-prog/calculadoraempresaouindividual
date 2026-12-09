@@ -189,6 +189,9 @@ export function listEmpresas(): EmpresaRecord[] {
 export function saveEmpresas(list: EmpresaRecord[]): void {
   writeScoped(REGISTRY_KEY, list, REGISTRY_KEY);
   setEmpresasStamp(Math.max(Date.now(), getEmpresasStamp() + 1));
+  // A Lista de Empresas é a fonte de verdade dos clientes do site: avisar as
+  // vistas abertas (mapas, equipa, contadores) para recalcular quem aparece.
+  try { window.dispatchEvent(new CustomEvent('estudo360:empresas-updated')); } catch {}
 }
 
 // Adopta uma lista vinda do Firestore SEM avançar o relógio — fica com o stamp
@@ -203,6 +206,7 @@ export function adoptRemoteEmpresas(list: EmpresaRecord[], remoteStamp: number):
   });
   writeScoped(REGISTRY_KEY, merged, REGISTRY_KEY);
   setEmpresasStamp(remoteStamp);
+  try { window.dispatchEvent(new CustomEvent('estudo360:empresas-updated')); } catch {}
 }
 
 export function getEmpresa(id: string): EmpresaRecord | undefined {

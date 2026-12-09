@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { fichasOrfas } from './mapaClientes';
+import { fichasOrfas, filtrarPeloRegisto, idsForaDoRegisto, refsDoRegisto } from './mapaClientes';
 import type { GabineteCliente } from './gabinete';
 
 const cli = (o: Partial<GabineteCliente> & { id: string; nome: string }): GabineteCliente => ({
@@ -50,5 +50,37 @@ describe('fichasOrfas — órfãs da Lista de Empresas', () => {
   it('ficha já na Lixeira nunca conta como órfã', () => {
     const lista = [cli({ id: 'c1', nome: 'Lixo, Lda', empresaId: 'eX', deletedAt: 123 })];
     assert.deepEqual(fichasOrfas(lista, ids, nifs), []);
+  });
+});
+
+describe('filtrarPeloRegisto — só a Lista aparece no site', () => {
+  const ref = refsDoRegisto([
+    { id: 'e1', nif: NIF_A },
+    { id: 'e2', nif: '999999990' }, // reservado: não liga ninguém
+  ]);
+
+  const lista = [
+    cli({ id: 'viva', nome: 'Viva, Lda', nif: NIF_A, empresaId: 'e1' }),
+    cli({ id: 'religa', nome: 'Religa, Lda', nif: NIF_A, empresaId: 'eMORTA' }),
+    cli({ id: 'orfa', nome: 'Apagada, Lda', nif: '599999918', empresaId: 'eX' }),
+    cli({ id: 'demo', nome: 'Demo' }),
+  ];
+
+  it('esconde fichas fora do registo e mantém as que pertencem lá', () => {
+    assert.deepEqual(filtrarPeloRegisto(lista, ref).map(c => c.id), ['viva', 'religa']);
+  });
+
+  it('devolve os ids escondidos para filtrar tarefas/obrigações', () => {
+    assert.deepEqual([...idsForaDoRegisto(lista, ref)].sort(), ['demo', 'orfa']);
+  });
+
+  it('registo ainda vazio não esconde nada (a sincronizar)', () => {
+    assert.equal(filtrarPeloRegisto(lista, refsDoRegisto([])).length, lista.length);
+    assert.equal(idsForaDoRegisto(lista, refsDoRegisto([])).size, 0);
+  });
+
+  it('NIF reservado no registo não serve de elo', () => {
+    const so = [cli({ id: 'cf', nome: 'Consumidor Final', nif: '999999990' })];
+    assert.deepEqual(filtrarPeloRegisto(so, ref), []);
   });
 });

@@ -9,10 +9,10 @@ import {
   upsertAlertaGabinete, deleteAlertaGabinete, newAlertaGabineteId,
   upsertOcorrencia, deleteOcorrencia, newOcorrenciaId,
   upsertDocumentoGeral, deleteDocumentoGeral, newDocumentoGeralId,
-  upsertTarefa, deleteTarefa, marcarTarefaFeita, newTarefaId,
-  upsertObrigacao,
+  upsertTarefa, deleteTarefa, newTarefaId,
 } from './lib/gabinete';
 import { mergePrazos } from './lib/gabineteSelectors';
+import { marcarObrigacaoEmTodoLado, marcarTarefaEmTodoLado } from './lib/obrigacaoEstado';
 import { toast } from './lib/toast';
 import { loadOfficeSettings } from './lib/officeSettings';
 import { exportarFichaGabinetePdf } from './lib/gabineteFichaPdf';
@@ -269,7 +269,7 @@ export default function VisaoGeralView({ cliente, contactos, alertas, ocorrencia
   const resolverObrigacao = async (id: string, estado: 'entregue' | 'dispensada') => {
     const o = obrigacoes.find(x => x.id === id);
     if (o) {
-      await upsertObrigacao({ ...o, estado });
+      await marcarObrigacaoEmTodoLado(o, estado);
       toast(`✓ ${estado === 'entregue' ? 'Marcada como entregue' : 'Dispensada'}: ${o.titulo}`);
     }
   };
@@ -440,7 +440,7 @@ export default function VisaoGeralView({ cliente, contactos, alertas, ocorrencia
                     </button>
                     <span className={`shrink-0 text-[11px] font-[600] px-2 py-0.5 rounded-full border ${cls}`}>{label}</span>
                     {t.estado !== 'done' && (
-                      <button onClick={()=>marcarTarefaFeita(t.id, true)} title="Concluir" className="opacity-60 group-hover:opacity-100 focus-visible:opacity-100 p-1 hover:bg-emerald-50 rounded text-emerald-600"><CheckSquare className="w-3 h-3" /></button>
+                      <button onClick={()=>marcarTarefaEmTodoLado(t, true)} title="Concluir" className="opacity-60 group-hover:opacity-100 focus-visible:opacity-100 p-1 hover:bg-emerald-50 rounded text-emerald-600"><CheckSquare className="w-3 h-3" /></button>
                     )}
                     {canDelete && (
                       <button onClick={async()=>{ if(confirm('Mover tarefa para a lixeira?')) await deleteTarefa(t.id); }} title="Apagar" className="opacity-60 group-hover:opacity-100 focus-visible:opacity-100 p-1 hover:bg-zinc-100 rounded"><Trash2 className="w-3 h-3 text-zinc-500" /></button>

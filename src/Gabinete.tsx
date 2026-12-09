@@ -1,8 +1,10 @@
 import React, { useCallback, useMemo, useRef, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Search, Plus, CheckSquare, Calendar, Lock, Building2, Trash2, Eye, EyeOff, Copy, Shield, ArrowRight, Sparkles, ChevronLeft, ChevronRight, Clock, Briefcase, MessageSquare, X, Send, Archive, Share2, Pencil, ListChecks, Image as ImageIcon, ImagePlus, Download, ZoomIn, ZoomOut } from 'lucide-react';
-import { useGabineteClientes, useGabineteTarefas, useGabineteObrigacoes, useGabineteCofre, useGabineteContactosGeral, useGabineteAlertas, useGabineteOcorrencias, useGabineteDocumentos, useGabineteColaboradores } from './lib/useGabinete';
+import { useGabineteClientes, useGabineteTarefas, useGabineteObrigacoes, useGabineteCofre, useGabineteContactosGeral, useGabineteAlertas, useGabineteOcorrencias, useGabineteDocumentos, useGabineteColaboradores, useRegistoEmpresas } from './lib/useGabinete';
 import { fundirClientesFantasma, apagarFichasOrfas } from './lib/dedupeAcao';
+import { marcarObrigacaoEmTodoLado, marcarTarefaEmTodoLado } from './lib/obrigacaoEstado';
+import { estadosPorChave, chaveObrigacao, chaveDaCelula } from './lib/obrigacaoIdentidade';
 import { migrarAssuntosParaTarefasV1, linkColaboradorPorEmail, upsertCliente, deleteCliente, restaurarGabineteItem, purgarGabineteItem, purgarClienteDefinitivo, flushOutbox } from './lib/gabinete';
 import { filterActive } from './lib/gabineteSelectors';
 import { diasNoMes, inicioSemanaSegunda, diaValidoNoMes, primeiroDiaDoMes, itensOcultosNoDia } from './lib/agendaCalendario';
@@ -38,7 +40,7 @@ import { imprimirElemento } from './lib/printElement';
 import GuiaSugestao from './components/GuiaSugestao';
 import { gruposCofreDuplicadas } from './lib/cofreDedupe';
 import { comprimirImagem, urlDaImagem, nomeFicheiroImagem, estimarGuardado, retirarImagemParaReciclagem, restaurarImagemDaReciclagem, purgarImagemDaReciclagem, contarImagensNaReciclagem, MAX_TOTAL_IMAGENS_BYTES, type ImagemComprimida } from './lib/cofreImagem';
-import { clientesUnicos, filtrarClientesBase, nomeGestor, resolverClientesEmRegistos, unirObrigacoesAtivas, semRegistosApagados, fichasOrfas } from './lib/mapaClientes';
+import { clientesUnicos, filtrarClientesBase, nomeGestor, resolverClientesEmRegistos, unirObrigacoesAtivas, semRegistosApagados, fichasOrfas, filtrarPeloRegisto, idsForaDoRegisto } from './lib/mapaClientes';
 import { nifAgrupavel } from './lib/nif';
 import { alternarId, filtrarLinhasObrigacao } from './lib/obrigacoesUi';
 import { rotuloAcesso, urlCurto } from './lib/cofreRotulos';
@@ -82,7 +84,17 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
   const alertasAll = useGabineteAlertas();
   const ocorrenciasAll = useGabineteOcorrencias();
   const documentosAll = useGabineteDocumentos();
-  const clientes = useMemo(() => filterActive(clientesAll), [clientesAll]);
+  // A Lista de Empresas manda: uma ficha do gabinete que já não está lá (empresa
+  // apagada ou resto antigo) não aparece em mapas, listas nem contadores.
+  // Fica só na Lixeira para poder ser limpa/recuperada.
+  const refRegisto = useRegistoEmpresas();
+  const foraDoRegisto = useMemo(() => idsForaDoRegisto(clientesAll, refRegisto), [clientesAll, refRegisto]);
+  const foraDoRegistoDe = useCallback(
+    <T extends { clienteId?: string }>(lista: T[]): T[] =>
+      foraDoRegisto.size === 0 ? lista : lista.filter(x => !x.clienteId || !foraDoRegisto.has(x.clienteId)),
+    [foraDoRegisto],
+  );
+  const clientes = useMemo(() => filtrarPeloRegisto(filterActive(clientesAll), refRegisto), [clientesAll, refRegisto]);
   // Uma só fonte de verdade para todos os menus: os mapas já colapsavam
   // duplicados, mas tarefas, cofre e agenda recebiam a lista crua.
   const unicosG = useMemo(() => clientesUnicos(clientes), [clientes]);
@@ -103,12 +115,12 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
   // Registos guardados com o id de uma cópia passam a apontar para a ficha que
   // fica. Sem isto, esconder a cópia fazia as tarefas/obrigações dela
   // desaparecerem dos mapas até o utilizador fundir.
-  const tarefasRaw = useMemo(() => semApagados(resolverClientesEmRegistos(filterActive(tarefasAll), idUnico)), [tarefasAll, idUnico, semApagados]);
-  const obrigacoesRaw = useMemo(() => semApagados(resolverClientesEmRegistos(filterActive(obrigacoesAll), idUnico)), [obrigacoesAll, idUnico, semApagados]);
-  const contactosAllAtivos = useMemo(() => semApagados(resolverClientesEmRegistos(filterActive(contactosAll), idUnico)), [contactosAll, idUnico, semApagados]);
-  const alertasAllAtivos = useMemo(() => semApagados(resolverClientesEmRegistos(filterActive(alertasAll), idUnico)), [alertasAll, idUnico, semApagados]);
-  const ocorrenciasAllAtivas = useMemo(() => semApagados(resolverClientesEmRegistos(filterActive(ocorrenciasAll), idUnico)), [ocorrenciasAll, idUnico, semApagados]);
-  const documentosAllAtivos = useMemo(() => semApagados(resolverClientesEmRegistos(filterActive(documentosAll), idUnico)), [documentosAll, idUnico, semApagados]);
+  const tarefasRaw = useMemo(() => foraDoRegistoDe(semApagados(resolverClientesEmRegistos(filterActive(tarefasAll), idUnico))), [tarefasAll, idUnico, semApagados, foraDoRegistoDe]);
+  const obrigacoesRaw = useMemo(() => foraDoRegistoDe(semApagados(resolverClientesEmRegistos(filterActive(obrigacoesAll), idUnico))), [obrigacoesAll, idUnico, semApagados, foraDoRegistoDe]);
+  const contactosAllAtivos = useMemo(() => foraDoRegistoDe(semApagados(resolverClientesEmRegistos(filterActive(contactosAll), idUnico))), [contactosAll, idUnico, semApagados, foraDoRegistoDe]);
+  const alertasAllAtivos = useMemo(() => foraDoRegistoDe(semApagados(resolverClientesEmRegistos(filterActive(alertasAll), idUnico))), [alertasAll, idUnico, semApagados, foraDoRegistoDe]);
+  const ocorrenciasAllAtivas = useMemo(() => foraDoRegistoDe(semApagados(resolverClientesEmRegistos(filterActive(ocorrenciasAll), idUnico))), [ocorrenciasAll, idUnico, semApagados, foraDoRegistoDe]);
+  const documentosAllAtivos = useMemo(() => foraDoRegistoDe(semApagados(resolverClientesEmRegistos(filterActive(documentosAll), idUnico))), [documentosAll, idUnico, semApagados, foraDoRegistoDe]);
   // `activeEmpresaId` é o id da empresa no registo; as coleções do gabinete
   // guardam o id da FICHA do cliente. Quando são diferentes (empresas migradas),
   // filtrar pelo id da empresa deixava agenda/tarefas/obrigações vazias.
@@ -128,11 +140,11 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
   // Entradas do cofre guardadas com o id de uma cópia passam a apontar para a
   // ficha que fica — senão a mesma conta aparece duas vezes e o filtro falha.
   const cofreResolvido = useMemo(
-    () => semApagados(cofre.map(e => {
+    () => foraDoRegistoDe(semApagados(cofre.map(e => {
       const alvo = e.clienteId ? idUnico.get(e.clienteId) : undefined;
       return alvo ? { ...e, clienteId: alvo } : e;
-    })),
-    [cofre, idUnico, semApagados],
+    }))),
+    [cofre, idUnico, semApagados, foraDoRegistoDe],
   );
   // Mapas: todos os clientes ou só o que está a trabalhar.
   const mapasComAmbito = tab === 'dashboard' || tab === 'mapa-controlo' || tab === 'mapa-rh' || tab === 'obrigacoes';
@@ -558,7 +570,10 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
     return out;
   }, [obrigacoes, catalogo, clientes]);
   const legadoDoCliente = (cli: GabineteCliente) => legadoQuadroPorCliente.get(cli.id);
+  const estadosChave = useMemo(() => estadosPorChave(obrigacoes), [obrigacoes]);
   const cellStatusOf = (cli: GabineteCliente, linha: LinhaDef, mes: number, anoNum: number): CellStatus => {
+    const k = chaveDaCelula(cli.id, { id: linha.id, label: linha.label, tipos: linha.tipos }, anoNum, mes);
+    if (k && estadosChave.get(k) === 'entregue') return 'concluido';
     const o = obterObrigacaoCelula(
       obrigacoes,
       { clienteId: cli.id, mapa: 'quadro', refId: linha.id, ano: anoNum, mes },
@@ -610,6 +625,7 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
       const existing = obterObrigacaoCelula(obrigacoes, key, linha.tipos, legado);
       const payload = construirObrigacaoDaCelula(key, { id: linha.id, label: linha.label, tipos: linha.tipos }, { id: cli.id, nome: cli.nome }, existing);
       await upsertObrigacao(payload);
+      await marcarObrigacaoEmTodoLado(payload, payload.estado);
       await limparDuplicadosCelula(key, linha.tipos, legado, payload.id);
       logAudit('save_obrigacao_celula', `${linha.label} ${mm}/${ano} — ${cli.nome}`, {
         mapa: 'quadro', refId: linha.id, ano, mes, antes: existing?.estado ?? null, depois: payload.estado,
@@ -976,7 +992,10 @@ function MapaControloView({ clientes, obrigacoes, canEdit = true }: { clientes:G
         .map(p => ({ id: p.id, label: p.labelShort, labelFull: p.labelFull, tipos: p.tipos })),
     );
 
+  const estadosChave = useMemo(() => estadosPorChave(obrigacoes), [obrigacoes]);
   const getStatus = (cli:GabineteCliente, pilar:Pilar, mes:number, legado?: Map<string,string>): MapaStatus => {
+    const k = chaveDaCelula(cli.id, { id: pilar.key, label: pilar.labelShort, labelFull: pilar.labelFull, tipos: pilar.tipos }, ano, mes);
+    if (k && estadosChave.get(k) === 'entregue') return 'concluido';
     const o = obterObrigacaoCelula(
       obrigacoes,
       { clienteId: cli.id, mapa: 'controlo', refId: pilar.key, ano, mes },
@@ -1025,6 +1044,7 @@ function MapaControloView({ clientes, obrigacoes, canEdit = true }: { clientes:G
       const existing = obterObrigacaoCelula(obrigacoes, key, pilar.tipos, legado);
       const payload = construirObrigacaoDaCelula(key, { id: pilar.key, label: pilar.labelShort, labelFull: pilar.labelFull, tipos: pilar.tipos }, { id: cli.id, nome: cli.nome }, existing);
       await upsertObrigacao(payload);
+      await marcarObrigacaoEmTodoLado(payload, payload.estado);
       await limparDuplicadosCelula(key, pilar.tipos, legado, payload.id);
       logAudit('save_obrigacao_celula', `${pilar.labelShort} ${mm}/${ano} — ${cli.nome}`, {
         mapa: 'controlo', pilarId: pilar.key, ano, mes, antes: existing?.estado ?? null, depois: payload.estado,
@@ -1344,7 +1364,10 @@ function MapaRHView({ clientes, obrigacoes, canEdit = true }: { clientes:Gabinet
         .map(p => ({ id: p.id, label: p.labelShort, labelFull: p.labelFull, tipos: p.tipos })),
     );
 
+  const estadosChave = useMemo(() => estadosPorChave(obrigacoes), [obrigacoes]);
   const getStatus = (cli:GabineteCliente, pilar:Pilar, mes:number, legado?: Map<string,string>): MapaStatus => {
+    const k = chaveDaCelula(cli.id, { id: pilar.key, label: pilar.labelShort, labelFull: pilar.labelFull, tipos: pilar.tipos }, ano, mes);
+    if (k && estadosChave.get(k) === 'entregue') return 'concluido';
     const o = obterObrigacaoCelula(
       obrigacoes,
       { clienteId: cli.id, mapa: 'rh', refId: pilar.key, ano, mes },
@@ -1393,6 +1416,7 @@ function MapaRHView({ clientes, obrigacoes, canEdit = true }: { clientes:Gabinet
       const existing = obterObrigacaoCelula(obrigacoes, key, pilar.tipos, legado);
       const payload = construirObrigacaoDaCelula(key, { id: pilar.key, label: pilar.labelShort, labelFull: pilar.labelFull, tipos: pilar.tipos }, { id: cli.id, nome: cli.nome }, existing);
       await upsertObrigacao(payload);
+      await marcarObrigacaoEmTodoLado(payload, payload.estado);
       await limparDuplicadosCelula(key, pilar.tipos, legado, payload.id);
       logAudit('save_obrigacao_celula', `${pilar.labelShort} ${mm}/${ano} — ${cli.nome}`, {
         mapa: 'rh', pilarId: pilar.key, ano, mes, antes: existing?.estado ?? null, depois: payload.estado,
@@ -1960,7 +1984,7 @@ function TarefasView({ tarefas, clientes, obrigacoes, activeEmpresaId, activeEmp
                         <td className="px-3 py-3 text-xs text-zinc-600">{item.dataVencimento ? new Date(item.dataVencimento).toLocaleDateString('pt-PT') : '—'}</td>
                         <td className="px-4 py-3">
                           <div className="flex justify-end gap-1">
-                            {canGerirObrigacoes && o.origem !== 'calendario_fiscal' && o.estado !== 'entregue' && <button onClick={()=>upsertObrigacao({...o, estado:'entregue'})} className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs">Entregue</button>}
+                            {canGerirObrigacoes && o.origem !== 'calendario_fiscal' && o.estado !== 'entregue' && <button onClick={()=>marcarObrigacaoEmTodoLado(o, 'entregue')} className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs">Entregue</button>}
                             {o.estado === 'entregue' && <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs">✓ Entregue</span>}
                           </div>
                         </td>
@@ -1979,7 +2003,7 @@ function TarefasView({ tarefas, clientes, obrigacoes, activeEmpresaId, activeEmp
                       <td className="px-3 py-3 text-xs text-zinc-600">{t.dataVencimento ? new Date(t.dataVencimento).toLocaleDateString('pt-PT') : '—'}</td>
                       <td className="px-4 py-3">
                         <div className="flex justify-end gap-1">
-                          {t.estado!=='done' && <button onClick={()=>upsertTarefa({...t, estado:'done'})} className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs">Feito</button>}
+                          {t.estado!=='done' && <button onClick={()=>marcarTarefaEmTodoLado(t, true)} className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs">Feito</button>}
                           {t.estado==='done' && <button onClick={()=>upsertTarefa({...t, arquivada:true})} className="px-2.5 py-1 rounded-lg bg-white border border-zinc-200 text-xs flex items-center gap-1"><Archive className="w-3 h-3" /> Arquivar</button>}
                           {t.estado!=='todo' && t.estado!=='done' && <button onClick={()=>upsertTarefa({...t, estado:'todo'})} className="px-2 py-1 rounded-lg bg-white border border-zinc-200 text-xs">A fazer</button>}
                           {t.estado==='todo' && <button onClick={()=>upsertTarefa({...t, estado:'doing'})} className="px-2 py-1 rounded-lg bg-white border border-zinc-200 text-xs">Em curso</button>}
@@ -2053,6 +2077,13 @@ function ObrigacoesView({ obrigacoes, clientes, activeEmpresaId, canGerirObrigac
       return ym===mes;
     }).sort((a,b)=>a.vencimento-b.vencimento);
   }, [obrigacoes,mes,filtroEfetivo]);
+  // Estado efetivo: a obrigação marcada numa célula do mapa conta como feita
+  // aqui (e a campainha também deixa de avisar).
+  const estados = useMemo(() => estadosPorChave(obrigacoes), [obrigacoes]);
+  const estadoDe = (o: Obrigacao): ObrigacaoEstado => {
+    const k = chaveObrigacao(o);
+    return (k && estados.get(k)) || o.estado;
+  };
 
   return (
     <div className="space-y-4">
@@ -2071,25 +2102,28 @@ function ObrigacoesView({ obrigacoes, clientes, activeEmpresaId, canGerirObrigac
             <thead className="bg-zinc-50 text-zinc-600"><tr><th className="text-left px-4 py-3">Vencimento</th><th className="text-left px-4 py-3">Obrigação</th><th className="text-left px-4 py-3">Cliente</th><th className="text-left px-4 py-3">Tipo</th><th className="text-left px-4 py-3">Estado</th><th className="text-right px-4 py-3">Ação</th></tr></thead>
             <tbody className="divide-y divide-zinc-200">
               {filtered.length===0 ? <tr><td colSpan={6} className="px-4 py-12 text-center text-zinc-500">Nada vence neste mês. O mapa regista o período; esta lista mostra o mês do vencimento.</td></tr> :
-              filtered.map(o=> (
+              filtered.map(o=> {
+                const estado = estadoDe(o);
+                return (
                 <tr key={o.id} className="hover:bg-zinc-50">
                   <td className="px-4 py-3 whitespace-nowrap">{new Date(o.vencimento).toLocaleDateString('pt-PT')}</td>
                   <td className="px-4 py-3 font-medium">{o.titulo}</td>
                   <td className="px-4 py-3 text-zinc-600">{o.clienteNome}</td>
                   <td className="px-4 py-3"><span className="px-2 py-1 rounded-full bg-zinc-100 border border-zinc-200 text-xs">{o.tipo}</span></td>
-                  <td className="px-4 py-3"><span className={`px-2 py-1 rounded-full text-xs border ${o.estado==='entregue' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : o.estado==='atrasada' ? 'bg-rose-50 text-rose-700 border-rose-200' : o.estado==='dispensada' ? 'bg-zinc-100 text-zinc-500 border-zinc-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>{o.estado}</span></td>
+                  <td className="px-4 py-3"><span className={`px-2 py-1 rounded-full text-xs border ${estado==='entregue' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : estado==='atrasada' ? 'bg-rose-50 text-rose-700 border-rose-200' : estado==='dispensada' ? 'bg-zinc-100 text-zinc-500 border-zinc-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>{estado}</span></td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-1">
                       {o.origem === 'calendario_fiscal'
                         ? <span className="px-2 py-1.5 rounded-lg bg-blue-50 border border-blue-100 text-blue-700 text-xs whitespace-nowrap">Referência</span>
                         : <>
-                            {canGerirObrigacoes && o.estado!=='entregue' && <button onClick={()=>upsertObrigacao({...o, estado:'entregue'})} className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs">Entregue</button>}
-                            {canGerirObrigacoes && o.estado!=='dispensada' && <button onClick={()=>upsertObrigacao({...o, estado:'dispensada'})} className="px-3 py-1.5 rounded-lg bg-white border border-zinc-200 text-xs">Dispensar</button>}
+                            {canGerirObrigacoes && estado!=='entregue' && <button onClick={()=>marcarObrigacaoEmTodoLado(o, 'entregue')} className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs">Entregue</button>}
+                            {canGerirObrigacoes && estado!=='dispensada' && <button onClick={()=>marcarObrigacaoEmTodoLado(o, 'dispensada')} className="px-3 py-1.5 rounded-lg bg-white border border-zinc-200 text-xs">Dispensar</button>}
                           </>}
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

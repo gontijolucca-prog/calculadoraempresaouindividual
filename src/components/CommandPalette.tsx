@@ -10,6 +10,7 @@ import { Search, Briefcase, UserCircle2, CheckSquare, CalendarClock, KeyRound, L
 import { listEmpresas } from '../lib/empresas';
 import { empresasUnicas } from '../lib/empresasDedupe';
 import { listClientesCache, listTarefasCache, listObrigacoesCache, listCofreCache } from '../lib/gabinete';
+import { filtrarPeloRegisto, refsDoRegisto } from '../lib/mapaClientes';
 import { can, type PermissionAction } from '../lib/permissions';
 import type { GabineteRole } from '../lib/gabinetes';
 
@@ -130,7 +131,8 @@ export function construirIndice(
     });
   }
 
-  for (const c of listClientesCache()) {
+  const refRegisto = refsDoRegisto(listEmpresas());
+  for (const c of filtrarPeloRegisto(listClientesCache(), refRegisto)) {
     if (c.deletedAt) continue;
     out.push({
       id: `cli:${c.id}`,
