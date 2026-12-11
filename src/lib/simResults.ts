@@ -6,59 +6,41 @@
  * Devolve [{label, valor}] — gravado em SimulationRecord.detalhes ao auto-guardar.
  */
 import {
-  calculateIRS, calcIRSJovem, calcDependentsDeduction,
-  calcTicketSavings, calcSelfSSContribution, calculateIRC,
+  calcTicketSavings, calcSelfSSContribution, calculateIRC, coefFromProfile,
 } from './pt2026';
 import { calcSalarioLiquido } from './salario';
 import { simular, toSimState, type IRSState } from './irs';
-import { DED_ESPECIFICA_CAT_A_2026, LIMIAR_JUSTIFICACAO_15PCT } from './fiscal';
+import { compararEnquadramentos } from './fiscal';
 import { raiFromPrevisão, totalRendimentosClasse7, totalGastosClasse6 } from './previsaCalc';
 
 const eur = (n: number) =>
   new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number.isFinite(n) ? n : 0);
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
-type Profileish = { beneficioJovem?: boolean; idade?: number; nrDependentes?: number };
+type Profileish = { beneficioJovem?: boolean; idade?: number; nrDependentes?: number; atividadePrincipal?: string };
 
-/** ENI vs Lda — núcleo alinhado ao PDFPreviewEditor (resumo do rendimento líquido). */
+/** ENI vs Lda — MESMO motor do simulador (compararEnquadramentos): o histórico
+ *  mostra os mesmos números que o ecrã, sem cópia própria do cálculo. */
 function resultadoFiscal(s: any, profile: Profileish): { label: string; valor: string }[] {
-  const totalInv = num(s.invEquip) + num(s.invLic) + num(s.invWorks) + num(s.invFundo);
-  const invCapex = num(s.invEquip) + num(s.invLic) + num(s.invWorks);
-  const fixedYr = num(s.fixedMo) * 12;
-  const costsEni = fixedYr + num(s.varYr) + num(s.accMoEni) * 12;
-  const costsLda = fixedYr + num(s.varYr) + num(s.accMoLda) * 12;
-  const dpNaoAceite = invCapex * 0.25;
-
-  let eniSS = 0;
-  if (!(s.profSit === 'tco' && !s.isMainAct && num(s.rev) <= 20000)) {
-    // Mesmo motor do TaxSimulator (teto 12×IAS + mínimo) — o histórico tinha a
-    // fórmula sem teto e divergia do simulador acima de ~110 k€/ano.
-    eniSS = calcSelfSSContribution(num(s.rev) / 12, s.isServices ? 'servicos' : 'bens', num(s.anosAtividade) < 1).anual;
-  }
-  let eniRC = num(s.rev) * (s.isServices ? 0.75 : 0.15);
-  if (s.isServices && num(s.rev) > LIMIAR_JUSTIFICACAO_15PCT) {
-    const rj = num(s.rev) * 0.15;
-    const jd = costsEni + DED_ESPECIFICA_CAT_A_2026;
-    if (jd < rj) eniRC += rj - jd;
-  }
-  if (profile.beneficioJovem && num(profile.idade) <= 35) {
-    eniRC = Math.max(0, eniRC - calcIRSJovem(num(s.anosAtividade), eniRC, num(profile.idade)));
-  }
-  const depsDed = calcDependentsDeduction(num(profile.nrDependentes));
-  const eniIRS = Math.max(0, calculateIRS(num(s.currentInc) + eniRC) - calculateIRS(num(s.currentInc)) - depsDed);
-  const eniNet = num(s.rev) - costsEni - eniSS - eniIRS;
-
-  const grossSalaryYr = (num(s.monthlyNeed) / 0.70) * 14;
-  const ldaSSComp = grossSalaryYr * 0.2375;
-  const profit = num(s.rev) - costsLda - dpNaoAceite - grossSalaryYr - ldaSSComp;
-  const ldaNet = (profit - calculateIRC(profit)) + num(s.monthlyNeed) * 12;
-
-  const winner = ldaNet > eniNet ? 'Sociedade' : 'ENI';
-  void totalInv;
+  const r = compararEnquadramentos({
+    profSit: s.profSit ?? 'outro', currentInc: num(s.currentInc),
+    isMainAct: !!s.isMainAct, monthlyNeed: num(s.monthlyNeed),
+    isServices: !!s.isServices, rev: num(s.rev),
+    invEquip: num(s.invEquip), invLic: num(s.invLic), invWorks: num(s.invWorks), invFundo: num(s.invFundo),
+    fixedMo: num(s.fixedMo), varYr: num(s.varYr), accMoLda: num(s.accMoLda), accMoEni: num(s.accMoEni),
+    anosAtividade: num(s.anosAtividade), transparenciaFiscal: !!s.transparenciaFiscal,
+    coefArt31: profile.atividadePrincipal ? coefFromProfile(profile.atividadePrincipal) : undefined,
+    beneficioJovem: !!profile.beneficioJovem, idade: num(profile.idade), nrDependentes: num(profile.nrDependentes),
+    taxaDerramaMunicipal: num(s.taxaDerramaMunicipal), nrSocios: num(s.nrSocios) || 1,
+    atividadeArt151: !!s.atividadeArt151,
+  });
+  const eniNet = r.eni.net;
+  const ldaNet = r.lda.netDistribuido; // no bolso do sócio (não lucro retido)
+  const winner = (num(s.nrSocios) >= 2 || ldaNet > eniNet) ? 'Sociedade' : 'ENI';
   return [
     { label: 'Melhor regime', valor: winner },
     { label: 'Líquido ENI', valor: eur(eniNet) },
-    { label: 'Líquido Sociedade', valor: eur(ldaNet) },
+    { label: 'Líquido Sociedade (no bolso)', valor: eur(ldaNet) },
     { label: 'Diferença/ano', valor: eur(Math.abs(ldaNet - eniNet)) },
   ];
 }

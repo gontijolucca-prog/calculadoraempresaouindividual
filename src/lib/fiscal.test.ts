@@ -29,20 +29,25 @@ const base: FiscalInput = {
   approx('A: ENI SS anual', r.eni.ss, 7490);
   approx('A: ENI IRS', r.eni.irs, 9894.27);
   approx('A: ENI líquido', r.eni.net, 32615.73);
-  approx('A: Lda IRC (15% sobre 500)', r.lda.irc, 75);
-  approx('A: Lda líquido (lucro retido)', r.lda.net, 24425);
-  approx('A: Lda líquido (lucro distribuído −28%)', r.lda.netDistribuido, 24306);
+  approx('A: Lda IRC (15% sobre o lucro)', r.lda.irc, 1254.58);
+  approx('A: Lda líquido (lucro retido)', r.lda.net, 31109.30);
+  approx('A: Lda líquido (lucro distribuído −28%)', r.lda.netDistribuido, 29118.70);
   approx('A: PPC = 80% do IRS do ano (não 25%)', r.ppc, r.eni.irs * 0.80);
+  // Gross-up resolvido: o gerente leva exatamente 2 000 €/mês no bolso.
+  {
+    const gross = r.lda.ssEmp / 0.11;
+    approx('A: líquido do gerente = necessidade (12×2 000 €)', gross - r.lda.ssEmp - r.lda.irs, 24000, 1);
+  }
 }
 
 // ── B: derrama municipal 1,5% sobre lucro maior ──
 {
   const comDerrama = compararEniLda({ ...base, rev: 120000, taxaDerramaMunicipal: 0.015 });
   const semDerrama = compararEniLda({ ...base, rev: 120000, taxaDerramaMunicipal: 0 });
-  approx('B: IRC (15% até 50k + 19%)', comDerrama.lda.irc, 11395);
-  approx('B: derrama municipal (1,5% × 70 500)', comDerrama.derramaMunicipal, 1057.5);
+  approx('B: IRC (15% até 50k + 19%)', comDerrama.lda.irc, 12889.14);
+  approx('B: derrama municipal (1,5% × lucro)', comDerrama.derramaMunicipal, 1175.46);
   approx('B: sem derrama = 0', semDerrama.derramaMunicipal, 0);
-  approx('B: derrama reduz o líquido na exata medida', semDerrama.lda.net - comDerrama.lda.net, 1057.5);
+  approx('B: derrama reduz o líquido na exata medida', semDerrama.lda.net - comDerrama.lda.net, 1175.46);
 }
 
 // ── C: transparência fiscal → IRC = 0 (lucro tributado no IRS do sócio) ──
@@ -120,8 +125,42 @@ const base: FiscalInput = {
 {
   const sem = compararEniLda(base);
   const com = compararEniLda({ ...base, nrDependentes: 2 });
-  approx('J: IRS do gerente desce com 2 dependentes', sem.lda.irs - com.lda.irs, 1200);
+  // Gross-up resolvido: com dependentes o bruto necessário baixa (menos IRS
+  // para chegar aos mesmos 2 000 €/mês líquidos) — a diferença no IRS do
+  // gerente é 1 200 € de dedução + efeito do bruto menor.
+  approx('J: IRS do gerente desce com 2 dependentes', sem.lda.irs - com.lda.irs, 1844.56);
   check('J: IRS do gerente nunca fica negativo', com.lda.irs >= 0);
+}
+
+// ── K: PPC — ano 1 = 0, dispensa ≤200 €, base no ano anterior ──
+{
+  const ano1 = compararEniLda({ ...base, anosAtividade: 0 });
+  approx('K: PPC no 1.º ano = 0', ano1.ppc, 0);
+  const dispensa = compararEniLda({ ...base, anosAtividade: 5, irsAnoAnterior: 150 });
+  approx('K: PPC dispensado com imposto de referência ≤200 €', dispensa.ppc, 0);
+  const comAnterior = compararEniLda({ ...base, anosAtividade: 5, irsAnoAnterior: 10000 });
+  approx('K: PPC = 80% do IRS do ano anterior', comAnterior.ppc, 8000);
+  check('K: PPC nunca excede o imposto de referência', comAnterior.ppc <= 10000);
+}
+
+// ── L: retenção na fonte só no art. 151.º (indústria = 0) ──
+{
+  const industria = compararEniLda({ ...base, isServices: false, coefArt31: 0.15, atividadeArt151: false, rev: 16657.5 });
+  approx('L: indústria sem retenção na fonte', industria.retencaoFonte, 0);
+  const prof151 = compararEniLda({ ...base, atividadeArt151: true, rev: 60000 });
+  approx('L: art. 151.º retém 11,5%', prof151.retencaoFonte, 60000 * 0.115);
+  const servGeral = compararEniLda({ ...base, atividadeArt151: false, rev: 60000 });
+  approx('L: serviços genéricos (sem art. 151.º) sem retenção por defeito', servGeral.retencaoFonte, 0);
+}
+
+// ── M: limites pelo ano anterior + aviso de prejuízo ──
+{
+  const fatAntAlta = compararEnquadramentos({ ...base, rev: 50000, faturacaoAnoAnterior: 250000 });
+  check('M: ano anterior >200k bloqueia o simplificado mesmo com rev baixa', !fatAntAlta.eniSimplificadoDisponivel);
+  const prejuizo = compararEnquadramentos({ ...base, rev: 16657.5, fixedMo: 2500, varYr: 5000 });
+  check('M: prejuízo gera aviso de viabilidade/report', prejuizo.avisos.some(a => a.includes('Prejuízo')));
+  const intra = compararEnquadramentos({ ...base, rev: 12000, temOperacoesIntracomunitarias: true });
+  check('M: intracomunitárias afastam o art. 53.º (sem aviso de isenção possível)', intra.avisos.some(a => a.includes('intracomunitárias')) && !intra.avisos.some(a => a.includes('possível isenção')));
 }
 
 if (fails) { console.error(`\n${fails} caso(s) FALHARAM`); process.exit(1); }

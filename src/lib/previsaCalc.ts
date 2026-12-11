@@ -290,7 +290,19 @@ export function calculate(s: PreviSaState): CalcResult {
   // porque não caducam pela janela de 5 anos (CIRC art. 15.º).
   const totalPrejuziosDisp = totalSaldoElegivel(s) + s.c397;
   const limite = s.limiteMaisPP ? 0.75 : 0.65;
-  const prejuziosEfetivos = Math.min(totalPrejuziosDisp, lucroTributavel * limite);
+  // Limites POR ORIGEM: os 75% só valem para prejuízos de 2020/2021
+  // (Lei 27-A/2020); os restantes ficam nos 65% gerais. Antes o interruptor
+  // aplicava 75% ao saldo TOTAL, incluindo prejuízos de outros anos.
+  // Cada teto é uma % do lucro tributável ANTES da dedução; a dedução total
+  // nunca excede o próprio lucro. ⚠ confirmar a interação dos tetos com a
+  // contabilista (docs/AUDITORIA-FISCAL-PENDENTE.md).
+  const saldoPP = saldosPorAno(s)
+    .filter(r => r.elegivel && (r.ano === 2020 || r.ano === 2021))
+    .reduce((acc, r) => acc + r.saldo, 0);
+  const saldoOutros = Math.max(0, totalSaldoElegivel(s) - saldoPP) + s.c397;
+  const dedPP = Math.min(saldoPP, lucroTributavel * limite);
+  const dedOutros = Math.min(saldoOutros, lucroTributavel * 0.65, Math.max(0, lucroTributavel - dedPP));
+  const prejuziosEfetivos = dedPP + dedOutros;
   const materiaColetavel  = Math.max(0, lucroTributavel - prejuziosEfetivos - s.beneficiosFiscais);
 
   // IRC coleta (c347)

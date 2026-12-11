@@ -38,21 +38,26 @@ export interface PrazoItem {
   atrasado: boolean;
 }
 
-/** Junta obrigações de cliente + alertas abertos com data, ordenados por vencimento. */
-export function mergePrazos(
+/** Separa prazos em ATRASADOS (vencidos, não fechados) e PRÓXIMOS (futuros),
+ *  cada grupo ordenado por vencimento ascendente e limitado à parte.
+ *  Obrigações entregues/dispensadas e alertas resolvidos ficam fora — antes
+ *  entravam na lista e, ordenada por data, fevereiro aparecia como "próximo"
+ *  em dezembro porque os atrasados ocupavam os primeiros lugares. */
+export function separarPrazos(
   obrigacoes: ObrigacaoLike[],
   alertas: AlertaLike[],
-  opts?: { now?: number; limit?: number },
-): PrazoItem[] {
+  opts?: { now?: number; limitProximos?: number; limitAtrasados?: number },
+): { atrasados: PrazoItem[]; proximos: PrazoItem[] } {
   const now = opts?.now ?? Date.now();
   const items: PrazoItem[] = [];
   for (const o of obrigacoes) {
     if (o.origem === 'calendario_fiscal') continue;
     if (!o.vencimento) continue;
     const fechada = o.estado === 'entregue' || o.estado === 'dispensada';
+    if (fechada) continue;
     items.push({
       id: o.id, kind: 'obrigacao', titulo: o.titulo, clienteId: o.clienteId,
-      vencimento: o.vencimento, estado: o.estado, atrasado: !fechada && o.vencimento < now,
+      vencimento: o.vencimento, estado: o.estado, atrasado: o.vencimento < now,
     });
   }
   for (const a of alertas) {
@@ -63,7 +68,25 @@ export function mergePrazos(
       vencimento: a.vencimento, estado: a.estado ?? 'aberto', atrasado: a.vencimento < now,
     });
   }
-  return items.sort((x, y) => x.vencimento - y.vencimento).slice(0, opts?.limit ?? 5);
+  const porVencimento = (x: PrazoItem, y: PrazoItem) => x.vencimento - y.vencimento;
+  return {
+    atrasados: items.filter(i => i.atrasado).sort(porVencimento).slice(0, opts?.limitAtrasados ?? 5),
+    proximos: items.filter(i => !i.atrasado).sort(porVencimento).slice(0, opts?.limitProximos ?? 5),
+  };
+}
+
+/** Compat: atrasados primeiro, depois próximos (limit aplica-se aos próximos). */
+export function mergePrazos(
+  obrigacoes: ObrigacaoLike[],
+  alertas: AlertaLike[],
+  opts?: { now?: number; limit?: number },
+): PrazoItem[] {
+  const { atrasados, proximos } = separarPrazos(obrigacoes, alertas, {
+    now: opts?.now,
+    limitProximos: opts?.limit ?? 5,
+    limitAtrasados: opts?.limit ?? 5,
+  });
+  return [...atrasados, ...proximos];
 }
 
 export interface AssuntoLegacy {

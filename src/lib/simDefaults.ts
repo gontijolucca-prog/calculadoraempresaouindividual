@@ -41,7 +41,7 @@ export type { TicketSimulatorState };
 export const getInitialTaxState = (p: ClientProfile): TaxSimulatorState => ({
   profSit: p.tipoEntidade === 'eni' ? 'outro' : 'tco',
   currentInc: 0, age: p.idade || 0, isMainAct: p.tipoEntidade !== 'eni',
-  monthlyNeed: 0, isServices: p.atividadePrincipal === 'servicos',
+  monthlyNeed: 0, isServices: p.atividadePrincipal !== 'bens' && p.atividadePrincipal !== 'vendas_restauracao',
   b2b: true, rev: p.faturaçaoAnualPrevista || 0, isSeasonal: p.isSazonal,
   // Investimento previsto — vem do diagnóstico da ficha (não voltar a pedir).
   invEquip: p.investimento?.equipamentos || 0,

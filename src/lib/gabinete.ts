@@ -914,7 +914,7 @@ export function newClienteId(): string { return newId('cli'); }
  *  Sem isto, renomear uma empresa na carteira deixava a ficha do gabinete com o
  *  nome antigo — a Ficha 360 mostrava um cliente e o cabeçalho outro.
  *  Devolve true se mudou alguma coisa. */
-export async function sincronizarFichaGabinete(emp: { id: string; nome?: string; nif?: string }): Promise<boolean> {
+export async function sincronizarFichaGabinete(emp: { id: string; nome?: string; nif?: string; profile?: { nrFuncionarios?: number } }): Promise<boolean> {
   if (!emp?.id) return false;
   const lista = listClientesCache().filter((c) => !c.deletedAt);
   const porEmpresa = lista.find((c) => c.empresaId === emp.id);
@@ -923,8 +923,12 @@ export async function sincronizarFichaGabinete(emp: { id: string; nome?: string;
   const cli = porEmpresa ?? semLink;
   if (!cli) return false;
   const nome = (emp.nome ?? '').trim() || cli.nome;
-  if (cli.nome === nome && cli.nif === (emp.nif ?? cli.nif) && cli.empresaId === emp.id) return false;
-  await upsertCliente({ ...cli, nome, nif: emp.nif || cli.nif, empresaId: emp.id });
+  // Trabalhadores: fonte única = perfil (nrFuncionarios). A ficha do gabinete
+  // espelha esse valor em nrTrabalhadores — eram dois campos independentes e
+  // divergiam (proposta dizia 6, a ficha 8).
+  const nrTrab = typeof emp.profile?.nrFuncionarios === 'number' ? emp.profile.nrFuncionarios : cli.nrTrabalhadores;
+  if (cli.nome === nome && cli.nif === (emp.nif ?? cli.nif) && cli.empresaId === emp.id && cli.nrTrabalhadores === nrTrab) return false;
+  await upsertCliente({ ...cli, nome, nif: emp.nif || cli.nif, empresaId: emp.id, nrTrabalhadores: nrTrab });
   return true;
 }
 
@@ -1774,10 +1778,9 @@ export function gerarObrigacoesParaCliente(cli: GabineteCliente, ano = new Date(
   if (ativas.has('iva') && cli.regimeIva === 'mensal') {
     for (let m = 1; m <= 12; m++) {
       const mm = String(m).padStart(2, '0');
-      // Vencimento ~ dia 20 do 2º mês seguinte? Simplificado: 20 do mês seguinte para mensal
-      // Para PT: mensal até dia 20 do mês seguinte (n+1), trimestral até 20 do 2º mês seguinte.
-      // Aqui usamos 20 do mês seguinte para demo.
-      const venc = new Date(ano, m, 20).getTime(); // m é 0-index, então m = mês seguinte
+      // IVA mensal: DP até dia 20 do 2.º mês seguinte ao período (CIVA art. 41.º).
+      // Período jan (m=1) → venc. 20 mar: new Date(ano, m+1, 20) com m=1 dá março.
+      const venc = new Date(ano, m + 1, 20).getTime();
       push({
         tipo: 'iva',
         titulo: `IVA ${mm}/${ano} — ${cli.nome}`,

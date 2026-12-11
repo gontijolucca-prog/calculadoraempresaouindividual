@@ -3,7 +3,7 @@ import {
   ArrowLeft, Scale, AlertTriangle, CheckCircle2, XCircle, Trophy, Landmark, Eye, EyeOff,
 } from 'lucide-react';
 import {
-  compararEnquadramento2026, defaultInputEnq2026, PARAMS_2026,
+  compararEnquadramento2026, projetarAnosEnq2026, defaultInputEnq2026, PARAMS_2026,
   type InputEnq2026, type CenarioEnq, type ValidacaoRegimes,
 } from './lib/enquadramento2026';
 import { numInput, pctInput } from './lib/inputGuards';
@@ -27,6 +27,13 @@ export default function EnquadramentoCompleto({ value, onChange, onVoltar, saftP
 }) {
   const input: InputEnq2026 = useMemo(() => ({ ...defaultInputEnq2026(), ...value }), [value]);
   const r = useMemo(() => compararEnquadramento2026(input), [input]);
+  // Ideia de negócio (1.º ano): projeção a 3 anos com o custo real nos anos 2–3.
+  const projecao = useMemo(
+    () => (input.anoAtividade === 1 ? projetarAnosEnq2026(input) : []),
+    [input],
+  );
+  const alertasIncorretos = r.alertas.filter(a => a.includes('incorreto'));
+  const alertasOutros = r.alertas.filter(a => !a.includes('incorreto'));
   const set = (patch: Partial<InputEnq2026>) => onChange(patch);
   const setRend = (k: keyof InputEnq2026['rend'], v: number) => onChange({ rend: { ...input.rend, [k]: v } });
 
@@ -49,9 +56,9 @@ export default function EnquadramentoCompleto({ value, onChange, onVoltar, saftP
         onChange={e => setRend(k, numInput(e.target.value))} className={inputCls} />
     </label>
   );
-  const Bool = ({ label, k }: { label: string; k: 'microentidade' | 'revisaoLegalContas' | 'renunciouSimplificado3Anos' }) => (
+  const Bool = ({ label, k }: { label: string; k: 'microentidade' | 'revisaoLegalContas' | 'renunciouSimplificado3Anos' | 'beneficioJovem' | 'transparenciaFiscal' | 'dividendosEnglobados' | 'temOperacoesIntracomunitarias' | 'autoliquidacaoIVA' }) => (
     <label className="flex items-center gap-2 text-[12.5px] font-[600] text-slate-700 cursor-pointer">
-      <input type="checkbox" checked={input[k]} onChange={e => set({ [k]: e.target.checked })} className="w-4 h-4 accent-[var(--accent)]" />
+      <input type="checkbox" checked={!!input[k]} onChange={e => set({ [k]: e.target.checked })} className="w-4 h-4 accent-[var(--accent)]" />
       {label}
     </label>
   );
@@ -67,6 +74,7 @@ export default function EnquadramentoCompleto({ value, onChange, onVoltar, saftP
       { id: 'eni-organizada', label: 'B — ENI · contabilidade organizada', ok: true, motivos: [] },
       { id: 'soc-irc-normal', label: 'C — Sociedade · IRC normal', ok: true, motivos: [] },
       { id: 'soc-irc-simplificado', label: 'D — Sociedade · IRC simplificado', ok: v.ircSimplificado.elegivel, motivos: v.ircSimplificado.motivos },
+      ...(input.transparenciaFiscal ? [{ id: 'soc-transparencia', label: 'E — Sociedade · Transparência fiscal', ok: true, motivos: [] }] : []),
     ];
     const ivas: { id: string; label: string; ok: boolean; motivos: string[] }[] = [
       { id: 'isencao53', label: '1 — IVA isento (art. 53.º)', ok: v.ivaIsencao53.elegivel, motivos: v.ivaIsencao53.motivos },
@@ -92,6 +100,7 @@ export default function EnquadramentoCompleto({ value, onChange, onVoltar, saftP
     { label: 'Contabilidade', get: c => eur(c.custosAdmin) },
     { label: 'IVA das compras não deduzido', get: c => eur(c.custoIvaNaoDeduzido) },
     { label: 'Lucro retido na empresa', get: c => eur(c.lucroRetido) },
+    { label: 'Saldo de IVA anual (negativo = crédito)', get: c => eur(c.ivaSaldoAnual) },
     { label: 'Pico de tesouraria do IVA', get: c => eur(c.ivaPicoTesouraria) },
     { label: 'Obrigações declarativas/ano', get: c => `${c.obrigacoes}` },
   ];
@@ -166,6 +175,20 @@ export default function EnquadramentoCompleto({ value, onChange, onVoltar, saftP
               <input type="number" min={0} max={1.5} step={0.1} value={input.taxaDerramaMunicipal * 100 || ''}
                 onChange={e => set({ taxaDerramaMunicipal: pctInput(e.target.value, 1.5) / 100 })} className={inputCls} placeholder="0" />
             </label>
+            <label className="block">
+              <span className={lblCls}>Regime de IVA atual</span>
+              <select value={input.regimeIvaAtual ?? ''} onChange={e => set({ regimeIvaAtual: e.target.value as InputEnq2026['regimeIvaAtual'] })} className={inputCls}>
+                <option value="">Não indicar</option>
+                <option value="isento">Isento (art. 53.º)</option>
+                <option value="trimestral">Trimestral</option>
+                <option value="mensal">Mensal</option>
+                <option value="pequenos_retalhistas">Pequenos retalhistas</option>
+              </select>
+            </label>
+          </div>
+          <div className="mt-3 space-y-1.5">
+            <Bool label="Autoliquidação de IVA na construção (subempreitadas)" k="autoliquidacaoIVA" />
+            <Bool label="Operações intracomunitárias / exportações" k="temOperacoesIntracomunitarias" />
           </div>
         </div>
 
@@ -179,7 +202,14 @@ export default function EnquadramentoCompleto({ value, onChange, onVoltar, saftP
                 onChange={e => set({ pctLucroDistribuido: pctInput(e.target.value) / 100 })} className={inputCls} />
             </label>
             <Num label="Outros rendimentos agregado" k="outrosRendimentos" step={500} />
+            <label className="block">
+              <span className={lblCls}>Concelho (derrama)</span>
+              <input type="text" value={input.municipio ?? ''} placeholder="ex.: Leiria"
+                onChange={e => set({ municipio: e.target.value })} className={inputCls} />
+            </label>
             <Num label="N.º de dependentes" k="nrDependentes" step={1} />
+            <Num label="Idade do sócio/gerente" k="idade" step={1} />
+            <Num label="N.º de sócios" k="nrSocios" step={1} />
             <Num label="Total do balanço" k="totalBalanco" step={5000} />
             <Num label="Contabilidade organizada (€/mês)" k="accMensalOrganizada" step={10} />
             <Num label="Contab. simplificado (€/mês)" k="accMensalSimplificado" step={10} />
@@ -188,6 +218,9 @@ export default function EnquadramentoCompleto({ value, onChange, onVoltar, saftP
             <Bool label="Regime das microentidades" k="microentidade" />
             <Bool label="Sujeita a revisão legal de contas" k="revisaoLegalContas" />
             <Bool label="Renunciou ao IRC simplificado nos últimos 3 anos" k="renunciouSimplificado3Anos" />
+            <Bool label="IRS Jovem aplicável (≤35 anos)" k="beneficioJovem" />
+            <Bool label="Transparência fiscal (art. 6.º CIRC)" k="transparenciaFiscal" />
+            <Bool label="Dividendos englobados (em vez de 28%)" k="dividendosEnglobados" />
           </div>
         </div>
       </div>
@@ -220,10 +253,22 @@ export default function EnquadramentoCompleto({ value, onChange, onVoltar, saftP
         )}
       </div>
 
+      {/* ── Conformidade em destaque: regime atual incorreto ── */}
+      {alertasIncorretos.length > 0 && (
+        <div className="bg-red-50 border-2 border-red-300 rounded-[16px] p-4 space-y-2">
+          {alertasIncorretos.map((a, i) => (
+            <div key={i} className="flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-red-600" />
+              <span className="text-[13px] text-red-900 font-[700] leading-relaxed">{a}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* ── Alertas ── */}
-      {r.alertas.length > 0 && (
+      {alertasOutros.length > 0 && (
         <div className="bg-amber-50 border border-amber-200 rounded-[16px] p-4 space-y-2">
-          {r.alertas.map((a, i) => (
+          {alertasOutros.map((a, i) => (
             <div key={i} className="flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-amber-600" />
               <span className="text-[12.5px] text-amber-900 font-[500] leading-relaxed">{a}</span>
@@ -295,6 +340,32 @@ export default function EnquadramentoCompleto({ value, onChange, onVoltar, saftP
             O IVA mensal vs trimestral não altera o imposto anual — muda a tesouraria (pico) e a carga administrativa.
             Estimativas com parâmetros 2026 ({PARAMS_2026.vigencia.inicio}); valores sinalizados para validação da contabilista em AUDITORIA-FISCAL-PENDENTE.md.
           </p>
+        </div>
+      )}
+
+      {/* ── Projeção a 3 anos (ideia de negócio) ── */}
+      {projecao.length > 0 && (
+        <div className={secCls}>
+          <h3 className={secHdr}>Projeção a 3 anos — com o custo real</h3>
+          <p className="text-[12px] text-slate-500 font-[500] leading-relaxed mb-3">
+            Mesmos rendimentos e gastos em todos os anos. O ano 1 tem coeficientes reduzidos e isenção de
+            Segurança Social; nos anos 2–3 entra o custo real — é aqui que a resposta muda frequentemente de ENI para sociedade.
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {projecao.map(p => (
+              <div key={p.ano} className="rounded-[14px] border border-slate-200 bg-slate-50/60 p-4">
+                <p className="text-[11px] font-[800] uppercase tracking-[1px] text-[var(--accent)]">{p.ano}.º ano</p>
+                <p className="mt-1 text-[13.5px] font-[800] text-[#0B1D2D] leading-tight">
+                  {p.resultado.recomendacao?.melhor.label ?? 'Sem cenário elegível'}
+                </p>
+                {p.resultado.recomendacao && (
+                  <p className="mt-1 text-[12.5px] font-[600] text-slate-600">
+                    Disponível: <strong className="text-[#0B1D2D]">{eur(p.resultado.recomendacao.melhor.disponivel)}</strong>
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

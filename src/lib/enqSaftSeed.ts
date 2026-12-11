@@ -15,7 +15,7 @@ import type { ClientProfile } from '../ClientProfile';
 import type { EmpresaRecord } from './empresas';
 import { defaultPreviSaState, type PreviSaState } from '../previSaState';
 import { calculate } from './previsaCalc';
-import { coefFromProfile } from './pt2026';
+import { sugerirAtividadeDeCae } from './caeAtividade';
 import type { InputEnq2026 } from './enquadramento2026';
 
 const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -37,10 +37,29 @@ export function seedEnqFromSaft(emp: EmpresaRecord | null | undefined, profile: 
   // ── Rendimentos por natureza ──
   const vendas = r2(n(pv.rai_711) + n(pv.rai_712));
   const prest72 = r2(n(pv.rai_72));
-  // Subsídios e outros: 74 + 75 + 76 + 77 + 78 + 79 (só 75/78 iam para o mapa).
-  const subsidiosExploracao = r2(n(pv.rai_74) + n(pv.rai_75) + n(pv.rai_76) + n(pv.rai_77) + n(pv.rai_78) + n(pv.rai_79));
-  const restantes = 0;
-  const servProf151 = profile?.atividadePrincipal ? coefFromProfile(profile.atividadePrincipal) === 0.75 : false;
+  // Subsídios e outros: 74 + 75 + 76 + 77 + 79 → subsídios à exploração;
+  // 78 → outros rendimentos (coeficiente próprio). Nada se perde do SAF-T.
+  const subsidiosExploracao = r2(n(pv.rai_74) + n(pv.rai_75) + n(pv.rai_76) + n(pv.rai_77) + n(pv.rai_79));
+  const restantes = r2(n(pv.rai_78));
+  // Art. 151.º só com evidência explícita: categoria do perfil OU sugestão do
+  // CAE (códigos de 4 dígitos). O legacy 'servicos' (omissão antiga) NÃO chega
+  // — era isso que classificava construção/indústria como profissionais 0,75.
+  const sugestaoCae = sugerirAtividadeDeCae(profile?.cae);
+  const servProf151 = profile?.atividadePrincipal === 'servicos_listados'
+    || sugestaoCae?.atividade === 'servicos_listados';
+  // Construção (CAE divisões 41–43): autoliquidação de IVA nas subempreitadas.
+  const caeDigits = (profile?.cae ?? '').replace(/\D/g, '');
+  const caeDiv = caeDigits.length >= 2 ? parseInt(caeDigits.slice(0, 2), 10) : 0;
+  if (caeDiv >= 41 && caeDiv <= 43) {
+    seed.autoliquidacaoIVA = true;
+    preenchidos.push('autoliquidação de IVA na construção (CAE da ficha)');
+  }
+  // Ano de atividade derivado da data de início da ficha (nunca fixo no 1.º ano).
+  if (profile?.inicioAtividade && profile.inicioAtividade > 0) {
+    const ano = Math.min(3, Math.max(1, new Date().getFullYear() - profile.inicioAtividade + 1)) as 1 | 2 | 3;
+    seed.anoAtividade = ano;
+    preenchidos.push(`ano de atividade: ${ano}.º ano (data de início da ficha)`);
+  }
   if (vendas || prest72 || subsidiosExploracao || restantes) {
     seed.rend = {
       vendas,
@@ -50,11 +69,16 @@ export function seedEnqFromSaft(emp: EmpresaRecord | null | undefined, profile: 
       restantes,
     };
     if (vendas) preenchidos.push('vendas (contas 711/712)');
-    if (prest72) preenchidos.push(`prestações de serviços (72) → ${servProf151 ? 'art. 151.º (atividade do perfil)' : 'outros serviços'}`);
-    if (subsidiosExploracao) preenchidos.push('subsídios e outros rendimentos (74–79)');
-    // O SAF-T é do exercício anterior — serve de base às validações de elegibilidade.
+    if (prest72) preenchidos.push(`prestações de serviços (72) → ${servProf151 ? 'art. 151.º (atividade/CAE da ficha)' : 'outros serviços'}`);
+    if (restantes || subsidiosExploracao) preenchidos.push('subsídios e outros rendimentos (74–79)');
+    if (!vendas && !prest72 && (subsidiosExploracao || restantes)) {
+      preenchidos.push('⚠ classificação suspeita: rendimentos só em 74–79, sem vendas (711/712) nem prestações (72) — rever o mapeamento do SAF-T');
+    }
+    // O SAF-T é do exercício do ficheiro — serve de base às validações de
+    // elegibilidade como ano anterior; se o ficheiro for do ano corrente, a
+    // proveniência avisa para corrigir.
     seed.faturacaoAnoAnterior = r2(vendas + prest72 + subsidiosExploracao + restantes);
-    preenchidos.push('faturação do ano anterior (total do SAF-T)');
+    preenchidos.push('faturação do exercício do SAF-T (usada como ano anterior — corrige se o ficheiro for do ano corrente)');
   }
 
   // ── Gastos: rubricas de caixa dedutíveis (sem 64-67, não-cash) ──

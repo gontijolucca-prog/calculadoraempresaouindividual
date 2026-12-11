@@ -106,8 +106,8 @@ function approx(label: string, got: number, exp: number, tol = 0.5) {
   approx('I: LT 1M → PAC = 0', calculate(s2).pacProximoAno, 0);
 }
 
-if (fails) { console.error(`\n${fails} caso(s) FALHARAM`); process.exit(1); }
-else console.log('\nTodos os casos golden do Previsão passaram.');
+// (resumo final no fim do ficheiro — antes estava aqui a meio e as falhas
+// dos casos PPC abaixo nunca faziam exit ≠ 0)
 
 
 // ── PPC — reavaliação do 3.º PPC (Sandrine 11-jun, art. 107.º) ──
@@ -161,3 +161,19 @@ import { reavaliar3PPC } from './previsaCalc';
   if (prest !== 3334) { fails++; console.error(`✗ ceil prestação: ${prest}`); }
   else console.log(`✓ Prestação por excesso: ${prest} € (10 000 ÷ 3)`);
 }
+
+// ── Prejuízos: limite de 75% só para 2020/2021; restantes a 65% ──
+{
+  const base = () => { const s = defaultPreviSaState(); s.isPME = true; s.regime = 'geral'; s.useRaiCalc = false; s.c701_rai = 100000; s.periodo = 2026; return s; };
+  const s2023 = base(); s2023.prej_2023 = 100000; s2023.prej_2023_elegivel = true; s2023.limiteMaisPP = true;
+  approx('L: prejuízo 2023 com limiteMaisPP → teto 65% (matéria 35k)', calculate(s2023).materiaColetavel, 35000);
+  const s2021 = base(); s2021.prej_2021 = 100000; s2021.prej_2021_elegivel = true; s2021.limiteMaisPP = true;
+  approx('L: prejuízo 2021 com limiteMaisPP → teto 75% (matéria 25k)', calculate(s2021).materiaColetavel, 25000);
+  const s2021off = base(); s2021off.prej_2021 = 100000; s2021off.prej_2021_elegivel = true; s2021off.limiteMaisPP = false;
+  approx('L: prejuízo 2021 sem limiteMaisPP → teto 65% (matéria 35k)', calculate(s2021off).materiaColetavel, 35000);
+  const sMisto = base(); sMisto.prej_2021 = 50000; sMisto.prej_2021_elegivel = true; sMisto.prej_2023 = 50000; sMisto.prej_2023_elegivel = true; sMisto.limiteMaisPP = true;
+  approx('L: misto 2021+2023 → deduz 50k (75%) + 50k restantes, matéria 0', calculate(sMisto).materiaColetavel, 0);
+}
+
+if (fails) { console.error(`\n${fails} caso(s) FALHARAM`); process.exit(1); }
+else console.log('\nTodos os casos golden do Previsão passaram.');

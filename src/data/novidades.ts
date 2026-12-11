@@ -1,0 +1,151 @@
+/**
+ * Novidades da aplicação — o que aparece no painel "O que mudou".
+ *
+ * REGRA: a entrada 0 do array é SEMPRE a versão mais recente.
+ * Ao fazer push com alterações visíveis, acrescentar UMA entrada nova no topo
+ * (ver docs/COMO-ESCREVER-NOVIDADES.md). Nada aqui é técnico: cada item diz
+ * o que estava a acontecer antes e como funciona agora, em frases curtas.
+ */
+import { loadFromStorage, saveToStorage } from '../lib/storage';
+
+export type TipoNovidade = 'nova' | 'correcao' | 'melhoria';
+
+export interface DestinoNovidade {
+  /** Texto do botão, ex. "Ver no simulador". */
+  rotulo: string;
+  /** Vista da app (ViewType do App.tsx), ex. "tax". */
+  vista: string;
+}
+
+export interface ItemNovidade {
+  titulo: string;
+  /** O que a pessoa via / o que corria mal. 1–2 frases. */
+  antes: string;
+  /** Como funciona agora. 1–2 frases. */
+  agora: string;
+  tipo: TipoNovidade;
+  onde?: DestinoNovidade;
+}
+
+export interface VersaoNovidades {
+  /** Id único, ex. "2026-12-10-novidades". Usado para "não mostrar novamente". */
+  id: string;
+  /** Data ISO para mostrar no rodapé, ex. "2026-12-10". */
+  data: string;
+  titulo: string;
+  resumo: string;
+  itens: ItemNovidade[];
+}
+
+export const NOVIDADES: VersaoNovidades[] = [
+  {
+    id: '2026-12-11-contas-certas',
+    data: '2026-12-11',
+    titulo: 'Contas certas no enquadramento fiscal',
+    resumo:
+      'Corrigimos os erros encontrados nas análises de três empresas reais. O simulador deixa de tratar faturação como lucro e os dois ecrãs passam a concordar.',
+    itens: [
+      {
+        titulo: 'O lucro passou a descontar os gastos, sempre',
+        antes:
+          'Uma empresa que faturava 672 695 € aparecia com 125 812 € de IRC, mesmo gastando mais de 600 000 €. A faturação estava a ser tratada como lucro.',
+        agora:
+          'O lucro é sempre faturação menos gastos. Os gastos reais da empresa entram automaticamente a partir do SAF-T.',
+        tipo: 'correcao',
+        onde: { rotulo: 'Ver no simulador', vista: 'tax' },
+      },
+      {
+        titulo: 'Sem pagamentos por conta no primeiro ano',
+        antes:
+          'O simulador mostrava pagamentos por conta logo no ano 1 — por vezes mais do que o próprio imposto — e retenção de 11,5% até a uma fábrica.',
+        agora:
+          'Não há pagamentos por conta no primeiro ano nem quando o imposto de referência é pequeno. A retenção só aparece nas atividades a que se aplica.',
+        tipo: 'correcao',
+        onde: { rotulo: 'Ver no simulador', vista: 'tax' },
+      },
+      {
+        titulo: 'Empresas que já operam: primeiro, estar em regra',
+        antes:
+          'Uma empresa com IVA mensal obrigatório aparecia em trimestral, escondido no meio de uma lista. E o simulador recomendava passar a empresário em nome individual a uma sociedade com dois sócios.',
+        agora:
+          'Se o regime atual estiver incorreto, vês um aviso em destaque logo no início. A mudança de forma jurídica só aparece como cenário opcional.',
+        tipo: 'melhoria',
+        onde: { rotulo: 'Ver no simulador', vista: 'tax' },
+      },
+      {
+        titulo: 'Em atraso e a seguir, separados',
+        antes:
+          'Em dezembro, os "próximos prazos" mostravam prazos de fevereiro como se fossem os próximos.',
+        agora:
+          'Os prazos em atraso aparecem primeiro, marcados como "Em atraso". Os próximos são só os que ainda estão para vir.',
+        tipo: 'correcao',
+        onde: { rotulo: 'Ver prazos', vista: 'gabinete' },
+      },
+      {
+        titulo: 'PDF, proposta e histórico com os mesmos números',
+        antes:
+          'O PDF do cliente, a proposta e o histórico calculavam por conta própria — e podiam mostrar valores diferentes do simulador.',
+        agora:
+          'Todos usam o mesmo motor de cálculo do simulador. O que vês no ecrã é o que vai para o cliente.',
+        tipo: 'melhoria',
+      },
+    ],
+  },
+  {
+    id: '2026-12-10-novidades',
+    data: '2026-12-10',
+    titulo: 'Passas a ver o que mudou',
+    resumo:
+      'Sempre que entras, este painel mostra as últimas atualizações em linguagem simples: o que estava a acontecer e como funciona agora.',
+    itens: [
+      {
+        titulo: 'As atualizações deixam de passar despercebidas',
+        antes:
+          'As correções chegavam sem aviso. Só davas por elas se fosses ao ecrã certo.',
+        agora:
+          'Ao entrar, vês logo o que mudou, com frases curtas e um botão para ir ao ecrã certo.',
+        tipo: 'nova',
+      },
+      {
+        titulo: 'Tu decides se voltas a ver',
+        antes: 'Não havia forma de dispensar um aviso já lido.',
+        agora:
+          'Se marcares "não mostrar novamente esta atualização", essa versão deixa de aparecer. A próxima atualização volta a aparecer.',
+        tipo: 'melhoria',
+      },
+      {
+        titulo: 'A seguir: contas certas no enquadramento',
+        antes:
+          'Uma empresa que faturava 672 695 € aparecia com 125 812 € de IRC, mesmo gastando mais de 600 000 €. A faturação estava a ser tratada como lucro.',
+        agora:
+          'Correção feita na atualização seguinte (11 dez 2026), logo acima desta.',
+        tipo: 'correcao',
+        onde: { rotulo: 'Ver no simulador', vista: 'tax' },
+      },
+    ],
+  },
+];
+
+/** A versão mais recente (índice 0). */
+export function ultimaNovidade(): VersaoNovidades {
+  return NOVIDADES[0];
+}
+
+const CHAVE_OCULTAS = 'novidades-ocultas';
+
+/** Ids de versões que o utilizador marcou como "não mostrar novamente". */
+export function idsOcultos(): string[] {
+  const v = loadFromStorage<string[] | null>(CHAVE_OCULTAS, null);
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+}
+
+/** Verdadeiro quando esta atualização já foi dispensada neste computador. */
+export function foiOculta(id: string): boolean {
+  return idsOcultos().includes(id);
+}
+
+/** Marca esta atualização como "não mostrar novamente" neste computador. */
+export function ocultarNovidade(id: string): void {
+  const atual = idsOcultos();
+  if (!atual.includes(id)) saveToStorage(CHAVE_OCULTAS, [...atual, id]);
+}

@@ -14,7 +14,7 @@
  * ⚠ Valores fiscais a validar pela contabilista — ver
  * docs/AUDITORIA-FISCAL-PENDENTE.md (secção "Enquadramento v3").
  */
-import { calculateIRS, calculateIRC, calcDependentsDeduction, IAS_2026 } from './pt2026';
+import { calculateIRS, calculateIRC, calcDependentsDeduction, calcIRSJovem, aplicarMinimoExistencia2026, IAS_2026 } from './pt2026';
 import { DED_ESPECIFICA_CAT_A_2026 } from './fiscal';
 
 // ─── 01_Parâmetros_Legais: taxas, limites e coeficientes com vigência ─────────
@@ -92,6 +92,17 @@ export interface InputEnq2026 {
 
   accMensalSimplificado: number;    // contabilidade ENI simplificado (€/mês, pode ser 0)
   accMensalOrganizada: number;      // CC obrigatório — ENI organizada E sociedade (€/mês)
+
+  // ── Extensões (docs de análise 2026-12) — opcionais p/ compatibilidade ──
+  idade?: number;                   // IRS Jovem cat. B (com beneficioJovem)
+  beneficioJovem?: boolean;
+  nrSocios?: number;                // transparência fiscal: lucro dividido por quota
+  transparenciaFiscal?: boolean;    // art. 6.º CIRC — cenário adicional quando ativo
+  dividendosEnglobados?: boolean;   // englobamento em vez de taxa liberatória 28%
+  temOperacoesIntracomunitarias?: boolean; // afasta isenção art. 53.º
+  autoliquidacaoIVA?: boolean;      // construção (CIVA art. 2.º n.º 1 j)) — tesouraria ≈ 0
+  municipio?: string;               // concelho p/ derrama municipal (aviso quando taxa=0)
+  regimeIvaAtual?: 'isento' | 'trimestral' | 'mensal' | 'pequenos_retalhistas' | '';
 }
 
 export function defaultInputEnq2026(): InputEnq2026 {
@@ -103,6 +114,9 @@ export function defaultInputEnq2026(): InputEnq2026 {
     totalBalanco: 0, microentidade: true, revisaoLegalContas: false, renunciouSimplificado3Anos: false,
     clientesParticularesPct: 0, taxaDerramaMunicipal: 0, taxaIvaMedia: PARAMS_2026.iva.taxaNormal,
     accMensalSimplificado: 0, accMensalOrganizada: 100,
+    idade: 0, beneficioJovem: false, nrSocios: 1, transparenciaFiscal: false,
+    dividendosEnglobados: false, temOperacoesIntracomunitarias: false,
+    autoliquidacaoIVA: false, regimeIvaAtual: '', municipio: '',
   };
 }
 
@@ -160,6 +174,12 @@ export function validarRegimes(i: InputEnq2026): ValidacaoRegimes {
     isencao53.elegivel = false;
     isencao53.motivos.push(`Volume de negócios ${i.anoAtividade === 1 ? 'estimado' : 'do ano anterior'} acima de ${P.iva.isencao53Limite.toLocaleString('pt-PT')} €.`);
   }
+  // Quem pratica operações intracomunitárias/exportações não pode ficar na
+  // isenção do art. 53.º (exclusão legal — não é uma escolha).
+  if (i.temOperacoesIntracomunitarias) {
+    isencao53.elegivel = false;
+    isencao53.motivos.push('Prática operações intracomunitárias/exportações — a isenção do art. 53.º não está disponível.');
+  }
 
   const mensalObrig = i.faturacaoAnoAnterior >= P.iva.mensalObrigatorioVN;
   const trimestral: Elegibilidade = { elegivel: !mensalObrig, motivos: [] };
@@ -178,7 +198,7 @@ export function validarRegimes(i: InputEnq2026): ValidacaoRegimes {
 }
 
 // ─── Camada 2: comparação económica ───────────────────────────────────────────
-export type RegimeRendimento = 'eni-simplificado' | 'eni-organizada' | 'soc-irc-normal' | 'soc-irc-simplificado';
+export type RegimeRendimento = 'eni-simplificado' | 'eni-organizada' | 'soc-irc-normal' | 'soc-irc-simplificado' | 'soc-transparencia';
 export type RegimeIva = 'isencao53' | 'trimestral' | 'mensal';
 
 export interface CenarioEnq {
@@ -250,10 +270,15 @@ export function ssIndependente(rend: RendimentosPorNatureza, anoAtividade: 1 | 2
   return Math.max(20 * 12, baseAnual * PARAMS_2026.ss.independente);
 }
 
-/** IRS marginal sobre o rendimento da atividade, dado o resto do agregado. */
+/** IRS marginal sobre o rendimento da atividade, dado o resto do agregado.
+ *  A dedução por dependentes e o mínimo de existência aplicam-se ao imposto
+ *  TOTAL do agregado (como no Modelo 3) — o marginal é a diferença com/sem
+ *  esta atividade já com esses limites aplicados dos dois lados. */
 function irsMarginal(rcAtividade: number, outros: number, nrDep: number): number {
-  const ded = calcDependentsDeduction(nrDep);
-  return Math.max(0, Math.max(0, calculateIRS(outros + rcAtividade) - ded) - Math.max(0, calculateIRS(outros) - ded));
+  const depDed = calcDependentsDeduction(nrDep);
+  const impostoTotal = aplicarMinimoExistencia2026(outros + rcAtividade, Math.max(0, calculateIRS(outros + rcAtividade) - depDed), nrDep);
+  const impostoBase = aplicarMinimoExistencia2026(outros, Math.max(0, calculateIRS(outros) - depDed), nrDep);
+  return Math.max(0, impostoTotal - impostoBase);
 }
 
 export interface ResultadoEnq2026 {
@@ -269,6 +294,7 @@ const LABEL_REND: Record<RegimeRendimento, string> = {
   'eni-organizada': 'ENI · contabilidade organizada',
   'soc-irc-normal': 'Sociedade · IRC normal',
   'soc-irc-simplificado': 'Sociedade · IRC simplificado',
+  'soc-transparencia': 'Sociedade · Transparência fiscal',
 };
 const LABEL_IVA: Record<RegimeIva, string> = {
   isencao53: 'IVA isento (art. 53.º)',
@@ -278,12 +304,13 @@ const LABEL_IVA: Record<RegimeIva, string> = {
 
 // Obrigações declarativas estimadas por ano (ordem de grandeza, não exaustivo):
 // ENI: Mod. 3 (1) + declarações trimestrais SS (4) [+ IES se organizada] + IVA (0/4/12)
-// SOC: Mod. 22 (1) + IES (1) + DMR (12) + retenções/DMR SS (12 agregadas em 12) + IVA
+// SOC: Mod22 (1) + IES (1) + DMR IRS mensal (12) + declaração remunerações SS
+//      mensal (12) + IVA (0/4/12)
 function contarObrigacoes(rendimento: RegimeRendimento, iva: RegimeIva): number {
   const ivaN = iva === 'isencao53' ? 0 : iva === 'trimestral' ? 4 : 12;
   if (rendimento === 'eni-simplificado') return 1 + 4 + ivaN;
   if (rendimento === 'eni-organizada') return 1 + 4 + 1 + ivaN;
-  return 1 + 1 + 12 + ivaN; // sociedade: Mod22 + IES + DMR mensais
+  return 1 + 1 + 12 + 12 + ivaN;
 }
 
 export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
@@ -299,11 +326,16 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
   type NucleoRend = { ss: number; imposto: number; derramaTA: number; impostoDividendos: number; custosAdmin: number; disponivel: number; lucroRetido: number };
   const nucleos = new Map<RegimeRendimento, NucleoRend>();
 
+  // IRS Jovem (cat. B): deduz do coletável antes do IRS marginal.
+  // anoAtividade 1|2|3 → anos completos 0|1|2 para o escalonamento da isenção.
+  const irsJovemDe = (rc: number): number =>
+    (i.beneficioJovem && (i.idade ?? 99) <= 35) ? calcIRSJovem(i.anoAtividade - 1, rc, i.idade ?? 99) : 0;
+
   // A. ENI — IRS simplificado
   if (v.irsSimplificado.elegivel) {
     const { rc } = rendColetavelIrsSimplificado(i.rend, i.anoAtividade, i.gastosReais);
     const ss = ssIndependente(i.rend, i.anoAtividade);
-    const irs = irsMarginal(rc, i.outrosRendimentos, i.nrDependentes);
+    const irs = irsMarginal(Math.max(0, rc - irsJovemDe(rc)), i.outrosRendimentos, i.nrDependentes);
     nucleos.set('eni-simplificado', {
       ss, imposto: irs, derramaTA: 0, impostoDividendos: 0, custosAdmin: accSimplAno,
       disponivel: fat - i.gastosReais - accSimplAno - ss - irs, lucroRetido: 0,
@@ -314,7 +346,7 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
   {
     const rc = Math.max(0, fat - i.gastosReais - accOrgAno);
     const ss = ssIndependente(i.rend, i.anoAtividade); // ⚠ base no regime organizado tem nuances
-    const irs = irsMarginal(rc, i.outrosRendimentos, i.nrDependentes);
+    const irs = irsMarginal(Math.max(0, rc - irsJovemDe(rc)), i.outrosRendimentos, i.nrDependentes);
     nucleos.set('eni-organizada', {
       ss, imposto: irs, derramaTA: 0, impostoDividendos: 0, custosAdmin: accOrgAno,
       disponivel: fat - i.gastosReais - accOrgAno - ss - irs, lucroRetido: 0,
@@ -335,7 +367,12 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
     const aposImposto = lucroContab - irc - derrama - i.taManual;
     const distribuido = Math.max(0, aposImposto) * Math.min(1, Math.max(0, i.pctLucroDistribuido));
     const retido = Math.max(0, aposImposto) - distribuido;
-    const impostoDiv = distribuido * P.dividendos;
+    // Englobamento: os dividendos somam-se ao resto do agregado (marginal por
+    // cima de outros rendimentos + salário do gerente já deduzida a específica);
+    // sem englobamento: taxa liberatória de 28%.
+    const impostoDiv = i.dividendosEnglobados
+      ? irsMarginal(distribuido, i.outrosRendimentos + Math.max(0, remAnual - dedGerente), 0)
+      : distribuido * P.dividendos;
     return {
       ss: ssEmpresa + ssGerente, imposto: irc + irsGerente, derramaTA: derrama + i.taManual,
       impostoDividendos: impostoDiv, custosAdmin: accOrgAno,
@@ -360,9 +397,32 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
     nucleos.set('soc-irc-simplificado', nucleoSociedade(irc, derrama));
   }
 
+  // E. Sociedade — transparência fiscal (art. 6.º CIRC): sem IRC nem retenção
+  // sobre dividendos; o lucro (por quota) é tributado em IRS nos sócios.
+  if (i.transparenciaFiscal) {
+    const nrSocios = Math.max(1, i.nrSocios ?? 1);
+    const quota = lucroContab / nrSocios;
+    const colGerente = Math.max(0, remAnual - dedGerente);
+    const impostoTranspUm = quota > 0
+      ? irsMarginal(quota, i.outrosRendimentos + colGerente, 0)
+      : 0;
+    const impostoTransp = impostoTranspUm * nrSocios;
+    nucleos.set('soc-transparencia', {
+      ss: ssEmpresa + ssGerente, imposto: irsGerente + impostoTransp, derramaTA: i.taManual,
+      impostoDividendos: 0, custosAdmin: accOrgAno,
+      disponivel: gerenteLiquido + lucroContab - impostoTransp - i.taManual,
+      lucroRetido: 0,
+    });
+  }
+
   // ── Eixo IVA (tesouraria, não poupança) ──
-  const ivaLiquidado = fat * i.taxaIvaMedia; // ⚠ assume tudo à taxa média indicada
-  const ivaSaldo = Math.max(0, ivaLiquidado - i.ivaDedutivelCompras);
+  // Autoliquidação (construção): o cliente/sujeito passivo a jusante liquida o
+  // IVA nas subempreitadas — o saldo/pica de tesouraria do modelo normal não
+  // se aplica a essa parcela; tratamos o eixo como ≈ 0 e avisamos na UI.
+  const ivaLiquidado = i.autoliquidacaoIVA ? 0 : fat * i.taxaIvaMedia; // ⚠ assume tudo à taxa média indicada
+  const ivaDedutivelEfetivo = i.autoliquidacaoIVA ? 0 : i.ivaDedutivelCompras;
+  // Negativo = crédito de IVA a recuperar (não esconder com max(0,...)).
+  const ivaSaldo = ivaLiquidado - ivaDedutivelEfetivo;
   const regimesIva: { id: RegimeIva; ok: boolean }[] = [
     { id: 'isencao53', ok: v.ivaIsencao53.elegivel },
     { id: 'trimestral', ok: v.ivaTrimestral.elegivel },
@@ -387,7 +447,8 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
         ivaSaldoAnual: isento ? 0 : ivaSaldo,
         // Pico de IVA acumulado por entregar: ~3 meses no trimestral, ~1 mês no mensal
         // (entrega até dia 20 do 2.º mês seguinte). ⚠ modelo simplificado de tesouraria.
-        ivaPicoTesouraria: isento ? 0 : rv.id === 'trimestral' ? ivaSaldo / 4 : ivaSaldo / 12,
+        // Saldo negativo (crédito) ou autoliquidação → pico 0.
+        ivaPicoTesouraria: isento || ivaSaldo <= 0 ? 0 : rv.id === 'trimestral' ? ivaSaldo / 4 : ivaSaldo / 12,
         obrigacoes: contarObrigacoes(rg, rv.id),
       });
     }
@@ -403,6 +464,29 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
 
   // ── Alertas ──
   const L = P.iva;
+  // Conformidade primeiro (empresa que já opera): regime atual incorreto é o
+  // destaque principal, antes de qualquer otimização.
+  if (i.regimeIvaAtual) {
+    if (v.ivaMensalObrigatorio && i.regimeIvaAtual !== 'mensal') {
+      alertas.push(`O regime atual está incorreto: o volume de negócios do ano anterior (≥ ${L.mensalObrigatorioVN.toLocaleString('pt-PT')} €) obriga ao IVA mensal — está registado como "${i.regimeIvaAtual}". Regularizar a periodicidade e os prazos de comunicação.`);
+    } else if (i.regimeIvaAtual === 'isento' && !v.ivaIsencao53.elegivel) {
+      alertas.push('O regime atual está incorreto: está registado na isenção do art. 53.º mas os pressupostos não se verificam (volume de negócios/operações) — ver "Excluídos" acima.');
+    }
+  }
+  // Classificação suspeita dos rendimentos (ex.: tudo em 75/78 sem vendas/prestações).
+  if (fat > 0 && i.rend.vendas === 0 && i.rend.servicosProf === 0 && i.rend.outrosServicos === 0) {
+    alertas.push('Classificação de rendimentos suspeita: todos os rendimentos estão em subsídios/outros (75/78) e nada em vendas ou prestações de serviços. Rever o mapeamento SAF-T → categorias antes de decidir — coeficientes do simplificado e elegibilidades do IVA dependem disso.');
+  }
+  // Prejuízo: prioridade = viabilidade; reporte só na organizada/IRC.
+  if (fat > 0 && fat - i.gastosReais < 0) {
+    alertas.push(`Prejuízo operacional estimado (${Math.abs(fat - i.gastosReais).toLocaleString('pt-PT', { maximumFractionDigits: 0 })} €): no regime simplificado o IRS incide sobre rendimento presumido apesar da perda. O reporte de prejuízos fiscais só existe na contabilidade organizada/IRC e tem valor nos anos seguintes — numa empresa em arranque com prejuízo, isso pesa a favor da organizada/sociedade. Verificar também os capitais próprios (perda de metade do capital — art. 35.º CSC).`);
+  }
+  if (i.autoliquidacaoIVA) {
+    alertas.push('Autoliquidação de IVA na construção (art. 2.º, n.º 1, al. j) do CIVA): nas subempreitadas quem liquida é o cliente — o pico de tesouraria do IVA acima não segue o modelo normal e pode haver crédito permanente de IVA.');
+  }
+  if (i.temOperacoesIntracomunitarias) {
+    alertas.push('Operações intracomunitárias: prever declarações recapitulativas e Intrastat conforme os limiares — não modelados neste ecrã.');
+  }
   if (v.ivaIsencao53.elegivel && fat > L.isencao53Limite * 0.9 && fat <= L.saidaImediata) {
     alertas.push(`Faturação prevista próxima de ${L.isencao53Limite.toLocaleString('pt-PT')} € — simular a saída da isenção do art. 53.º.`);
   }
@@ -430,6 +514,9 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
   if (i.clientesParticularesPct >= 0.5 && !v.ivaIsencao53.elegivel) {
     alertas.push('Clientes maioritariamente particulares: o IVA liquidado encarece o preço final ou comprime a margem — avaliar o impacto comercial.');
   }
+  if (lucroContab > 0 && i.taxaDerramaMunicipal === 0) {
+    alertas.push(`Derrama municipal a 0%${i.municipio ? ` (${i.municipio})` : ''} — confirmar a taxa do concelho na deliberação da câmara; a 0% as sociedades ficam artificialmente mais baratas nesta comparação.`);
+  }
 
   // ── Recomendação ──
   let recomendacao: ResultadoEnq2026['recomendacao'] = null;
@@ -455,4 +542,20 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
   }
 
   return { validacao: v, cenarios, excluidos, alertas, recomendacao };
+}
+
+/** Projeção a 3 anos para ideia de negócio: mesmos rendimentos/gastos, com o
+ *  ano de atividade a avançar (ano 1 com coef. reduzidos + isenção SS,
+ *  anos 2–3 com o custo real). Nos anos 2–3 a faturação do ano anterior
+ *  passa a ser a faturação projetada. */
+export function projetarAnosEnq2026(i: InputEnq2026): { ano: 1 | 2 | 3; resultado: ResultadoEnq2026 }[] {
+  const fat = faturacaoTotal(i.rend);
+  return ([1, 2, 3] as const).map((ano) => ({
+    ano,
+    resultado: compararEnquadramento2026({
+      ...i,
+      anoAtividade: ano,
+      faturacaoAnoAnterior: ano === 1 ? i.faturacaoAnoAnterior : Math.max(i.faturacaoAnoAnterior, fat),
+    }),
+  }));
 }

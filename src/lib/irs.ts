@@ -6,8 +6,10 @@
 // IAS 2026 = €537,13 (Portaria 480-A/2025); SMN 2026 = €920 (DL 139/2025).
 // ─────────────────────────────────────────────────────────────────────────
 
-const IAS_2026 = 537.13;
-const SMN_2026 = 920;
+// IAS/SMN/limiar dos 15% vêm de pt2026 (fonte única) — antes eram constantes
+// locais copiadas, prontas a divergir na próxima atualização.
+import { IAS_2026, SMN_2026, LIMIAR_JUSTIFICACAO_15PCT } from './pt2026';
+export { LIMIAR_JUSTIFICACAO_15PCT };
 
 export interface Escalao {
   ate: number;
@@ -53,13 +55,7 @@ export const MINIMO_EXISTENCIA = MINIMO_EXISTENCIA_TITULAR;
 export const DED_ESPECIFICA_CAT_A = Math.round(8.54 * IAS_2026 * 100) / 100; // 4 587,09 €
 // Limite de isenção IRS Jovem — 55 × IAS_2026 (art. 12.º-B CIRS).
 const LIMITE_ISENCAO_IRS_JOVEM = 55 * IAS_2026; // 29 542,15 €
-// Limiar da regra de justificação dos 15% (art. 31.º n.13/14 CIRS) — Cat. B regime
-// simplificado. Acima deste rendimento bruto, 15% têm de ser justificados por
-// despesas/encargos; a parte não justificada acresce ao rendimento coletável.
-// Espelha src/lib/fiscal.ts (MESMO valor e MESMA interpretação — manter alinhados).
-// ⚠ Valor 2025 (27.360 €) mantido — a Portaria de atualização 2026 ainda não saiu;
-// confirmar com um contabilista. Ver docs/AUDITORIA-FISCAL-PENDENTE.md.
-export const LIMIAR_JUSTIFICACAO_15PCT = 28320; // OE 2026 provisório: 27360 ×1,0351 (atualização IAS) — confirmar quando Portaria sair
+// Limiar da regra dos 15%: ver LIMIAR_JUSTIFICACAO_15PCT em pt2026 (reexportado acima).
 
 // Fração da coleta devolvida pelo município (0 a 5%) — Art.º 26.º Lei das
 // Finanças Locais. Cada câmara decide anualmente; valores abaixo são os

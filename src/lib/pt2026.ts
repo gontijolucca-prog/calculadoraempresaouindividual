@@ -9,6 +9,36 @@ export const IAS_2026 = 537.13;
 // Salário Mínimo Nacional 2026 — DL 139/2025
 export const SMN_2026 = 920;
 
+// Limiar da regra de justificação dos 15% (art. 31.º n.º 13 CIRS) — FONTE ÚNICA.
+// ⚠ Valor provisório 2026 (27 360 € × 1,0351) até sair a Portaria — confirmar
+// com a contabilista e atualizar só aqui (fiscal/irs/pdf leem daqui).
+export const LIMIAR_JUSTIFICACAO_15PCT = 28320;
+
+// Mínimo de existência 2026 (art. 70.º-A CIRS) — valores por composição do
+// agregado (espelham irs.ts, que os reexporta). ⚠ confirmar com a contabilista.
+export const MINIMO_EXISTENCIA_TITULAR_2026 = 14 * SMN_2026; // 12 880 €
+export const MINIMO_EXISTENCIA_CONJUGE_2026 = 16044;
+export const MINIMO_EXISTENCIA_DEPENDENTE_2026 = 3909;
+
+/** Mínimo de existência do agregado (titular + cônjuge + dependentes). */
+export function minimoExistencia2026(nrDependentes = 0, temConjuge = false): number {
+  return MINIMO_EXISTENCIA_TITULAR_2026
+    + (temConjuge ? MINIMO_EXISTENCIA_CONJUGE_2026 - MINIMO_EXISTENCIA_TITULAR_2026 : 0)
+    + Math.max(0, nrDependentes) * MINIMO_EXISTENCIA_DEPENDENTE_2026;
+}
+
+/** Limita o imposto para o rendimento líquido não ficar abaixo do mínimo de
+ *  existência (mesma regra do motor Modelo 3 em irs.ts). */
+export function aplicarMinimoExistencia2026(
+  rendimentoGlobal: number, imposto: number, nrDependentes = 0, temConjuge = false,
+): number {
+  if (rendimentoGlobal <= 0 || imposto <= 0) return Math.max(0, imposto);
+  const minimo = minimoExistencia2026(nrDependentes, temConjuge);
+  if (rendimentoGlobal <= minimo) return 0;
+  if (rendimentoGlobal - imposto < minimo) return Math.max(0, rendimentoGlobal - minimo);
+  return imposto;
+}
+
 // Taxa de contribuição Patronal para Segurança Social (Empresa)
 export const SS_RATE_EMPLOYER = 0.2375; // 23.75% para empresas com fins lucrativos (Lda)
 

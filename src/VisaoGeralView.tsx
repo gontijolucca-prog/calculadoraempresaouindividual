@@ -11,7 +11,7 @@ import {
   upsertDocumentoGeral, deleteDocumentoGeral, newDocumentoGeralId,
   upsertTarefa, deleteTarefa, newTarefaId,
 } from './lib/gabinete';
-import { mergePrazos } from './lib/gabineteSelectors';
+import { mergePrazos, separarPrazos, type PrazoItem } from './lib/gabineteSelectors';
 import { marcarObrigacaoEmTodoLado, marcarTarefaEmTodoLado } from './lib/obrigacaoEstado';
 import { alertasDeEncargos } from './lib/encargosAnuais';
 import { sincronizarAlertasEncargos } from './lib/encargosAlertas';
@@ -92,8 +92,8 @@ export default function VisaoGeralView({ cliente, contactos, alertas, ocorrencia
     return (cliente?.situacaoAtual || []).map(s => ({ dot: dotMap[s.cor] || 'bg-zinc-400', text: s.texto }));
   }, [cliente?.situacaoAtual]);
 
-  const prazos = useMemo(
-    () => mergePrazos(obrigacoes, alertas, { limit: 5 }),
+  const { atrasados: prazosAtrasados, proximos: prazosProximos } = useMemo(
+    () => separarPrazos(obrigacoes, alertas, { limitProximos: 5, limitAtrasados: 5 }),
     [obrigacoes, alertas],
   );
 
@@ -203,6 +203,18 @@ export default function VisaoGeralView({ cliente, contactos, alertas, ocorrencia
     if (!cliente) return;
     const upd: GabineteCliente = { ...cliente, ...formCliente, gerentes: typeof formCliente.gerentes === 'string' ? (formCliente.gerentes as unknown as string).split(',').map(s=>s.trim()).filter(Boolean) : formCliente.gerentes, updatedAt: Date.now() };
     await upsertCliente(upd);
+    // Trabalhadores têm fonte única no perfil (nrFuncionarios): editar na ficha
+    // do gabinete atualiza também o perfil da empresa ligada (senão proposta
+    // e honorários mostram outro número).
+    if (upd.nrTrabalhadores != null && cliente.empresaId) {
+      try {
+        const { getEmpresa, upsertEmpresa } = await import('./lib/empresas');
+        const emp = getEmpresa(cliente.empresaId);
+        if (emp && emp.profile && emp.profile.nrFuncionarios !== upd.nrTrabalhadores) {
+          upsertEmpresa({ ...emp, profile: { ...emp.profile, nrFuncionarios: upd.nrTrabalhadores }, updatedAt: Date.now() });
+        }
+      } catch {}
+    }
     try { gerarObrigacoesParaCliente(upd); } catch {}
     toast(`✓ ${upd.nome}: ficha gravada`);
     await upsertOcorrencia({ id: newOcorrenciaId(), clienteId: cliente.id, clienteNome: upd.nome, data: Date.now(), autorNome: upd.responsavelInterno?.nome || 'Equipa', autorInitials: upd.responsavelInterno?.initials || 'EQ', descricao: 'Ficha atualizada', createdAt: Date.now() });
@@ -282,6 +294,23 @@ export default function VisaoGeralView({ cliente, contactos, alertas, ocorrencia
       toast('✓ Alerta resolvido');
     }
   };
+  const prazoLi = (p: PrazoItem) => (
+    <li key={`${p.kind}-${p.id}`} className="flex items-center gap-2.5 text-[12.5px] group">
+      <span className={`shrink-0 whitespace-nowrap font-[700] tabular-nums ${p.atrasado ? 'text-[#B91C1C]' : 'text-[#334155]'}`}>{fmtData(p.vencimento)}</span>
+      <span className={`min-w-0 flex-1 truncate ${p.atrasado ? 'text-[#B91C1C] font-[600]' : 'text-[#475569]'}`} title={p.titulo || 'Obrigação sem descrição'}>
+        {p.kind === 'alerta' ? '⏰ ' : ''}{(p.titulo || '').trim() || 'Obrigação sem descrição'}
+      </span>
+      {p.kind === 'alerta' && (
+        <button onClick={()=>resolverAlerta(p.id)} className="opacity-60 group-hover:opacity-100 focus-visible:opacity-100 text-[11px] font-[600] text-emerald-700 hover:bg-white rounded px-1 shrink-0">Resolver</button>
+      )}
+      {p.kind === 'obrigacao' && canGerirObrigacoes && p.estado !== 'entregue' && (
+        <button onClick={()=>resolverObrigacao(p.id, 'entregue')} className="opacity-60 group-hover:opacity-100 focus-visible:opacity-100 text-[11px] font-[600] text-emerald-700 hover:bg-white rounded px-1 shrink-0">Entregue</button>
+      )}
+      {p.kind === 'obrigacao' && canGerirObrigacoes && p.estado !== 'dispensada' && (
+        <button onClick={()=>resolverObrigacao(p.id, 'dispensada')} className="opacity-60 group-hover:opacity-100 focus-visible:opacity-100 text-[11px] font-[500] text-[#64748B] hover:bg-white rounded px-1 shrink-0">Dispensar</button>
+      )}
+    </li>
+  );
 
   const tabs = [
     { id: 'visao', label: 'Visão geral', active: true as const, scroll: 'top' },
@@ -487,30 +516,25 @@ export default function VisaoGeralView({ cliente, contactos, alertas, ocorrencia
                 <button onClick={() => setShowAddAlerta(true)} className="text-[11px] font-[600] px-2 py-1 rounded-full bg-white border border-[#BFDBFE] text-[#1E40AF] hover:bg-blue-50">+ Alerta</button>
               </div>
             </div>
-            {prazos.length === 0 ? (
+            {prazosAtrasados.length === 0 && prazosProximos.length === 0 ? (
               <div className="text-[12px] text-[#64748B] border-2 border-dashed border-[#BFDBFE] rounded-lg p-3 text-center bg-white/60">
                 Sem prazos com data{canGerirObrigacoes ? ' — adiciona uma obrigação ou um alerta com vencimento.' : '.'}
               </div>
             ) : (
-              <ul className="space-y-2">
-                {prazos.map(p => (
-                  <li key={`${p.kind}-${p.id}`} className="flex items-center gap-2.5 text-[12.5px] group">
-                    <span className={`shrink-0 whitespace-nowrap font-[700] tabular-nums ${p.atrasado ? 'text-[#B91C1C]' : 'text-[#334155]'}`}>{fmtData(p.vencimento)}</span>
-                    <span className={`min-w-0 flex-1 truncate ${p.atrasado ? 'text-[#B91C1C] font-[600]' : 'text-[#475569]'}`} title={p.titulo || 'Obrigação sem descrição'}>
-                      {p.kind === 'alerta' ? '⏰ ' : ''}{(p.titulo || '').trim() || 'Obrigação sem descrição'}
-                    </span>
-                    {p.kind === 'alerta' && (
-                      <button onClick={()=>resolverAlerta(p.id)} className="opacity-60 group-hover:opacity-100 focus-visible:opacity-100 text-[11px] font-[600] text-emerald-700 hover:bg-white rounded px-1 shrink-0">Resolver</button>
-                    )}
-                    {p.kind === 'obrigacao' && canGerirObrigacoes && p.estado !== 'entregue' && (
-                      <button onClick={()=>resolverObrigacao(p.id, 'entregue')} className="opacity-60 group-hover:opacity-100 focus-visible:opacity-100 text-[11px] font-[600] text-emerald-700 hover:bg-white rounded px-1 shrink-0">Entregue</button>
-                    )}
-                    {p.kind === 'obrigacao' && canGerirObrigacoes && p.estado !== 'dispensada' && (
-                      <button onClick={()=>resolverObrigacao(p.id, 'dispensada')} className="opacity-60 group-hover:opacity-100 focus-visible:opacity-100 text-[11px] font-[500] text-[#64748B] hover:bg-white rounded px-1 shrink-0">Dispensar</button>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <div className="space-y-3">
+                {prazosAtrasados.length > 0 && (
+                  <div>
+                    <p className="text-[11px] font-[700] uppercase tracking-[0.5px] text-[#B91C1C] mb-1.5">Em atraso ({prazosAtrasados.length})</p>
+                    <ul className="space-y-2">{prazosAtrasados.map(prazoLi)}</ul>
+                  </div>
+                )}
+                {prazosProximos.length > 0 && (
+                  <div>
+                    <p className="text-[11px] font-[700] uppercase tracking-[0.5px] text-[#334155] mb-1.5">A seguir</p>
+                    <ul className="space-y-2">{prazosProximos.map(prazoLi)}</ul>
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </div>

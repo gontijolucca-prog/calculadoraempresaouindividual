@@ -2,6 +2,7 @@ import type { ClientProfile, ContabilidadeData } from '../ClientProfile';
 import type { PreviSaState } from '../previSaState';
 import { repairMojibake } from './mojibake';
 import { nifIdentificavel } from './nif';
+import { sugerirAtividadeDeCae } from './caeAtividade';
 
 export interface SAFTDetail {
   label: string;
@@ -1298,15 +1299,20 @@ export function parseSAFT(xmlText: string): SAFTParseResult {
     filled.push('Regime de contabilidade');
   }
 
-  if (period > 2000) {
-    profile.inicioAtividade = period;
-    filled.push('Ano de atividade');
-  }
+  // NOTA: `period` é o exercício fiscal DO FICHEIRO, não o início de atividade.
+  // Antes gravava-se como inicioAtividade (ex.: 2026) e tudo ficava "1.º ano".
+  // Deixa-se por preencher — o ano de atividade vem da ficha/CAE, não do SAF-T.
 
-  // Activity type — primary signal: Product types; fallback: invoice line descriptions; final: EAC code
-  let activityType: 'servicos' | 'bens' = 'servicos';
+  // Activity type — primary signal: Product types; fallback: invoice line descriptions; final: EAC/CAE code.
+  // Serviços sem evidência de art. 151.º vão para 'servicos_outros' (0,35), nunca
+  // para o legacy 'servicos' (0,75): construção e serviços genéricos não são
+  // atividades profissionais da tabela do art. 151.º.
+  let activityType: ClientProfile['atividadePrincipal'] = 'servicos_outros';
+  const sugCaeAtiv = sugerirAtividadeDeCae(eacCodeDetected || profile.cae || '');
+  const ativServico = (): ClientProfile['atividadePrincipal'] =>
+    sugCaeAtiv?.atividade === 'servicos_listados' ? 'servicos_listados' : 'servicos_outros';
   if (productTypeCount.S + productTypeCount.P > 0) {
-    activityType = productTypeCount.S >= productTypeCount.P ? 'servicos' : 'bens';
+    activityType = productTypeCount.P > productTypeCount.S ? 'vendas_restauracao' : ativServico();
   } else {
     let serviceCount = 0;
     let goodsCount   = 0;
@@ -1320,10 +1326,12 @@ export function parseSAFT(xmlText: string): SAFTParseResult {
       else if (isGoods) goodsCount++;
     }
     if (serviceCount + goodsCount > 0) {
-      activityType = serviceCount >= goodsCount ? 'servicos' : 'bens';
+      activityType = goodsCount > serviceCount ? 'vendas_restauracao' : ativServico();
+    } else if (sugCaeAtiv) {
+      activityType = sugCaeAtiv.atividade;
     } else if (eacCodeDetected) {
       const cae2 = parseInt(eacCodeDetected.slice(0, 2), 10) || 0;
-      activityType = (cae2 >= 45 && cae2 <= 47) ? 'bens' : 'servicos';
+      activityType = (cae2 >= 45 && cae2 <= 47) ? 'vendas_restauracao' : 'servicos_outros';
     }
   }
   profile.atividadePrincipal = activityType;
@@ -1347,6 +1355,9 @@ export function parseSAFT(xmlText: string): SAFTParseResult {
                + (previsa.rai_74 ?? 0) + (previsa.rai_75 ?? 0) + (previsa.rai_76 ?? 0)
                + (previsa.rai_77 ?? 0) + (previsa.rai_78 ?? 0) + (previsa.rai_79 ?? 0);
     if (cls7 > 0) revenue = cls7;
+    if (cls7 > 0 && (previsa.rai_711 ?? 0) + (previsa.rai_712 ?? 0) + (previsa.rai_72 ?? 0) === 0) {
+      warnings.push('Classificação suspeita: há rendimentos de classe 7 mas nada em vendas (711/712) nem prestações de serviços (72) — tudo caiu em 74–79. Rever o plano de contas/mapeamento do SAF-T antes de usar estes valores');
+    }
     // VN fiscal = só vendas + prestações serviços (71+72)
     volumeNegocios = (previsa.rai_711 ?? 0) + (previsa.rai_712 ?? 0) + (previsa.rai_72 ?? 0);
   } else if (temAccountsCls7) {
@@ -1390,7 +1401,7 @@ export function parseSAFT(xmlText: string): SAFTParseResult {
   }
   if (profile.tipoEntidade === 'eni' || profile.tipoEntidade === 'unipessoal') {
     profile.regimeSs = profile.regimeContabilidade === 'simplificado' ? 'simplified' : 'general';
-    profile.tipoRendimentoSs = activityType === 'bens' ? 'bens' : 'servicos';
+    profile.tipoRendimentoSs = (activityType === 'bens' || activityType === 'vendas_restauracao') ? 'bens' : 'servicos';
     filled.push('Regime SS (estimado)');
   }
 

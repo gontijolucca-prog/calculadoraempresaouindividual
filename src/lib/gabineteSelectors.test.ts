@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { filterActive, mergePrazos, tarefaFromAssunto } from './gabineteSelectors';
+import { filterActive, mergePrazos, separarPrazos, tarefaFromAssunto } from './gabineteSelectors';
 
 describe('gabineteSelectors — soft delete', () => {
   it('remove apagados da lista ativa', () => {
@@ -24,21 +24,23 @@ describe('gabineteSelectors — prazos', () => {
     { id: 'a4', texto: 'Atrasado sem estado', clienteId: 'c1', vencimento: now - 5 * 86400000 },
   ];
 
-  it('junta obrigações de cliente + alertas abertos, exclui fiscal/resolvidos/sem data', () => {
-    const items = mergePrazos(obrs, alerts, { now, limit: 10 });
-    assert.deepEqual(items.map(i => i.id), ['a4', 'o2', 'o4', 'a1', 'o1']);
-    assert.equal(items[0].kind, 'alerta');
-    assert.equal(items[0].atrasado, true);
+  it('separa atrasados de próximos; entregues/dispensadas e fiscal ficam fora', () => {
+    const { atrasados, proximos } = separarPrazos(obrs, alerts, { now, limitProximos: 10, limitAtrasados: 10 });
+    assert.deepEqual(atrasados.map(i => i.id), ['a4', 'o2']);
+    assert.deepEqual(proximos.map(i => i.id), ['a1', 'o1']);
+    assert.equal(atrasados[0].kind, 'alerta');
+    assert.equal(atrasados[0].atrasado, true);
+    assert.equal(proximos.every(i => !i.atrasado), true);
   });
 
-  it('entregue não conta como atrasado', () => {
+  it('mergePrazos junta atrasados primeiro e exclui fechados', () => {
     const items = mergePrazos(obrs, [], { now, limit: 10 });
-    const o4 = items.find(i => i.id === 'o4');
-    assert.equal(o4?.atrasado, false);
+    assert.deepEqual(items.map(i => i.id), ['o2', 'o1']);
   });
 
-  it('respeita o limite', () => {
-    assert.equal(mergePrazos(obrs, alerts, { now, limit: 2 }).length, 2);
+  it('respeita o limite de próximos', () => {
+    const { proximos } = separarPrazos(obrs, alerts, { now, limitProximos: 1, limitAtrasados: 5 });
+    assert.equal(proximos.length, 1);
   });
 });
 

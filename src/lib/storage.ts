@@ -34,7 +34,9 @@ export function loadFromStorage<T>(key: string, fallback: T): T {
     }
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Envelope<T>;
-    if (!parsed || parsed.v !== SCHEMA_VERSION || !parsed.data) return fallback;
+    // `data` falsy (0, false, "") é um valor gravado legítimo — só falta quando
+    // é undefined. Antes perdia-se silenciosamente para o fallback.
+    if (!parsed || typeof parsed !== 'object' || parsed.v !== SCHEMA_VERSION || parsed.data === undefined) return fallback;
     return parsed.data;
   } catch {
     return fallback;

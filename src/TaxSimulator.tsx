@@ -19,6 +19,7 @@ import EnquadramentoCompleto from './EnquadramentoCompleto';
 import type { InputEnq2026 } from './lib/enquadramento2026';
 import { seedEnqFromSaft } from './lib/enqSaftSeed';
 import { getCurrentEmpresaId, listEmpresas } from './lib/empresas';
+import { LIMIAR_ISENCAO_IVA, LIMIAR_IVA_MENSAL } from './lib/profileRules';
 import { SimulatorPrintButton } from './SimulatorPrint';
 import { SimGateBar, SimGatePlaceholder, RequiredMark } from './components/SimGateBar';
 import { SimTwoStep } from './components/SimTwoStep';
@@ -104,24 +105,37 @@ export default function TaxSimulator({ initialState, onStateChange, profile }: P
   const lblCls   = "text-[11px] font-[700] uppercase tracking-[0.5px] text-[#475569] leading-tight";
   const hdrIcon  = "w-5 h-5 opacity-80 mr-2 inline-block -mt-0.5";
 
+  /* ── Derivações da ficha (não inventar inputs manuais quando a ficha já sabe) ── */
+  const coefArt31Derivado = profile?.atividadePrincipal ? coefFromProfile(profile.atividadePrincipal) : undefined;
+  const isServicesEfetivo = coefArt31Derivado !== undefined ? coefArt31Derivado !== 0.15 : isServices;
+  const anosAtividadeDerivado = profile?.inicioAtividade
+    ? Math.max(0, new Date().getFullYear() - profile.inicioAtividade)
+    : anosAtividade;
+  // Empresa existente (já tem registo) mantém a forma jurídica que tem: ENI só
+  // entra como cenário para ideias novas com 1 pessoa (ENI = 1 pessoa).
+  const empresaExistente = !!getCurrentEmpresaId();
+  const eniAplicavel = nrSocios < 2 && !(empresaExistente && profile?.tipoEntidade && profile.tipoEntidade !== 'eni');
+
   /* ── Cálculo: motor puro em src/lib/fiscal.ts (testável) ── */
   const results = useMemo(() => compararEnquadramentos({
-    profSit, currentInc, isMainAct, monthlyNeed, isServices, rev,
+    profSit, currentInc, isMainAct, monthlyNeed, isServices: isServicesEfetivo, rev,
     invEquip, invLic, invWorks, invFundo, fixedMo, varYr, accMoLda, accMoEni,
-    anosAtividade, transparenciaFiscal,
-    coefArt31: profile?.atividadePrincipal ? coefFromProfile(profile.atividadePrincipal) : undefined,
+    anosAtividade: anosAtividadeDerivado, transparenciaFiscal,
+    coefArt31: coefArt31Derivado,
     beneficioJovem: profile.beneficioJovem, idade: profile.idade, nrDependentes: profile.nrDependentes,
     taxaDerramaMunicipal, nrSocios, atividadeArt151,
-  }), [profSit, currentInc, isMainAct, monthlyNeed, isServices, rev,
+  }), [profSit, currentInc, isMainAct, monthlyNeed, isServicesEfetivo, rev,
       invEquip, invLic, invWorks, invFundo, fixedMo, varYr, accMoLda, accMoEni,
-      anosAtividade, transparenciaFiscal, taxaDerramaMunicipal, nrSocios, atividadeArt151,
-      profile?.atividadePrincipal, profile.beneficioJovem, profile.idade, profile.nrDependentes]);
+      anosAtividadeDerivado, transparenciaFiscal, taxaDerramaMunicipal, nrSocios, atividadeArt151,
+      coefArt31Derivado, profile?.atividadePrincipal, profile.beneficioJovem, profile.idade, profile.nrDependentes]);
 
-  const ptEur  = (v: number) => new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.max(0, v));
+  const ptEur  = (v: number) => new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
+  // Comparação sempre no bolso do sócio: ENI líquido vs gerente líquido +
+  // dividendos líquidos (−28%). O lucro retido fica como informação no cartão.
   const nets = {
-    ENI: results.eniSimplificadoDisponivel ? results.eni.net : -Infinity,
-    ENI_ORG: results.eniOrganizada.net,
-    LDA: results.lda.net,
+    ENI: eniAplicavel && results.eniSimplificadoDisponivel ? results.eni.net : -Infinity,
+    ENI_ORG: eniAplicavel ? results.eniOrganizada.net : -Infinity,
+    LDA: results.lda.netDistribuido,
   } as const;
   const winner = (Object.keys(nets) as (keyof typeof nets)[]).reduce((a, b) => nets[b] > nets[a] ? b : a, 'ENI' as keyof typeof nets);
   const sorted = (Object.values(nets).filter(Number.isFinite) as number[]).sort((a, b) => b - a);
@@ -132,12 +146,21 @@ export default function TaxSimulator({ initialState, onStateChange, profile }: P
     LDA: 'Sociedade Unipessoal / Lda',
   };
 
+  const fmtLimiar = (v: number) => v.toLocaleString('pt-PT');
+  const parecerIvaTexto = rev >= LIMIAR_IVA_MENSAL
+    ? `Volume de negócios igual ou superior a ${fmtLimiar(LIMIAR_IVA_MENSAL)} € no ano anterior — IVA mensal obrigatório. A isenção do art. 53.º não está disponível.`
+    : rev > LIMIAR_ISENCAO_IVA
+      ? `Volume acima de ${fmtLimiar(LIMIAR_ISENCAO_IVA)} € — a isenção do art. 53.º não está disponível (não é uma opção): IVA normal, trimestral por defeito, que permite recuperar o IVA das compras.`
+      : !b2b
+        ? 'Volume até 15 000 € e clientes particulares — a isenção do art. 53.º pode ser vantajosa (confirma o volume do ano anterior).'
+        : 'Volume até 15 000 € e clientes empresas — a isenção do art. 53.º é possível, mas o IVA normal pode compensar pela recuperação do IVA das compras.';
+
   const resetAll = () => {
     onStateChange({
       profSit: profile.tipoEntidade === 'eni' ? 'outro' : 'tco',
       currentInc: 0, age: profile.idade,
       isMainAct: profile.tipoEntidade !== 'eni', monthlyNeed: 0,
-      isServices: profile.atividadePrincipal === 'servicos', b2b: true,
+      isServices: profile.atividadePrincipal !== 'bens' && profile.atividadePrincipal !== 'vendas_restauracao', b2b: true,
       rev: profile.faturaçaoAnualPrevista, isSeasonal: profile.isSazonal,
       invEquip: 0, invLic: 0, invWorks: 0, invFundo: 0,
       fixedMo: 0, varYr: 0, accMoLda: 0, accMoEni: 0,
@@ -340,6 +363,7 @@ export default function TaxSimulator({ initialState, onStateChange, profile }: P
       <h4 className="text-[18px] font-[800] text-[#0F172A] mb-5 flex items-center justify-between">ENI — Simplificado
         {winner === 'ENI' && <span className="bg-emerald-500 text-white text-[10px] font-[800] uppercase px-3 py-1 rounded-full tracking-widest">Melhor Opção</span>}
         {!results.eniSimplificadoDisponivel && <span className="bg-red-100 text-red-700 text-[10px] font-[800] uppercase px-3 py-1 rounded-full tracking-widest">Indisponível &gt;200k</span>}
+        {!eniAplicavel && <span className="bg-red-100 text-red-700 text-[10px] font-[800] uppercase px-3 py-1 rounded-full tracking-widest">Só 1 pessoa / empresa nova</span>}
       </h4>
       <div className="space-y-3 mb-6 flex-1">
         <div className="flex justify-between items-center border-b border-slate-100 pb-2">
@@ -513,11 +537,11 @@ export default function TaxSimulator({ initialState, onStateChange, profile }: P
 
   const extras = (
     <>
-      {(results.ppc > 0 || results.retencaoFonte > 0) && (
+      {(winner === 'ENI' || winner === 'ENI_ORG') && (results.ppc > 0 || results.retencaoFonte > 0) && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {results.ppc > 0 && (
             <div className="bg-amber-50 border border-amber-200 rounded-[16px] p-5">
-              <div className="text-amber-800 font-[800] flex items-center gap-2 mb-2 text-[13px]"><Calculator size={15}/> Pagamentos por Conta (PPC) <Tip>Adiantamento do IRS do ano seguinte, estimado em 80% do IRS deste ano e pago em 3 prestações (julho, setembro e dezembro). É um adiantamento — acerta-se na declaração anual.</Tip></div>
+              <div className="text-amber-800 font-[800] flex items-center gap-2 mb-2 text-[13px]"><Calculator size={15}/> Pagamentos por Conta (PPC) <Tip>Adiantamento do ano seguinte: 80% do imposto do ano anterior (95% se o volume de negócios passar 500 mil €), em 3 prestações (julho, setembro e dezembro). Não há PPC no 1.º ano de atividade nem quando o imposto de referência é igual ou inferior a 200 €. Acerta-se na declaração anual.</Tip></div>
               <p className="text-[12px] text-amber-900 font-[500] mb-3">Pagamentos antecipados em julho, setembro e dezembro.</p>
               <div className="grid grid-cols-2 gap-2">
                 <div className="bg-white p-2 rounded-[8px] border border-amber-100 text-center">
@@ -533,11 +557,11 @@ export default function TaxSimulator({ initialState, onStateChange, profile }: P
           )}
           {results.retencaoFonte > 0 && (
             <div className="bg-blue-50 border border-blue-200 rounded-[16px] p-5">
-              <div className="text-blue-800 font-[800] flex items-center gap-2 mb-2 text-[13px]"><Info size={15}/> Retenção na Fonte ENI (11,5%) <Tip>Sobre serviços, o cliente retém 11,5% da fatura (art.º 101.º CIRS) e entrega-o ao Estado por conta do teu IRS. Não é imposto extra — é adiantamento que se acerta na declaração anual.</Tip></div>
+              <div className="text-blue-800 font-[800] flex items-center gap-2 mb-2 text-[13px]"><Info size={15}/> Retenção na Fonte ENI ({rev > 0 && results.retencaoFonte > 0 ? (results.retencaoFonte / rev * 100).toFixed(1).replace('.', ',') : '0'}%) <Tip>Sobre atividades profissionais do art. 151.º, o cliente retém uma percentagem da fatura e entrega-a ao Estado por conta do teu IRS. Não é imposto extra — é adiantamento que se acerta na declaração anual. Indústria, comércio e serviços genéricos não têm esta retenção por defeito.</Tip></div>
               <div className="grid grid-cols-2 gap-2 mt-3">
                 <div className="bg-white p-2 rounded-[8px] border border-blue-100 text-center">
                   <div className="text-[10px] text-slate-500 font-[600] uppercase">Taxa</div>
-                  <div className="text-[14px] font-[800] text-blue-800">11,5%</div>
+                  <div className="text-[14px] font-[800] text-blue-800">{rev > 0 && results.retencaoFonte > 0 ? (results.retencaoFonte / rev * 100).toFixed(1).replace('.', ',') : '0'}%</div>
                 </div>
                 <div className="bg-white p-2 rounded-[8px] border border-blue-100 text-center">
                   <div className="text-[10px] text-slate-500 font-[600] uppercase">Valor / Ano</div>
@@ -565,9 +589,7 @@ export default function TaxSimulator({ initialState, onStateChange, profile }: P
         <div className="bg-slate-50 border border-[#CBD5E1] rounded-[20px] p-6 shadow-sm flex flex-col">
           <div className="text-slate-800 font-[800] flex items-center gap-2 mb-3"><ShieldAlert size={18}/> Parecer IVA</div>
           <p className="text-[13px] leading-relaxed text-slate-700 font-[500] flex-1">
-            {rev <= 15000 && !b2b
-              ? "Volume <15k€ e B2C — recomenda-se isenção Art. 53º CIVA."
-              : "Enquadramento B2B e volume elevado — IVA Normal recomendado (permite recuperação do CapEx)."}
+            {parecerIvaTexto}
           </p>
           {isSeasonal && <div className="mt-3 text-[12px] text-red-600 bg-red-50 p-2 rounded-[6px] font-[600]">⚠ Sazonalidade: Fundo de Maneio pode ser insuficiente nos trimestres sem vendas.</div>}
         </div>
@@ -607,8 +629,19 @@ const taxInputs = (
     const empId = getCurrentEmpresaId();
     const emp = empId ? listEmpresas().find(e => e.id === empId) ?? null : null;
     const saft = seedEnqFromSaft(emp, profile);
+    const rendSeed = coefArt31Derivado === 0.15
+      ? { vendas: rev, servicosProf: 0, outrosServicos: 0, subsidiosExploracao: 0, restantes: 0 }
+      : coefArt31Derivado === 0.75
+        ? { vendas: 0, servicosProf: rev, outrosServicos: 0, subsidiosExploracao: 0, restantes: 0 }
+        : coefArt31Derivado === 0.35
+          ? { vendas: 0, servicosProf: 0, outrosServicos: rev, subsidiosExploracao: 0, restantes: 0 }
+          : { vendas: isServicesEfetivo ? 0 : rev, servicosProf: isServicesEfetivo ? rev : 0, outrosServicos: 0, subsidiosExploracao: 0, restantes: 0 };
+    const regimeIvaAtualSeed = (profile?.regimeIva === 'normal_mensal' ? 'mensal'
+      : profile?.regimeIva === 'normal_trimestral' ? 'trimestral'
+      : profile?.regimeIva === 'isento' ? 'isento'
+      : profile?.regimeIva === 'pequenos_retalhistas' ? 'pequenos_retalhistas' : '') as InputEnq2026['regimeIvaAtual'];
     const seed: Partial<InputEnq2026> = {
-      rend: { vendas: isServices ? 0 : rev, servicosProf: isServices ? rev : 0, outrosServicos: 0, subsidiosExploracao: 0, restantes: 0 },
+      rend: rendSeed,
       faturacaoAnoAnterior: rev,
       gastosReais: fixedMo * 12 + varYr,
       remGerenteMensal: monthlyNeed,
@@ -617,7 +650,14 @@ const taxInputs = (
       taxaDerramaMunicipal,
       accMensalSimplificado: accMoEni,
       accMensalOrganizada: accMoLda || 100,
-      anoAtividade: anosAtividade <= 1 ? 1 : anosAtividade === 2 ? 2 : 3,
+      // anosAtividadeDerivado: 0 = 1.º ano, 1 = 2.º ano, ≥2 = 3.º ou seguinte.
+      anoAtividade: anosAtividadeDerivado <= 0 ? 1 : anosAtividadeDerivado === 1 ? 2 : 3,
+      idade: profile?.idade ?? 0,
+      beneficioJovem: profile?.beneficioJovem ?? false,
+      nrSocios,
+      transparenciaFiscal,
+      regimeIvaAtual: regimeIvaAtualSeed,
+      municipio: profile?.localidade ?? '',
       ...saft.seed,
       ...(enq2026 as Partial<InputEnq2026> | undefined ?? {}),
     };
@@ -806,9 +846,7 @@ const taxInputs = (
             <div className="bg-slate-50 rounded-[20px] border border-slate-200 p-5 shadow-sm">
               <div className="text-[13px] font-[800] text-slate-800 mb-3 flex items-center gap-2"><ShieldAlert size={16}/> Parecer IVA</div>
               <p className="text-[13px] text-slate-700 font-[500] leading-relaxed">
-                {rev <= 15000 && !b2b
-                  ? "Volume <15k€ e B2C — Art. 53º CIVA pode ser vantajoso."
-                  : "IVA Normal recomendado para este enquadramento B2B."}
+                {parecerIvaTexto}
               </p>
             </div>
           </div>
@@ -938,7 +976,7 @@ const taxInputs = (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {[
               { label: 'ENI Net/Ano', value: ptEur(results.eni.net), highlight: winner === 'ENI' },
-              { label: 'LDA Net/Ano', value: ptEur(results.lda.net), highlight: winner === 'LDA' },
+              { label: 'LDA no bolso/ano', value: ptEur(results.lda.netDistribuido), highlight: winner === 'LDA' },
               { label: 'Break-Even ENI', value: ptEur(results.beEni), highlight: false, tip: 'Ponto de equilíbrio como Trabalhador Independente: faturação mínima para não ter prejuízo.' },
               { label: 'Break-Even LDA', value: ptEur(results.beLda), highlight: false, tip: 'Ponto de equilíbrio como Sociedade Lda: faturação mínima para não ter prejuízo.' },
             ].map(({ label, value, highlight, tip }) => (

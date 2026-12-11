@@ -4,6 +4,8 @@ import { useAuth } from './lib/auth';
 import ErrorBoundary from './ErrorBoundary';
 import ClientProfile, { defaultProfile } from './ClientProfile';
 import { UpdateNotification } from './components/UpdateNotification';
+import { NovidadesModal } from './components/NovidadesModal';
+import { ultimaNovidade, foiOculta } from './data/novidades';
 import { useUnsavedEdits } from './hooks/useUnsavedEdits';
 import { initVersionChecker, stopVersionChecker } from './lib/version-checker';
 import { logAudit, flushAuditQueue } from './lib/audit';
@@ -421,7 +423,10 @@ function EmployeeAccessBlocked({ email, revoked, onLogout }: { email: string; re
 
 function AppContent() {
   const { user, loading: authLoading, accessLoading, employeeProfile, accountEmail, logout } = useAuth();
-  const isTestBypass = typeof window !== 'undefined' && import.meta.env.DEV && window.location.search.includes('test') && localStorage.getItem('estudo360:test-bypass-auth') === '1';
+  // DEV local (= `npm run dev`): entra direto, sem login. Só mostra o ecrã de
+  // entrada com `?login` (para testar o AuthView). Produção intocada.
+  const isTestBypass = typeof window !== 'undefined' && import.meta.env.DEV
+    && !new URLSearchParams(window.location.search).has('login');
   const isAdminBypass = user?.email === 'admin@estudo360.pt';
   const isAuthenticated = !!user || isTestBypass;
   const [showAuth, setShowAuth] = useState(false);
@@ -435,6 +440,15 @@ function AppContent() {
   });
   // Auto-atualização: aviso "nova versão disponível" + deteção de edições por guardar.
   const [versionUpdate, setVersionUpdate] = useState(false);
+  // Painel "O que mudou": abre em CADA carregamento da app autenticada, salvo
+  // quando esta versão foi dispensada neste computador ("não mostrar novamente").
+  const [novidadesAberto, setNovidadesAberto] = useState(false);
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    try {
+      if (!foiOculta(ultimaNovidade().id)) setNovidadesAberto(true);
+    } catch { /* dados em falta — não bloquear a app */ }
+  }, [isAuthenticated]);
   const getHasUnsavedEdits = useUnsavedEdits();
   const [view, setView] = useState<ViewType>(() => {
     // Restaura a vista onde o utilizador estava (refresh / auto-update não o
@@ -1111,6 +1125,15 @@ function AppContent() {
               setEmpresasRefresh(n => n + 1);
             }}
           />
+          {/* "O que mudou" aparece à entrada, mesmo antes de escolher o gabinete. */}
+          <NovidadesModal
+            open={novidadesAberto}
+            onFechar={() => setNovidadesAberto(false)}
+            onIrParaVista={(vista) => {
+              if (vista in VIEW_TITLES) setView(vista as ViewType);
+              setNovidadesAberto(false);
+            }}
+          />
         </Suspense>
       );
     }
@@ -1659,7 +1682,9 @@ function AppContent() {
     setClientProfile(prev => ({
       ...prev,
       idade: newState.age,
-      atividadePrincipal: newState.isServices ? 'servicos' : 'bens',
+      atividadePrincipal: newState.isServices
+        ? (prev.atividadePrincipal === 'servicos_outros' || prev.atividadePrincipal === 'servicos_listados' ? prev.atividadePrincipal : 'servicos')
+        : (prev.atividadePrincipal === 'vendas_restauracao' || prev.atividadePrincipal === 'bens' ? prev.atividadePrincipal : 'bens'),
       faturaçaoAnualPrevista: newState.rev,
       isSazonal: newState.isSeasonal,
       regimeContabilidade: newState.transparenciaFiscal
@@ -2302,6 +2327,15 @@ function AppContent() {
         show={versionUpdate}
         hasUnsavedEdits={getHasUnsavedEdits()}
         onDismiss={() => setVersionUpdate(false)}
+      />
+      {/* Painel "O que mudou" — sempre em cada carregamento; só fecha no botão. */}
+      <NovidadesModal
+        open={novidadesAberto && isAuthenticated}
+        onFechar={() => setNovidadesAberto(false)}
+        onIrParaVista={(vista) => {
+          if (vista in VIEW_TITLES) setView(vista as ViewType);
+          setNovidadesAberto(false);
+        }}
       />
 
       {/* Barra "Guardar cliente" — só no rascunho de cliente novo (modo Novo Cliente). */}

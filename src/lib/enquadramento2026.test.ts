@@ -163,7 +163,7 @@ approx('C: SS independente (70% serviços + 20% vendas × 21,4%)', ssIndependent
   approx('H: ENI simplificado + isenção = 5 obrigações (Mod3 + 4×SS)', isen.obrigacoes, 5);
   const r = compararEnquadramento2026(base);
   const socM = r.cenarios.find(c => c.rendimento === 'soc-irc-normal' && c.iva === 'mensal')!;
-  approx('H: sociedade + IVA mensal = 26 obrigações', socM.obrigacoes, 26);
+  approx('H: sociedade + IVA mensal = 38 obrigações (Mod22+IES+DMR 12+DeclSS 12+IVA 12)', socM.obrigacoes, 38);
 }
 
 // ── I: auto-preenchimento a partir do SAF-T (seedEnqFromSaft) ──
@@ -219,6 +219,56 @@ approx('C: SS independente (70% serviços + 20% vendas × 21,4%)', ssIndependent
 {
   const soSubsidios = { vendas: 0, servicosProf: 0, outrosServicos: 0, subsidiosExploracao: 10000, restantes: 0 };
   approx('G: MC = 30% dos subsídios', materiaColetavelIrcSimplificado(soSubsidios as never, 3), 3000);
+}
+
+// ── J: crédito de IVA + autoliquidação ──
+{
+  const credito = compararEnquadramento2026({ ...base, ivaDedutivelCompras: 99999 });
+  const c = credito.cenarios.find(x => x.iva !== 'isencao53')!;
+  check('J: IVA dedutível > liquidado → saldo negativo (crédito, não escondido)', c.ivaSaldoAnual < 0);
+  approx('J: pico de tesouraria com crédito = 0', c.ivaPicoTesouraria, 0);
+  const auto = compararEnquadramento2026({ ...base, autoliquidacaoIVA: true });
+  const ca = auto.cenarios.find(x => x.iva !== 'isencao53')!;
+  approx('J: autoliquidação → saldo IVA 0', ca.ivaSaldoAnual, 0);
+  check('J: autoliquidação gera alerta de tesouraria', auto.alertas.some(a => a.includes('Autoliquidação')));
+}
+
+// ── K: conformidade em destaque — regime atual incorreto, prejuízo, classificação ──
+{
+  const v = validarRegimes({ ...base, faturacaoAnoAnterior: 700000, temOperacoesIntracomunitarias: false });
+  check('K: mensal obrigatório aos 700k', v.ivaMensalObrigatorio);
+  const incorreto = compararEnquadramento2026({
+    ...base, faturacaoAnoAnterior: 700000, regimeIvaAtual: 'trimestral',
+    rend: { vendas: 700000, servicosProf: 0, outrosServicos: 0, subsidiosExploracao: 0, restantes: 0 },
+  });
+  check('K: regime atual incorreto aparece como alerta principal', incorreto.alertas.some(a => a.includes('incorreto')));
+  const intra = validarRegimes({ ...defaultInputEnq2026(), faturacaoAnoAnterior: 10000, anoAtividade: 3, rend: { vendas: 10000, servicosProf: 0, outrosServicos: 0, subsidiosExploracao: 0, restantes: 0 }, temOperacoesIntracomunitarias: true });
+  check('K: intracomunitárias excluem isenção art. 53.º aos 10k', !intra.ivaIsencao53.elegivel);
+  const prej = compararEnquadramento2026({ ...base, gastosReais: 150000 });
+  check('K: prejuízo gera alerta de viabilidade/report', prej.alertas.some(a => a.includes('Prejuízo operacional')));
+  const classif = compararEnquadramento2026({
+    ...defaultInputEnq2026(),
+    rend: { vendas: 0, servicosProf: 0, outrosServicos: 0, subsidiosExploracao: 16657.5, restantes: 0 },
+    faturacaoAnoAnterior: 16657.5, gastosReais: 24879, anoAtividade: 2,
+  });
+  check('K: tudo em 75/78 sem vendas/serviços → classificação suspeita', classif.alertas.some(a => a.includes('suspeita')));
+}
+
+// ── L: IRS Jovem cat. B + transparência + dividendos englobados ──
+{
+  const semJovem = compararEnquadramento2026(base);
+  const comJovem = compararEnquadramento2026({ ...base, beneficioJovem: true, idade: 30, anoAtividade: 3 });
+  const a = semJovem.cenarios.find(c => c.rendimento === 'eni-simplificado')!;
+  const b = comJovem.cenarios.find(c => c.rendimento === 'eni-simplificado')!;
+  check('L: IRS Jovem reduz o IRS do ENI simplificado', b.imposto < a.imposto);
+  const transp = compararEnquadramento2026({ ...base, transparenciaFiscal: true, nrSocios: 2 });
+  check('L: transparência fiscal cria cenário próprio', transp.cenarios.some(c => c.rendimento === 'soc-transparencia'));
+  const transpC = transp.cenarios.find(c => c.rendimento === 'soc-transparencia')!;
+  approx('L: transparência sem imposto sobre dividendos', transpC.impostoDividendos, 0);
+  const engl = compararEnquadramento2026({ ...base, dividendosEnglobados: true });
+  const engC = engl.cenarios.find(c => c.rendimento === 'soc-irc-normal')!;
+  const liberC = semJovem.cenarios.find(c => c.rendimento === 'soc-irc-normal')!;
+  check('L: englobamento muda o imposto sobre dividendos vs 28%', Math.abs(engC.impostoDividendos - liberC.impostoDividendos) > 1);
 }
 
 if (fails) { console.error(`\n${fails} caso(s) FALHARAM`); process.exit(1); }

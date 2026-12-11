@@ -51,7 +51,7 @@ As 6 de maior risco estão em `docs/PERGUNTAS-SANDRINE-2026-11.md`.
 - [x] **Derrama municipal** — IMPLEMENTADA (08-jun): campo `taxaDerramaMunicipal` (default 0) sobre o lucro. **Confirmar a taxa de cada concelho** (até 1,5%).
 - [ ] **Retenção na fonte ENI serviços = 11,5%** (só informativa, não entra no líquido). Confirmar — muitas profissões do art.151.º retêm 25%.
 - [x] **Dividendos −28%** — IMPLEMENTADO (08-jun): mostra líquido com lucro retido E distribuído. Confirmar a taxa (28% liberatória art.71).
-- [ ] **PPC = 25% do IRS** — aproximação; confirmar regra dos pagamentos por conta Cat. B.
+- [x] **PPC (simulador fiscal/enquadramento)** — corrigido 11-dez-2026: sem PPC no 1.º ano, base no imposto do ano anterior (`irsAnoAnterior` quando disponível), dispensa com imposto de referência ≤200 €, taxa 80%/95% por escalão de VN (espelha o Previsa). ⚠ Confirmar limiar de 200 €, datas e a interação com retenções do ano anterior.
 - [ ] **Limiar justificação 15% (art.31 n.13) = 28 320 €** (2025: 27 360 €; 2026 = 27 360 × 1,0351, `fiscal.ts:23` — **provisório até sair a Portaria**) — confirmar valor oficial 2026.
 - [ ] **IRC PME 15%/19%** e **dedução específica Cat A 8,54×IAS** — confirmar (já no bloco IRS).
 
@@ -192,14 +192,11 @@ Motor novo `src/lib/enquadramento2026.ts` + vista "Análise completa" no simulad
 - [x] **Mínimo de existência no salário:** 14×SMN + dependentes limita o IRS anual estimado. `salario.test.ts`.
 
 ### A validar com a Sandrine (não alterado para não inventar regra)
-- [ ] **Salário do gerente na Lda:** o simulador assume `bruto = necessidade / 0,70` e soma `necessidade × 12` ao líquido, em vez de resolver o bruto que dá exatamente a necessidade depois de SS+IRS. A comparação ENI/Lda pode estar otimista/pessimista conforme o rendimento.
-- [ ] **PPC estimado no simulador fiscal:** usa 25% do IRS do próprio ano como provisão; a regra do art. 105.º é 80%/95% do imposto do ano anterior. Confirmar se é só uma provisão de tesouraria (e ajustar o texto) ou se deve mudar o cálculo.
 - [ ] **IRS Jovem no salário:** o simulador mensal reduz a base e recalcula, sem re-englobar a parte isenta para a taxa; o motor de IRS já faz o cálculo correto. Confirmar qual é a referência.
-- [ ] **Mínimo de existência** não é aplicado nas estimativas anuais do salário/fiscal/enquadramento (o motor de IRS aplica).
 - [ ] **IVA trimestral no Quadro Resumo:** a linha "IVA" é mensal (12 células) mesmo para clientes com regime trimestral; o calendário fiscal gera obrigações `2026-Tn`. Só pilares com "trimestral" no nome gravam em mar/jun/set/dez (agora bloqueado nos outros meses). Decidir se o quadro deve mudar para colunas trimestrais por cliente.
 - [ ] **IVA em viaturas comerciais:** aquisição a 50% e manutenção/combustível a 100% (ou 50% conforme atividade) — confirmar a regra por classificação (mercadorias vs misto) e alinhar o leasing.
-- [ ] **Crédito de IVA:** o saldo é truncado a 0 (`max(0, liquidado − dedutível)`), escondendo IVA a recuperar.
-- [ ] **Limite de 75% dos prejuízos:** aplicado ao saldo total quando `limiteMaisPP` está ligado; os 75% só valem para prejuízos de 2020/2021 (por ano de origem).
+- [ ] **Interação dos tetos de prejuízos por origem** (75% para 2020/2021 + 65% restantes, cada um % do lucro tributável): confirmar a mecânica exata quando há saldos dos dois tipos em simultâneo.
+
 
 ## Revisão de lógica — 04-12-2026 (corrigido vs pendente)
 
@@ -246,3 +243,15 @@ Motor novo `src/lib/enquadramento2026.ts` + vista "Análise completa" no simulad
 - [ ] **IVA da renda no renting (`viaturasFinanciamento.ts:77-84`):** devolve 0 para passageiros/N1/moto mesmo quando a aquisição teria dedução (elétrico/PHEV). Confirmar a regra do renting antes de espelhar `viaturas.ts`.
 - [ ] **Crédito de IVA (`enquadramento2026.ts:364`):** `max(0, …)` esconde IVA a recuperar. Mantido até confirmação (muda o "disponível" dos cenários).
 - [ ] **IRS Jovem — convenções 0 vs 1:** IRS usa 1–10 (0=sem benefício); restantes usam anos completos (0=1.º ano). As etiquetas explicam; confirmar que é a convenção desejada antes de migrar dados.
+
+### Corrigido 11-dez-2026 (análises às empresas T2 / Viragem Progressiva / Farias & Gonçalves)
+- [x] **Salário do gerente (gross-up):** resolvido por procura binária (bruto que deixa exatamente a necessidade ×12 depois de SS+IRS), em vez de `necessidade/0,70`. `fiscal.ts` (propaga para PDF/proposta/histórico, que passaram a usar o mesmo motor).
+- [x] **PPC no simulador fiscal:** ver linha PPC acima (ano anterior, ano 1 = 0, dispensa ≤200 €). O PDF tinha ainda a fórmula antiga de 25% — eliminada pela deduplicação.
+- [x] **Mínimo de existência** nas estimativas anuais do fiscal/enquadramento (helper partilhado `aplicarMinimoExistencia2026` em `pt2026.ts`, mesma regra do Modelo 3).
+- [x] **Crédito de IVA (enquadramento):** saldo = liquidado − dedutível pode ser negativo (crédito a recuperar); pico de tesouraria só com saldo positivo. Autoliquidação da construção tratada à parte (saldo ≈ 0 + alerta).
+- [x] **Limite de 75% dos prejuízos (Previsa):** aplicado só ao bucket 2020/2021; restantes a 65% (ver pendente de interação acima). Teste L em `previsa.test.ts` (que também tinha o resumo a meio do ficheiro — falhas PPC não faziam exit≠0).
+- [x] **Comparações no bolso:** vencedor ENI vs Lda passa a ser ENI líquido vs gerente+dividendos líquidos (−28%); transparência fiscal sem dupla tributação de dividendos; englobamento opcional no enquadramento completo.
+- [x] **Retenção na fonte ENI:** só atividades do art. 151.º por defeito (indústria/comércio/serviços genéricos = 0).
+- [x] **Ficha → simuladores:** ano de atividade derivado de `inicioAtividade`; CAE → natureza (construção fora do art. 151.º + autoliquidação); nº de sócios impede ENI como vencedor; art. 53.º obrigatório≠"recomendado"; intracomunitárias afastam a isenção; regime IVA atual incorreto em destaque; alerta de prejuízo e de classificação SAF-T suspeita (75/78 sem 71/72); SAF-T já não grava o exercício do ficheiro como `inicioAtividade`.
+- [x] **Fora do motor:** prazos separados em "Em atraso" vs "A seguir" (fechadas fora); IVA mensal vence dia 20 do 2.º mês seguinte na geração automática; trabalhadores com fonte única no perfil (`nrFuncionarios` ↔ `nrTrabalhadores` sincronizados nos dois sentidos); `loadFromStorage` já não perde valores falsy gravados (0/false/"").
+- [x] **IRS Jovem na cat. B** do enquadramento completo (idade+interruptor); **projeção a 3 anos** para ideias novas (ano 1 com reduções/isenção SS, anos 2–3 custo real); cenário de **transparência fiscal** no enquadramento completo.

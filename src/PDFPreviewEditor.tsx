@@ -4,10 +4,9 @@ import { X, Download } from 'lucide-react';
 import type { ClientProfile } from './ClientProfile';
 import type { OfficeSettings } from './lib/officeSettings';
 import {
-  calculateIRS, calcIRSJovem, calcDependentsDeduction,
-  calcTicketSavings, calcSelfSSContribution, calculateIRC, coefFromProfile,
+  calcTicketSavings, calcSelfSSContribution, coefFromProfile,
 } from './lib/pt2026';
-import { DED_ESPECIFICA_CAT_A_2026, LIMIAR_JUSTIFICACAO_15PCT } from './lib/fiscal';
+import { compararEnquadramentos } from './lib/fiscal';
 import { calcViatura } from './lib/viaturas';
 import { ajustarFolhasParaA4, reporZoomFolhas } from './lib/printFit';
 import { PDF_COLORS as C } from './lib/pdfTheme';
@@ -18,6 +17,7 @@ interface TaxSimulatorState {
   isSeasonal: boolean; invEquip: number; invLic: number; invWorks: number;
   invFundo: number; fixedMo: number; varYr: number; accMoLda: number;
   accMoEni: number; anosAtividade: number; taxaDerramaMunicipal?: number;
+  nrSocios?: number; atividadeArt151?: boolean; transparenciaFiscal?: boolean;
 }
 interface VehicleSimulatorState {
   category: 'comercial' | 'passageiros'; engineType: string; price: number;
@@ -303,106 +303,50 @@ export default function PDFPreviewEditor({ profile, taxState, vehicleState, tick
   } | null = null;
 
   if (taxState) {
-    const totalInv = taxState.invEquip + taxState.invLic + taxState.invWorks + taxState.invFundo;
-    const invCapex = taxState.invEquip + taxState.invLic + taxState.invWorks;
-    const fixedYr = taxState.fixedMo * 12;
-    const accYrLda = taxState.accMoLda * 12;
-    const accYrEni = taxState.accMoEni * 12;
-    const costsEni = fixedYr + taxState.varYr + accYrEni;
-    const costsLda = fixedYr + taxState.varYr + accYrLda;
-    const dpNaoAceite = invCapex * 0.25;
-
-    let eniSS = 0;
-    if (!(taxState.profSit === 'tco' && !taxState.isMainAct && taxState.rev <= 20000)) {
-      // Mesmo motor do TaxSimulator (teto 12×IAS + mínimo) — evita PDF ≠ simulador.
-      eniSS = calcSelfSSContribution(taxState.rev / 12, taxState.isServices ? 'servicos' : 'bens', (taxState.anosAtividade || 0) < 1).anual;
-    }
-    const coefArt31 = profile.atividadePrincipal
-      ? coefFromProfile(profile.atividadePrincipal)
-      : (taxState.isServices ? 0.75 : 0.15);
-    let eniRC = taxState.rev * coefArt31;
-    if ((coefArt31 === 0.75 || coefArt31 === 0.35) && taxState.rev > LIMIAR_JUSTIFICACAO_15PCT) {
-      const rj = taxState.rev * 0.15;
-      const jd = costsEni + DED_ESPECIFICA_CAT_A_2026;
-      if (jd < rj) eniRC += rj - jd;
-    }
-    let irsJovemDeduction = 0;
-    if (profile.beneficioJovem && profile.idade <= 35) {
-      irsJovemDeduction = calcIRSJovem(taxState.anosAtividade || 0, eniRC, profile.idade);
-      eniRC = Math.max(0, eniRC - irsJovemDeduction);
-    }
-    const depsDeduction = calcDependentsDeduction(profile.nrDependentes);
-    const eniIRS = Math.max(0, calculateIRS(taxState.currentInc + eniRC) - calculateIRS(taxState.currentInc) - depsDeduction);
-    const eniNet = taxState.rev - costsEni - eniSS - eniIRS;
-    const eniCashFlow = eniNet - totalInv;
-    const ppc = eniIRS * 0.25;
-
-    const rawGross = taxState.monthlyNeed / 0.70;
-    const grossSalaryYr = rawGross * 14;
-    const ldaSSComp = grossSalaryYr * 0.2375;
-    const ldaSSMgr = grossSalaryYr * 0.11;
-    const profit = taxState.rev - costsLda - dpNaoAceite - grossSalaryYr - ldaSSComp;
-    const irc = calculateIRC(profit);
-    const derrama = Math.max(0, profit) * (taxState.taxaDerramaMunicipal || 0);
-    const companyNet = profit - irc - derrama;
-    const ldaNet = companyNet + taxState.monthlyNeed * 12;
-    const ldaCashFlow = (companyNet + dpNaoAceite) - totalInv;
-    const winner = ldaNet > eniNet ? 'LDA' : 'ENI';
-    const diff = Math.abs(ldaNet - eniNet);
-
-    const varMargin = taxState.rev > 0 ? (taxState.rev - taxState.varYr) / taxState.rev : 0.01;
-    const beEni = varMargin > 0 ? (fixedYr + accYrEni) / varMargin : 0;
-    const beLda = varMargin > 0 ? (fixedYr + accYrLda + grossSalaryYr + ldaSSComp) / varMargin : 0;
-
-    taxR = { eniNet, ldaNet, eniIRS, eniSS, costsEni, costsLda, eniCashFlow, ldaCashFlow, irc, ldaSSComp, ldaSSMgr, ldaProfit: companyNet, ppc, winner, diff, irsJovemDeduction, depsDeduction, beEni, beLda };
+    // MESMO motor do simulador (lib/fiscal) — o PDF não pode divergir do ecrã
+    // (antes tinha PPC a 25% e gross-up /0,70 próprios).
+    const r = compararEnquadramentos({
+      profSit: taxState.profSit, currentInc: taxState.currentInc, isMainAct: taxState.isMainAct,
+      monthlyNeed: taxState.monthlyNeed, isServices: taxState.isServices, rev: taxState.rev,
+      invEquip: taxState.invEquip, invLic: taxState.invLic, invWorks: taxState.invWorks, invFundo: taxState.invFundo,
+      fixedMo: taxState.fixedMo, varYr: taxState.varYr, accMoLda: taxState.accMoLda, accMoEni: taxState.accMoEni,
+      anosAtividade: taxState.anosAtividade || 0, transparenciaFiscal: !!taxState.transparenciaFiscal,
+      coefArt31: profile.atividadePrincipal ? coefFromProfile(profile.atividadePrincipal) : undefined,
+      beneficioJovem: profile.beneficioJovem, idade: profile.idade, nrDependentes: profile.nrDependentes,
+      taxaDerramaMunicipal: taxState.taxaDerramaMunicipal, nrSocios: taxState.nrSocios ?? 1,
+      atividadeArt151: taxState.atividadeArt151,
+    });
+    const eniNet = r.eni.net;
+    const ldaNet = r.lda.netDistribuido; // no bolso do sócio
+    const winner: 'ENI' | 'LDA' = ((taxState.nrSocios ?? 1) >= 2 || ldaNet > eniNet) ? 'LDA' : 'ENI';
+    taxR = {
+      eniNet, ldaNet,
+      eniIRS: r.eni.irs, eniSS: r.eni.ss, costsEni: r.eni.costs, costsLda: r.lda.costs,
+      eniCashFlow: r.eni.cashFlow, ldaCashFlow: r.lda.cashFlow,
+      irc: r.lda.irc, ldaSSComp: r.lda.ssComp, ldaSSMgr: r.lda.ssEmp, ldaProfit: r.lda.profit,
+      ppc: r.ppc, winner, diff: Math.abs(ldaNet - eniNet),
+      irsJovemDeduction: r.irsJovemDeduction, depsDeduction: r.depsDeduction,
+      beEni: r.beEni, beLda: r.beLda,
+    };
   }
 
   // ─── Vehicle computations ─────────────────────────────────────────────────
   let vehR: { ivaTotalDed: number; ivaAqDed: number; maintIvaDed: number; fuelIvaDed: number; taValue: number; taRate: number; depNaoAceite: number; totalEncsTA: number; limit: number; totalIvaAq: number; ivaAqRate: number } | null = null;
   if (vehicleState) {
-    const maintIva = vehicleState.maintenanceCost - vehicleState.maintenanceCost / 1.23;
-    const fuelIva = vehicleState.fuelCost - vehicleState.fuelCost / 1.23;
-    const isEx = ['public_transport', 'rent_a_car', 'driving_school'].includes(vehicleState.activity);
-    let ivaAqRate = 0;
-    const totalIvaAq = vehicleState.price * 0.23;
-    if (vehicleState.ivaRegime === 'normal') {
-      if (isEx) ivaAqRate = 1;
-      else if (vehicleState.category === 'passageiros') {
-        if (vehicleState.engineType === 'electric') ivaAqRate = vehicleState.price <= 62500 ? 1 : 0;
-        else if (vehicleState.engineType === 'phev' && vehicleState.phevCompliant) ivaAqRate = vehicleState.price <= 50000 ? 1 : 0;
-        else if (['lpg', 'cng'].includes(vehicleState.engineType)) ivaAqRate = vehicleState.price <= 37500 ? 0.5 : 0;
-      } else if (vehicleState.category === 'comercial') {
-        ivaAqRate = ['electric', 'phev', 'lpg', 'cng'].includes(vehicleState.engineType) ? 1 : 0.5;
-      }
-    }
-    const ivaAqDed = totalIvaAq * ivaAqRate;
-    const maintIvaDed = (isEx || vehicleState.category === 'comercial') ? maintIva : 0;
-    let fuelIvaRate = 0;
-    if (isEx || vehicleState.engineType === 'electric') fuelIvaRate = 1;
-    else if (['diesel', 'lpg', 'cng'].includes(vehicleState.engineType)) fuelIvaRate = 0.5;
-    const fuelIvaDed = fuelIva * fuelIvaRate;
-    const ivaTotalDed = ivaAqDed + maintIvaDed + fuelIvaDed;
-    const depAnual = vehicleState.price * 0.25;
-    let limit = 25000;
-    if (vehicleState.engineType === 'electric') limit = 62500;
-    else if (vehicleState.engineType === 'phev' && vehicleState.phevCompliant) limit = 50000;
-    else if (['lpg', 'cng'].includes(vehicleState.engineType)) limit = 37500;
-    if (isEx) limit = Infinity;
-    const depAceite = limit === Infinity ? depAnual : Math.min(vehicleState.price, limit) * 0.25;
-    const depNaoAceite = Math.max(0, depAnual - depAceite);
-    const totalEncsTA = depAnual + (vehicleState.maintenanceCost - maintIvaDed) + vehicleState.insuranceCost + (vehicleState.fuelCost - fuelIvaDed);
-    let taRate = 0;
-    if (vehicleState.category === 'passageiros' && !vehicleState.exemptTA) {
-      if (vehicleState.engineType === 'electric') taRate = vehicleState.price >= 62500 ? 0.10 : 0;
-      else if (vehicleState.engineType === 'phev' && vehicleState.phevCompliant)
-        taRate = vehicleState.price < 37500 ? 0.025 : vehicleState.price < 45000 ? 0.075 : 0.15;
-      else taRate = vehicleState.price < 37500 ? 0.08 : vehicleState.price < 45000 ? 0.25 : 0.32;
-    }
-    const taValue = totalEncsTA * taRate;
-    // Fonte única para TA (escalões/taxas e agravamento) — o PDF não pode
-    // divergir do simulador de Viaturas.
+    // Fonte ÚNICA (lib/viaturas) para IVA, depreciação e TA — o PDF não pode
+    // divergir do simulador de Viaturas em nenhum campo.
     const canon = calcViatura(vehicleState as never);
-    vehR = { ivaTotalDed, ivaAqDed, maintIvaDed, fuelIvaDed, taValue: canon.taValue, taRate: canon.taRate, depNaoAceite: canon.depNaoAceite, totalEncsTA: canon.totalEncsTA, limit: canon.limit, totalIvaAq, ivaAqRate };
+    const totalIvaAq = vehicleState.price * 0.23;
+    vehR = {
+      ivaTotalDed: canon.ivaTotalDedutivel,
+      ivaAqDed: canon.ivaAquisicaoDedutivel,
+      maintIvaDed: canon.ivaRecupManutencao,
+      fuelIvaDed: canon.ivaRecupCombustivel,
+      taValue: canon.taValue, taRate: canon.taRate,
+      depNaoAceite: canon.depNaoAceite, totalEncsTA: canon.totalEncsTA,
+      limit: canon.limit, totalIvaAq,
+      ivaAqRate: totalIvaAq > 0 ? canon.ivaAquisicaoDedutivel / totalIvaAq : 0,
+    };
   }
 
   // ─── Ticket computations ──────────────────────────────────────────────────

@@ -42,19 +42,12 @@ const svgLogoToPng = (): Promise<string> => {
 };
 import { cn } from './lib/utils';
 import {
-  calculateIRS,
-  calcIRSJovem,
-  calcDependentsDeduction,
   calcTicketSavings,
   calcSelfSSContribution,
-  calculateIRC,
-  SS_RATE_EMPLOYER,
-  IAS_2026,
   coefFromProfile,
 } from './lib/pt2026';
-
-// Dedução específica Cat A 2026 (8,54 × IAS) — usada no preview do imposto.
-const DED_ESPECIFICA_CAT_A_2026 = Math.round(8.54 * IAS_2026 * 100) / 100; // 4587.09
+import { compararEnquadramentos } from './lib/fiscal';
+import { calcViatura } from './lib/viaturas';
 
 export interface ClientProfile {
   // ─── 1. Identificação & dados base (steps 1-3) ──────────────────────────
@@ -207,6 +200,10 @@ interface TaxSimulatorState {
   accMoLda: number;
   accMoEni: number;
   anosAtividade: number;
+  transparenciaFiscal?: boolean;
+  taxaDerramaMunicipal?: number;
+  nrSocios?: number;
+  atividadeArt151?: boolean;
 }
 
 interface VehicleSimulatorState {
@@ -421,43 +418,28 @@ export default function ClientProfile({
 
     // ── ENQUADRAMENTO FISCAL ──────────────────────────────────────────────────
     if (taxState) {
-      const fixedYr  = taxState.fixedMo * 12;
-      const invCapex = taxState.invEquip + taxState.invLic + taxState.invWorks;
-      const costsEni = fixedYr + taxState.varYr + taxState.accMoEni * 12;
-      const costsLda = fixedYr + taxState.varYr + taxState.accMoLda * 12;
-      const dpNaoAceite = invCapex * 0.25;
+      // MESMO motor do simulador (lib/fiscal) — a proposta não pode divergir
+      // do ecrã (antes replicava o cálculo com regra dos 15% e gross-up próprios).
+      const r = compararEnquadramentos({
+        profSit: taxState.profSit, currentInc: taxState.currentInc, isMainAct: taxState.isMainAct,
+        monthlyNeed: taxState.monthlyNeed, isServices: taxState.isServices, rev: taxState.rev,
+        invEquip: taxState.invEquip, invLic: taxState.invLic, invWorks: taxState.invWorks, invFundo: taxState.invFundo,
+        fixedMo: taxState.fixedMo, varYr: taxState.varYr, accMoLda: taxState.accMoLda, accMoEni: taxState.accMoEni,
+        anosAtividade: taxState.anosAtividade || 0, transparenciaFiscal: !!taxState.transparenciaFiscal,
+        coefArt31: profile?.atividadePrincipal ? coefFromProfile(profile.atividadePrincipal) : undefined,
+        beneficioJovem: profile.beneficioJovem, idade: profile.idade, nrDependentes: profile.nrDependentes,
+        taxaDerramaMunicipal: taxState.taxaDerramaMunicipal, nrSocios: taxState.nrSocios ?? 1,
+        atividadeArt151: taxState.atividadeArt151,
+      });
+      const eniSS = r.eni.ss;
+      const eniIRS = r.eni.irs;
+      const eniNet = r.eni.net;
+      const ldaSSComp = r.lda.ssComp;
+      const ldaSSMgr = r.lda.ssEmp;
+      const irc = r.lda.irc;
+      const ldaNet = r.lda.netDistribuido; // no bolso do sócio
 
-      let eniSS = 0;
-      if (!(taxState.profSit === 'tco' && !taxState.isMainAct && taxState.rev <= 20000)) {
-        const ssMo = calcSelfSSContribution(taxState.rev / 12, taxState.isServices ? 'servicos' : 'bens', (taxState.anosAtividade || 0) < 1);
-        eniSS = ssMo.anual;
-      }
-
-      // Coeficiente art.º 31.º CIRS via tipo de atividade do perfil.
-      const coefArt31 = profile?.atividadePrincipal
-        ? coefFromProfile(profile.atividadePrincipal)
-        : (taxState.isServices ? 0.75 : 0.15);
-      let eniRC = taxState.rev * coefArt31;
-      const aplicaJustificacao = coefArt31 === 0.75 || coefArt31 === 0.35;
-      const reqJust = aplicaJustificacao && taxState.rev > 28320 ? taxState.rev * 0.15 : 0; // OE 2026 provisório (27 360 ×1,0351)
-      const justDocs = costsEni + DED_ESPECIFICA_CAT_A_2026;
-      if (reqJust > 0 && justDocs < reqJust) eniRC += reqJust - justDocs;
-      if (profile.beneficioJovem && profile.idade <= 35)
-        eniRC = Math.max(0, eniRC - calcIRSJovem(taxState.anosAtividade || 0, eniRC, profile.idade));
-
-      const eniIRS_Base  = calculateIRS(taxState.currentInc);
-      let eniIRS = Math.max(0, calculateIRS(taxState.currentInc + eniRC) - eniIRS_Base - calcDependentsDeduction(profile.nrDependentes));
-      const eniNet = taxState.rev - costsEni - eniSS - eniIRS;
-
-      const rawGross    = taxState.monthlyNeed / 0.70;
-      const grossYr     = rawGross * 14;
-      const ldaSSComp   = grossYr * SS_RATE_EMPLOYER;
-      const ldaSSMgr    = grossYr * 0.11;
-      const profit      = taxState.rev - costsLda - dpNaoAceite - grossYr - ldaSSComp;
-      const irc         = calculateIRC(profit);
-      const ldaNet      = (profit - irc) + taxState.monthlyNeed * 12;
-
-      const eniWins = eniNet >= ldaNet;
+      const eniWins = (taxState.nrSocios ?? 1) < 2 && eniNet >= ldaNet;
       const diff    = Math.abs(eniNet - ldaNet);
       fiscalSummary.push(
         { label: 'Regime recomendado', valor: eniWins ? 'Trabalhador Independente (ENI)' : 'Sociedade' },
@@ -467,7 +449,7 @@ export default function ClientProfile({
         { label: 'Rendimento líquido ENI', valor: ptEur(eniNet) },
         { label: 'Segurança Social Sociedade', valor: ptEur(ldaSSComp + ldaSSMgr) },
         { label: 'IRC estimado Sociedade', valor: ptEur(irc) },
-        { label: 'Rendimento líquido Sociedade', valor: ptEur(ldaNet) },
+        { label: 'Rendimento líquido Sociedade (no bolso)', valor: ptEur(ldaNet) },
       );
 
       // Recomendação
@@ -530,44 +512,11 @@ export default function ClientProfile({
     const extras: [string, string][] = [];
 
     if (vehicleState && vehicleState.price > 0) {
-      const maintIva = (vehicleState.maintenanceCost - vehicleState.maintenanceCost / 1.23);
-      const fuelIva  = (vehicleState.fuelCost - vehicleState.fuelCost / 1.23);
-      const isExempt = ['public_transport', 'rent_a_car', 'driving_school'].includes(vehicleState.activity);
-      const totalIvaAq = vehicleState.price * 0.23;
-      let ivaAqRate = 0;
-      if (vehicleState.ivaRegime === 'normal') {
-        if (isExempt) ivaAqRate = 1;
-        else if (vehicleState.category === 'passageiros') {
-          if (vehicleState.engineType === 'electric') ivaAqRate = vehicleState.price <= 62500 ? 1 : 0;
-          else if (vehicleState.engineType === 'phev' && vehicleState.phevCompliant) ivaAqRate = vehicleState.price <= 50000 ? 1 : 0;
-          else if (['lpg', 'cng'].includes(vehicleState.engineType)) ivaAqRate = vehicleState.price <= 37500 ? 0.5 : 0;
-        } else ivaAqRate = 0.5;
-      }
-      const maintIvaDed = (isExempt || vehicleState.category === 'comercial') ? maintIva : 0;
-      let fuelIvaRate = 0;
-      if (isExempt) fuelIvaRate = 1;
-      else if (vehicleState.engineType === 'electric') fuelIvaRate = 1;
-      else if (['diesel', 'lpg', 'cng'].includes(vehicleState.engineType)) fuelIvaRate = 0.5;
-      const ivaTotalDed = totalIvaAq * ivaAqRate + maintIvaDed + fuelIva * fuelIvaRate;
-
-      const dep = vehicleState.price * 0.25;
-      let limit = 25000;
-      if (vehicleState.engineType === 'electric') limit = 62500;
-      else if (vehicleState.engineType === 'phev' && vehicleState.phevCompliant) limit = 50000;
-      else if (['lpg', 'cng'].includes(vehicleState.engineType)) limit = 37500;
-      if (isExempt) limit = Infinity;
-      const totalEncTA = dep + (vehicleState.maintenanceCost - maintIvaDed) + vehicleState.insuranceCost + (vehicleState.fuelCost - fuelIva * fuelIvaRate);
-      let taRate = 0;
-      if (vehicleState.category === 'passageiros' && !vehicleState.exemptTA) {
-        // Tabela TA 2026: 8/25/32% até 37.500/45.000 €; PHEV 2,5/7,5/15%.
-        if (vehicleState.engineType === 'electric') taRate = vehicleState.price >= 62500 ? 0.10 : 0;
-        else if (vehicleState.engineType === 'phev' && vehicleState.phevCompliant)
-          taRate = vehicleState.price < 37500 ? 0.025 : vehicleState.price < 45000 ? 0.075 : 0.15;
-        else taRate = vehicleState.price < 37500 ? 0.08 : vehicleState.price < 45000 ? 0.25 : 0.32;
-      }
+      // Fonte ÚNICA (lib/viaturas) — a proposta não pode divergir do simulador.
+      const canon = calcViatura(vehicleState as never);
       extras.push([
         `Viatura ${vehicleState.engineType.toUpperCase()} — ${ptEur(vehicleState.price)}`,
-        `IVA recuperável ${ptEur(ivaTotalDed)}  •  TA ${ptEur(totalEncTA * taRate)}/ano`,
+        `IVA recuperável ${ptEur(canon.ivaTotalDedutivel)}  •  TA ${ptEur(canon.taValue)}/ano`,
       ]);
     }
 

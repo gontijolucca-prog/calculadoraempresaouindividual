@@ -12,15 +12,15 @@
  * ⚠ Valores fiscais a confirmar por um contabilista — ver docs/AUDITORIA-FISCAL-PENDENTE.md.
  */
 import {
-  calculateIRS, calcIRSJovem, calcDependentsDeduction,
+  calculateIRS, calculateIRC, calcIRSJovem, calcDependentsDeduction,
   calcSelfSSContribution, SS_RATE_EMPLOYER, SS_RATE_EMPLOYEE, IAS_2026,
+  LIMIAR_JUSTIFICACAO_15PCT, aplicarMinimoExistencia2026,
 } from './pt2026';
 
 // Dedução específica Cat A 2026 — 8,54 × IAS (art. 25.º CIRS).
 export const DED_ESPECIFICA_CAT_A_2026 = Math.round(8.54 * IAS_2026 * 100) / 100; // 4587.09
-// Limiar da regra de justificação dos 15% (art.31 n.13). Valor 2025 mantido — a
-// Portaria de atualização 2026 ainda não foi publicada. ⚠ confirmar.
-export const LIMIAR_JUSTIFICACAO_15PCT = 28320; // OE 2026 provisório: 27360 ×1,0351 — confirmar Portaria
+// Limiar da regra dos 15% — reexportado de pt2026 (fonte única, ver lá).
+export { LIMIAR_JUSTIFICACAO_15PCT };
 // Retenção liberatória sobre dividendos distribuídos — CIRS art.71.º.
 const TAXA_DIVIDENDOS = 0.28;
 
@@ -51,8 +51,19 @@ export interface FiscalInput {
   /** N.º de sócios/pessoas no projeto (1 = unipessoal). Afeta elegibilidades. */
   nrSocios?: number;
   /** Atividade exclusivamente profissional do art. 151.º CIRS (médicos, advogados,
-   *  engenheiros, consultores…). Liga o aviso de transparência fiscal obrigatória. */
+   *  engenheiros, consultores…). Liga o aviso de transparência fiscal obrigatória
+   *  e a retenção na fonte (só atividades do art. 151.º retêm 11,5% por defeito). */
   atividadeArt151?: boolean;
+  /** Taxa de retenção na fonte ENI (fração). Default 11,5% quando art. 151.º. */
+  taxaRetencaoFonte?: number;
+  /** IRS do ano anterior (€) — base dos PPC. Sem isto usa-se o IRS deste ano
+   *  como estimativa; no 1.º ano de atividade o PPC é sempre 0. */
+  irsAnoAnterior?: number;
+  /** Faturação/rendimentos do ano anterior (€) — base dos limites de 200 mil €.
+   *  Sem isto usa-se `rev` (projeção) como aproximação. */
+  faturacaoAnoAnterior?: number;
+  /** Prática operações intracomunitárias/exportações — afasta a isenção do art. 53.º. */
+  temOperacoesIntracomunitarias?: boolean;
 }
 
 export interface FiscalResult {
@@ -117,7 +128,8 @@ export function compararEnquadramentos(i: FiscalInput): EnquadramentosResult {
     orgRC = Math.max(0, orgRC - calcIRSJovem(i.anosAtividade, orgRC, i.idade));
   }
   const orgIRS = Math.max(0,
-    calculateIRS(i.currentInc + orgRC) - calculateIRS(i.currentInc) - calcDependentsDeduction(i.nrDependentes));
+    aplicarMinimoExistencia2026(i.currentInc + orgRC, Math.max(0, calculateIRS(i.currentInc + orgRC) - calcDependentsDeduction(i.nrDependentes)), i.nrDependentes)
+    - aplicarMinimoExistencia2026(i.currentInc, Math.max(0, calculateIRS(i.currentInc) - calcDependentsDeduction(i.nrDependentes)), i.nrDependentes));
   // SS de independente igual ao simplificado (a base de incidência tem nuances — ⚠ confirmar).
   const orgSS = base.eni.ss;
   const orgNet = i.rev - (fixedYr + i.varYr + accYrEni) - orgSS - orgIRS;
@@ -125,15 +137,26 @@ export function compararEnquadramentos(i: FiscalInput): EnquadramentosResult {
 
   // ── Avisos de enquadramento ──
   const avisos: string[] = [];
-  const eniSimplificadoDisponivel = i.rev <= 200_000;
+  // Limites de 200 mil €/art. 53.º olham para o ANO ANTERIOR; sem esse valor
+  // usa-se a projeção deste ano como aproximação explícita.
+  const fatBaseLimites = i.faturacaoAnoAnterior ?? i.rev;
+  const eniSimplificadoDisponivel = fatBaseLimites <= 200_000;
   if (!eniSimplificadoDisponivel) {
     avisos.push('Faturação acima de 200 000 € — o regime simplificado deixa de estar disponível: como ENI terias de passar a contabilidade organizada (compara com a coluna ENI organizada).');
   }
   if (i.atividadeArt151 && nrSocios >= 2) {
     avisos.push('Sociedade de profissionais (atividade do art. 151.º): pode cair OBRIGATORIAMENTE no regime de transparência fiscal (art. 6.º CIRC) — o lucro é tributado em IRS na esfera dos sócios. Liga a opção "Transparência fiscal" para veres esse cenário e confirma com a contabilista.');
   }
-  if (i.rev > 0 && i.rev <= 15_000) {
+  if (i.temOperacoesIntracomunitarias) {
+    avisos.push('Operações intracomunitárias/exportações: a isenção de IVA do art. 53.º não está disponível e há declarações periódicas/recapitulativas — o IVA entra na análise.');
+  } else if (fatBaseLimites > 0 && fatBaseLimites <= 15_000) {
     avisos.push('Faturação até 15 000 € — possível isenção de IVA (art. 53.º CIVA), em qualquer dos enquadramentos.');
+  }
+  // Prejuízo: a prioridade deixa de ser "qual o regime mais barato" e passa a
+  // ser a viabilidade + o valor do reporte de prejuízos (só organizada/IRC).
+  const lucroOperacional = i.rev - (i.fixedMo * 12 + i.varYr + i.accMoEni * 12);
+  if (i.rev > 0 && lucroOperacional < 0) {
+    avisos.push(`Prejuízo operacional estimado (${Math.abs(lucroOperacional).toLocaleString('pt-PT', { maximumFractionDigits: 0 })} €): no regime simplificado o IRS incide sobre rendimento presumido apesar da perda; o reporte de prejuízos fiscais só existe na contabilidade organizada/IRC e tem valor nos anos seguintes. Verificar também os capitais próprios (perda de metade do capital — art. 35.º CSC).`);
   }
 
   // ── Outros enquadramentos (informativos — sem números inventados) ──
@@ -208,28 +231,59 @@ export function compararEniLda(i: FiscalInput): FiscalResult {
   const eniIRS_Total = calculateIRS(i.currentInc + eniRendColetavel);
   const eniIRS_Current = calculateIRS(i.currentInc);
   const depsDeduction = calcDependentsDeduction(i.nrDependentes);
-  // A dedução por dependentes é do agregado: abate nos dois termos, nunca duas vezes.
-  const eniIRS = Math.max(0, Math.max(0, eniIRS_Total - depsDeduction) - Math.max(0, eniIRS_Current - depsDeduction));
+  // IRS marginal com mínimo de existência aplicado ao total (como no Modelo 3):
+  // o imposto nunca reduz o rendimento global abaixo do mínimo do agregado.
+  const eniIRS = Math.max(0,
+    aplicarMinimoExistencia2026(i.currentInc + eniRendColetavel, Math.max(0, eniIRS_Total - depsDeduction), i.nrDependentes)
+    - aplicarMinimoExistencia2026(i.currentInc, Math.max(0, eniIRS_Current - depsDeduction), i.nrDependentes));
 
-  // PPC do ano seguinte: 80% do imposto deste ano (VN ≤ 500 k€), em 3
-  // prestações. Não é 25% — esse valor não corresponde a nenhuma regra e
-  // subestimava a tesouraria. Acerta-se na declaração anual.
-  const ppc = eniIRS * 0.80;
-  const retencaoFonte = i.isServices ? i.rev * 0.115 : 0;
+  // Retenção na fonte ENI: só atividades profissionais do art. 151.º têm
+  // retenção por defeito (11,5%). Indústria/comércio/serviços genéricos = 0 —
+  // antes retinha-se 11,5% sobre qualquer "serviço", incluindo uma fábrica.
+  const taxaRetencao = i.taxaRetencaoFonte ?? 0.115;
+  const aplicaRetencao = i.atividadeArt151 !== undefined ? i.atividadeArt151 : coefArt31 === 0.75;
+  const retencaoFonte = aplicaRetencao ? i.rev * taxaRetencao : 0;
+
+  // PPC (pagamentos por conta): NÃO há no 1.º ano de atividade (a base é o
+  // imposto do ano anterior) e há dispensa quando o imposto de referência é
+  // ≤ 200 €. Taxa 80% (VN ≤ 500 mil €) / 95% acima, como no Previsa (art. 105.º).
+  // Sem `irsAnoAnterior`, usa-se o IRS deste ano como estimativa explícita —
+  // nunca pode exceder o próprio imposto de referência (art. 107.º por construção).
+  const impostoRefPPC = i.irsAnoAnterior ?? eniIRS;
+  const ppcTaxa = i.rev <= 500_000 ? 0.80 : 0.95;
+  const ppc = i.anosAtividade < 1 || impostoRefPPC <= 200 ? 0 : Math.min(impostoRefPPC * ppcTaxa, impostoRefPPC);
   const eniNet = i.rev - costsEniOutPocket - eniSS - eniIRS;
   const eniCashFlow = eniNet - totalInv;
 
   // ── Lda ──
-  const rawGross = i.monthlyNeed / 0.70;
-  const grossSalaryYr = rawGross * 14;
+  // Remuneração do gerente resolvida por procura binária: o bruto que, depois
+  // de SS (11%) e IRS, deixa exatamente `monthlyNeed × 12` no bolso. Substitui
+  // o chute `necessidade / 0,70` (que sobrestimava o custo da sociedade).
+  const irsGerenteDe = (gross: number): number => {
+    const ssEmp = gross * SS_RATE_EMPLOYEE;
+    const coletavel = Math.max(0, gross - Math.max(DED_ESPECIFICA_CAT_A_2026, ssEmp));
+    return aplicarMinimoExistencia2026(gross, Math.max(0, calculateIRS(coletavel) - depsDeduction), i.nrDependentes);
+  };
+  const liquidoGerenteDe = (gross: number): number =>
+    gross - gross * SS_RATE_EMPLOYEE - irsGerenteDe(gross);
+  let grossSalaryYr = 0;
+  {
+    const alvo = Math.max(0, i.monthlyNeed) * 12;
+    if (alvo > 0) {
+      let lo = 0;
+      let hi = alvo * 3 + 100_000;
+      for (let k = 0; k < 60; k++) {
+        const mid = (lo + hi) / 2;
+        if (liquidoGerenteDe(mid) < alvo) lo = mid; else hi = mid;
+      }
+      grossSalaryYr = (lo + hi) / 2;
+    }
+  }
   const ldaSSCompany = grossSalaryYr * SS_RATE_EMPLOYER; // 23,75%
   const ldaSSManager = grossSalaryYr * SS_RATE_EMPLOYEE; // 11%
   // Cat. A: deduz a dedução específica (8,54×IAS) ou as contribuições SS, se superiores.
   // O gerente tem os mesmos dependentes que o ENI no cenário comparado.
-  const ldaIRSManager = Math.max(
-    0,
-    calculateIRS(Math.max(0, grossSalaryYr - Math.max(DED_ESPECIFICA_CAT_A_2026, ldaSSManager))) - depsDeduction,
-  );
+  const ldaIRSManager = irsGerenteDe(grossSalaryYr);
   const profit = i.rev - costsLdaOutPocket - dpNaoAceite - grossSalaryYr - ldaSSCompany;
 
   let irc = 0;
@@ -237,10 +291,16 @@ export function compararEniLda(i: FiscalInput): FiscalResult {
   let derramaMunicipal = 0;
   if (i.transparenciaFiscal) {
     if (profit > 0) {
-      transparenciaIRSOnProfit = Math.max(0, calculateIRS(grossSalaryYr + profit) - calculateIRS(grossSalaryYr));
+      // Transparência (art. 6.º CIRC): o lucro é tributado em IRS na esfera de
+      // cada sócio na proporção da quota — divide-se o lucro pelos sócios.
+      const nrSocios = Math.max(1, i.nrSocios ?? 1);
+      const quota = profit / nrSocios;
+      const coletavelGerente = Math.max(0, grossSalaryYr - Math.max(DED_ESPECIFICA_CAT_A_2026, grossSalaryYr * SS_RATE_EMPLOYEE));
+      const porSocio = Math.max(0, calculateIRS(coletavelGerente + quota) - calculateIRS(coletavelGerente));
+      transparenciaIRSOnProfit = porSocio * nrSocios;
     }
   } else if (profit > 0) {
-    irc = profit <= 50000 ? profit * 0.15 : (50000 * 0.15) + ((profit - 50000) * 0.19);
+    irc = calculateIRC(profit);
     derramaMunicipal = profit * (i.taxaDerramaMunicipal ?? 0); // ⚠ taxa por município
   }
 
@@ -249,8 +309,12 @@ export function compararEniLda(i: FiscalInput): FiscalResult {
   const ldaCashFlow = (companyNetEarnings + dpNaoAceite) - totalInv;
 
   // Hipótese: lucro retido vs distribuído como dividendos (retenção 28%).
-  const impostoDividendos = Math.max(0, companyNetEarnings) * TAXA_DIVIDENDOS;
-  const ldaNetDistribuido = (Math.max(0, companyNetEarnings) - impostoDividendos) + (i.monthlyNeed * 12);
+  // Em transparência fiscal não há dividendos tributável de novo: o lucro já
+  // foi tributado em IRS na esfera dos sócios.
+  const impostoDividendos = i.transparenciaFiscal ? 0 : Math.max(0, companyNetEarnings) * TAXA_DIVIDENDOS;
+  const ldaNetDistribuido = (i.transparenciaFiscal
+    ? companyNetEarnings
+    : Math.max(0, companyNetEarnings) - impostoDividendos) + (i.monthlyNeed * 12);
 
   // Sem faturação não há ponto de equilíbrio — devolver 0 em vez de um
   // número gigante vindo de uma margem fictícia de 1%.
