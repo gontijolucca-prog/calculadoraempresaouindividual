@@ -594,7 +594,9 @@ export async function addMapaControloPilar(labelShort: string, labelFull?: strin
   if (cur.some(c=>c.id===id)) throw new Error('Já existe pilar com esse id');
   if (cur.some(c=>c.labelShort.toLowerCase()===s.toLowerCase())) throw new Error('Já existe pilar com esse nome');
   const def: MapaPilarDef = { id, labelShort: s, labelFull: f, tipos: ['outro'] };
-  setMapaControloPilares([...cur, def]); try { logAudit('add_mapa_controlo', s, { id }); } catch {}
+  setMapaControloPilares([...cur, def]);
+  try { const vis = getMapaControloVisiveis(); if (vis && !vis.includes(def.id)) setMapaControloVisiveis([...vis, def.id]); } catch {}
+  try { logAudit('add_mapa_controlo', s, { id }); } catch {}
   return def;
 }
 export async function deleteMapaControloPilar(id: string): Promise<void> {
@@ -617,13 +619,21 @@ export function getMapaRHPilares(): MapaPilarDef[] {
 // Cliente sem `mapas.<mapa>` usa o catálogo global. Ao editar pela primeira vez,
 // copia o global para o cliente (copy-on-write) — os outros não mudam.
 export function getPilaresCliente(cli: GabineteCliente, mapa: 'controlo' | 'rh'): PilarCliente[] {
-  const propria = cli.mapas?.[mapa];
-  if (propria && propria.length) {
-    return propria.filter(p => p && typeof p.id === 'string' && typeof p.labelShort === 'string')
-      .map(p => ({ ...p, ativo: p.ativo !== false }));
-  }
   const globais = mapa === 'controlo' ? getMapaControloPilares() : getMapaRHPilares();
   const visiveis = mapa === 'controlo' ? getMapaControloVisiveis() : getMapaRHVisiveis();
+  const propria = cli.mapas?.[mapa];
+  if (propria && propria.length) {
+    const meus = propria.filter(p => p && typeof p.id === 'string' && typeof p.labelShort === 'string')
+      .map(p => ({ ...p, ativo: p.ativo !== false }));
+    // Pilar novo no gabinete TEM de aparecer em todos, mesmo nos clientes que
+    // já têm lista própria (copy-on-write). Sem isto, adicionar um pilar ao
+    // mapa nunca chegava a essas empresas. Os desligados continuam na lista
+    // (removePilarCliente marca ativo:false nos globais) e não voltam.
+    const ids = new Set(meus.map(p => p.id));
+    const emFalta = globais.filter(g => !ids.has(g.id))
+      .map(g => ({ ...g, ativo: visiveis === null || visiveis.includes(g.id) }));
+    return [...meus, ...emFalta];
+  }
   return globais.map(p => ({ ...p, ativo: visiveis === null || visiveis.includes(p.id) }));
 }
 
@@ -689,6 +699,10 @@ export async function removePilarCliente(
   cli: GabineteCliente, mapa: 'controlo' | 'rh', id: string,
 ): Promise<GabineteCliente> {
   const cur = getPilaresCliente(cli, mapa);
+  const globais = mapa === 'controlo' ? getMapaControloPilares() : getMapaRHPilares();
+  if (globais.some(g => g.id === id)) {
+    return setPilaresCliente(cli, mapa, cur.map(p => (p.id === id ? { ...p, ativo: false } : p)));
+  }
   if (cur.length <= 1) throw new Error('Tem de ficar pelo menos um pilar');
   const next = cur.filter(p => p.id !== id);
   if (next.length === cur.length) throw new Error('Pilar não encontrado');
@@ -715,7 +729,9 @@ export async function addMapaRHPilar(labelShort: string, labelFull?: string): Pr
   if (cur.some(c=>c.id===id)) throw new Error('Já existe pilar com esse id');
   if (cur.some(c=>c.labelShort.toLowerCase()===s.toLowerCase())) throw new Error('Já existe pilar com esse nome');
   const def: MapaPilarDef = { id, labelShort: s, labelFull: f, tipos: ['outro'] };
-  setMapaRHPilares([...cur, def]); try { logAudit('add_mapa_rh', s, { id }); } catch {}
+  setMapaRHPilares([...cur, def]);
+  try { const vis = getMapaRHVisiveis(); if (vis && !vis.includes(def.id)) setMapaRHVisiveis([...vis, def.id]); } catch {}
+  try { logAudit('add_mapa_rh', s, { id }); } catch {}
   return def;
 }
 export async function deleteMapaRHPilar(id: string): Promise<void> {

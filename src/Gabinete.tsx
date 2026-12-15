@@ -505,6 +505,7 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
   /** '' = global; id = gerir só as obrigações desse cliente */
   const [gerirCliente, setGerirCliente] = useState('');
   const [novaObrLabel, setNovaObrLabel] = useState('');
+  const [novaObrCliLabel, setNovaObrCliLabel] = useState('');
   const showToast = (msg: string) => notificar(msg);
   const handleAddObr = async () => {
     if (!canEdit) { showToast('O seu cargo não permite gerir obrigações.'); return; }
@@ -840,16 +841,26 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
                           <button onClick={()=>setObrEditingId(editingObr ? null : cli.id)} title="Escolher obrigações deste cliente" className={`shrink-0 p-1 rounded hover:bg-zinc-300 ${editingObr ? 'bg-zinc-300' : ''}`}><ListChecks className="w-3.5 h-3.5 text-zinc-600" /></button>
                         </div>
                         {editingObr && (
-                          <div className="mt-1.5 mb-1 flex flex-wrap gap-1.5 bg-white rounded-lg border border-zinc-300 p-2">
+                          <div className="mt-1.5 mb-1 bg-white rounded-lg border border-zinc-300 p-2">
+                            <div className="flex flex-wrap gap-1.5">
                             {linhasDef.map(def => {
                               const on = ativasCli.includes(def.id);
                               return (
-                                <label key={def.id} className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full border text-[11px] cursor-pointer transition-all duration-200 ${on ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-zinc-50 border-zinc-200 text-zinc-400'}`}>
-                                  <input type="checkbox" checked={on} onChange={()=>toggleObrigacaoCliente(cli, def.id)} className="w-3.5 h-3.5 accent-emerald-600" />
-                                  {def.label}
-                                </label>
+                                <span key={def.id} className={`inline-flex items-center gap-1 pl-2 pr-1 py-1 rounded-full border text-[11px] transition-all duration-200 ${on ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-zinc-50 border-zinc-200 text-zinc-400'}`}>
+                                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                                    <input type="checkbox" checked={on} onChange={()=>toggleObrigacaoCliente(cli, def.id)} className="w-3.5 h-3.5 accent-emerald-600" />
+                                    {def.label}
+                                  </label>
+                                  <button onClick={()=>handleDeleteObr(def.id)} title={`Apagar ${def.label} de todas as empresas`} className="p-0.5 rounded-full hover:bg-red-50 text-zinc-400 hover:text-red-600"><Trash2 className="w-3 h-3" /></button>
+                                </span>
                               );
                             })}
+                            </div>
+                            <div className="mt-2 flex gap-1.5">
+                              <input value={novaObrCliLabel} onChange={e=>setNovaObrCliLabel(e.target.value)} placeholder="Nova obrigação (ex: Modelo 30)" className="flex-1 min-w-[160px] px-2 py-1.5 rounded-lg border border-zinc-300 bg-white text-[12px]" onKeyDown={e=>{ if(e.key==='Enter'){ if(!canEdit){ showToast('O seu cargo não permite gerir obrigações.'); return; } const v=novaObrCliLabel.trim(); if(v){ void addCatalogoDef(v).then(def=>{ setCatalogoState(getCatalogo()); setNovaObrCliLabel(''); showToast(`✓ “${def.label}” adicionada — gravado`); }).catch(err=> alert((err as Error).message)); } } }} />
+                              <button onClick={()=>{ if(!canEdit){ showToast('O seu cargo não permite gerir obrigações.'); return; } const v=novaObrCliLabel.trim(); if(!v){alert('Escreve o nome da obrigação');return;} void addCatalogoDef(v).then(def=>{ setCatalogoState(getCatalogo()); setNovaObrCliLabel(''); showToast(`✓ “${def.label}” adicionada — gravado`); }).catch(err=> alert((err as Error).message)); }} className="px-2.5 py-1.5 rounded-lg bg-[var(--accent)] text-white text-[12px] font-semibold">Adicionar</button>
+                            </div>
+                            <p className="text-[11px] text-zinc-500 mt-1.5">{ativasCli.length}/{linhasDef.length} ativas · o lixo apaga de todas as empresas</p>
                           </div>
                         )}
                       </td>
@@ -945,6 +956,23 @@ function MapaControloView({ clientes, obrigacoes, canEdit = true }: { clientes:G
     try{ await deleteMapaControloPilar(id); setPilaresRaw(getMapaControloPilares()); showToastMC(`✓ “${lab}” apagado — gravado`);}catch(e:unknown){alert((e as Error).message);}
   };
 
+  const [obrEditingIdMC, setObrEditingIdMC] = useState<string | null>(null);
+  const [novaPilarCliMC, setNovaPilarCliMC] = useState('');
+  const togglePilarCliMC = async (cli: GabineteCliente, id: string) => {
+    if (!canEdit) { showToastMC('O seu cargo não permite gerir obrigações.'); return; }
+    try { await togglePilarCliente(cli, 'controlo', id); showToastMC(`✓ ${cli.nome}: gravado`); } catch (e: unknown) { alert((e as Error).message); }
+  };
+  const addPilarCliMC = async (cli: GabineteCliente) => {
+    if (!canEdit) { showToastMC('O seu cargo não permite gerir obrigações.'); return; }
+    const s = novaPilarCliMC.trim();
+    if (!s) { alert('Escreve o nome da obrigação'); return; }
+    try { await addPilarCliente(cli, 'controlo', s, s); setNovaPilarCliMC(''); showToastMC(`✓ “${s}” adicionada a ${cli.nome} — gravado`); } catch (e: unknown) { alert((e as Error).message); }
+  };
+  const delPilarCliMC = async (cli: GabineteCliente, id: string, label: string) => {
+    if (!canEdit) { showToastMC('O seu cargo não permite gerir obrigações.'); return; }
+    if (!confirm(`Apagar “${label}” só desta empresa? (os registos lançados continuam em Obrigações)`)) return;
+    try { await removePilarCliente(cli, 'controlo', id); showToastMC(`✓ “${label}” apagada desta empresa — gravado`); } catch (e: unknown) { alert((e as Error).message); }
+  };
   const [ano, setAno] = useState<number>(new Date().getFullYear());
   const [trim, setTrim] = useState<string>(''); // '' = todos, '1'..'4'
   const [filtroCliente, setFiltroCliente] = useState('');
@@ -1229,15 +1257,42 @@ function MapaControloView({ clientes, obrigacoes, canEdit = true }: { clientes:G
                 <tr><td colSpan={visMeses.length+1} className="px-4 py-12 text-center text-sm text-zinc-500">Sem clientes para os filtros. Crie clientes ou limpe os filtros.</td></tr>
               ) : clientesFiltrados.map((cli, idx)=> {
                 const isExpanded = !collapsed.has(cli.id);
+                const pilaresCli = getPilaresCliente(cli, 'controlo');
+                const ativasCli = pilaresCli.filter(p => p.ativo).length;
+                const editingObr = obrEditingIdMC === cli.id;
                 return (
                   <React.Fragment key={cli.id}>
                     <tr className="bg-[#ECECEC] border-t border-zinc-300">
                       <td className="px-1 py-1.5 sticky left-0 bg-[#ECECEC] z-[5] border-r border-zinc-300">
-                        <button onClick={()=>toggle(cli.id)} className="inline-flex items-center gap-1.5 w-full text-left transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]">
-                          <span className="w-4 h-4 rounded-[3px] border border-zinc-400 bg-white flex items-center justify-center text-[11px] leading-none shrink-0">{isExpanded ? '−' : '+'}</span>
-                          <span className="text-[11px] text-zinc-500">SW{String(idx+1).padStart(3,'0')}</span>
-                          <span className="font-semibold text-[#0F172A] truncate">{cli.nome}</span>
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <button onClick={()=>toggle(cli.id)} className="inline-flex items-center gap-1.5 flex-1 min-w-0 text-left transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]">
+                            <span className="w-4 h-4 rounded-[3px] border border-zinc-400 bg-white flex items-center justify-center text-[11px] leading-none shrink-0">{isExpanded ? '−' : '+'}</span>
+                            <span className="text-[11px] text-zinc-500">SW{String(idx+1).padStart(3,'0')}</span>
+                            <span className="font-semibold text-[#0F172A] truncate">{cli.nome}</span>
+                          </button>
+                          <span className="text-[10px] text-zinc-500 shrink-0">{ativasCli}/{pilaresCli.length}</span>
+                          <button onClick={()=>setObrEditingIdMC(editingObr ? null : cli.id)} title="Escolher obrigações deste cliente" className={`shrink-0 p-1 rounded hover:bg-zinc-300 ${editingObr ? 'bg-zinc-300' : ''}`}><ListChecks className="w-3.5 h-3.5 text-zinc-600" /></button>
+                        </div>
+                        {editingObr && (
+                          <div className="mt-1.5 mb-1 bg-white rounded-lg border border-zinc-300 p-2">
+                            <div className="flex flex-wrap gap-1.5">
+                              {pilaresCli.map(p => (
+                                <span key={p.id} className={`inline-flex items-center gap-1 pl-2 pr-1 py-1 rounded-full border text-[11px] transition-all duration-200 ${p.ativo ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-zinc-50 border-zinc-200 text-zinc-400'}`}>
+                                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                                    <input type="checkbox" checked={p.ativo} onChange={()=>togglePilarCliMC(cli, p.id)} className="w-3.5 h-3.5 accent-emerald-600" />
+                                    {p.labelShort}
+                                  </label>
+                                  <button onClick={()=>delPilarCliMC(cli, p.id, p.labelShort)} title={`Apagar ${p.labelShort} desta empresa`} className="p-0.5 rounded-full hover:bg-red-50 text-zinc-400 hover:text-red-600"><Trash2 className="w-3 h-3" /></button>
+                                </span>
+                              ))}
+                            </div>
+                            <div className="mt-2 flex gap-1.5">
+                              <input value={novaPilarCliMC} onChange={e=>setNovaPilarCliMC(e.target.value)} placeholder="Nova obrigação só desta empresa (ex: Tesouraria)" className="flex-1 min-w-[160px] px-2 py-1.5 rounded-lg border border-zinc-300 bg-white text-[12px]" onKeyDown={e=>{ if(e.key==='Enter') void addPilarCliMC(cli); }} />
+                              <button onClick={()=>addPilarCliMC(cli)} className="px-2.5 py-1.5 rounded-lg bg-[var(--accent)] text-white text-[12px] font-semibold">Adicionar</button>
+                            </div>
+                            <p className="text-[11px] text-zinc-500 mt-1.5">{ativasCli}/{pilaresCli.length} ativas · o lixo apaga só desta empresa</p>
+                          </div>
+                        )}
                       </td>
                       {visMeses.map(mi=> <td key={mi} className="border-l border-zinc-200 bg-[#ECECEC]"></td>)}
                     </tr>
@@ -1317,6 +1372,23 @@ function MapaRHView({ clientes, obrigacoes, canEdit = true }: { clientes:Gabinet
     try{ await deleteMapaRHPilar(id); setPilaresRaw(getMapaRHPilares()); showToastRH(`✓ “${lab}” apagado — gravado`);}catch(e:unknown){alert((e as Error).message);}
   };
 
+  const [obrEditingIdRH, setObrEditingIdRH] = useState<string | null>(null);
+  const [novaPilarCliRH, setNovaPilarCliRH] = useState('');
+  const togglePilarCliRH = async (cli: GabineteCliente, id: string) => {
+    if (!canEdit) { showToastRH('O seu cargo não permite gerir obrigações.'); return; }
+    try { await togglePilarCliente(cli, 'rh', id); showToastRH(`✓ ${cli.nome}: gravado`); } catch (e: unknown) { alert((e as Error).message); }
+  };
+  const addPilarCliRH = async (cli: GabineteCliente) => {
+    if (!canEdit) { showToastRH('O seu cargo não permite gerir obrigações.'); return; }
+    const s = novaPilarCliRH.trim();
+    if (!s) { alert('Escreve o nome da obrigação'); return; }
+    try { await addPilarCliente(cli, 'rh', s, s); setNovaPilarCliRH(''); showToastRH(`✓ “${s}” adicionada a ${cli.nome} — gravado`); } catch (e: unknown) { alert((e as Error).message); }
+  };
+  const delPilarCliRH = async (cli: GabineteCliente, id: string, label: string) => {
+    if (!canEdit) { showToastRH('O seu cargo não permite gerir obrigações.'); return; }
+    if (!confirm(`Apagar “${label}” só desta empresa? (os registos lançados continuam em Obrigações)`)) return;
+    try { await removePilarCliente(cli, 'rh', id); showToastRH(`✓ “${label}” apagada desta empresa — gravado`); } catch (e: unknown) { alert((e as Error).message); }
+  };
   const [ano, setAno] = useState<number>(new Date().getFullYear());
   const [trim, setTrim] = useState<string>(''); // '' = todos, '1'..'4'
   const [filtroCliente, setFiltroCliente] = useState('');
@@ -1601,15 +1673,42 @@ function MapaRHView({ clientes, obrigacoes, canEdit = true }: { clientes:Gabinet
                 <tr><td colSpan={visMeses.length+1} className="px-4 py-12 text-center text-sm text-zinc-500">Sem clientes para os filtros. Crie clientes ou limpe os filtros.</td></tr>
               ) : clientesFiltrados.map((cli, idx)=> {
                 const isExpanded = !collapsed.has(cli.id);
+                const pilaresCli = getPilaresCliente(cli, 'rh');
+                const ativasCli = pilaresCli.filter(p => p.ativo).length;
+                const editingObr = obrEditingIdRH === cli.id;
                 return (
                   <React.Fragment key={cli.id}>
                     <tr className="bg-[#ECECEC] border-t border-zinc-300">
                       <td className="px-1 py-1.5 sticky left-0 bg-[#ECECEC] z-[5] border-r border-zinc-300">
-                        <button onClick={()=>toggle(cli.id)} className="inline-flex items-center gap-1.5 w-full text-left transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]">
-                          <span className="w-4 h-4 rounded-[3px] border border-zinc-400 bg-white flex items-center justify-center text-[11px] leading-none shrink-0">{isExpanded ? '−' : '+'}</span>
-                          <span className="text-[11px] text-zinc-500">SW{String(idx+1).padStart(3,'0')}</span>
-                          <span className="font-semibold text-[#0F172A] truncate">{cli.nome}</span>
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <button onClick={()=>toggle(cli.id)} className="inline-flex items-center gap-1.5 flex-1 min-w-0 text-left transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]">
+                            <span className="w-4 h-4 rounded-[3px] border border-zinc-400 bg-white flex items-center justify-center text-[11px] leading-none shrink-0">{isExpanded ? '−' : '+'}</span>
+                            <span className="text-[11px] text-zinc-500">SW{String(idx+1).padStart(3,'0')}</span>
+                            <span className="font-semibold text-[#0F172A] truncate">{cli.nome}</span>
+                          </button>
+                          <span className="text-[10px] text-zinc-500 shrink-0">{ativasCli}/{pilaresCli.length}</span>
+                          <button onClick={()=>setObrEditingIdRH(editingObr ? null : cli.id)} title="Escolher obrigações deste cliente" className={`shrink-0 p-1 rounded hover:bg-zinc-300 ${editingObr ? 'bg-zinc-300' : ''}`}><ListChecks className="w-3.5 h-3.5 text-zinc-600" /></button>
+                        </div>
+                        {editingObr && (
+                          <div className="mt-1.5 mb-1 bg-white rounded-lg border border-zinc-300 p-2">
+                            <div className="flex flex-wrap gap-1.5">
+                              {pilaresCli.map(p => (
+                                <span key={p.id} className={`inline-flex items-center gap-1 pl-2 pr-1 py-1 rounded-full border text-[11px] transition-all duration-200 ${p.ativo ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-zinc-50 border-zinc-200 text-zinc-400'}`}>
+                                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                                    <input type="checkbox" checked={p.ativo} onChange={()=>togglePilarCliRH(cli, p.id)} className="w-3.5 h-3.5 accent-emerald-600" />
+                                    {p.labelShort}
+                                  </label>
+                                  <button onClick={()=>delPilarCliRH(cli, p.id, p.labelShort)} title={`Apagar ${p.labelShort} desta empresa`} className="p-0.5 rounded-full hover:bg-red-50 text-zinc-400 hover:text-red-600"><Trash2 className="w-3 h-3" /></button>
+                                </span>
+                              ))}
+                            </div>
+                            <div className="mt-2 flex gap-1.5">
+                              <input value={novaPilarCliRH} onChange={e=>setNovaPilarCliRH(e.target.value)} placeholder="Nova obrigação só desta empresa (ex: Tesouraria)" className="flex-1 min-w-[160px] px-2 py-1.5 rounded-lg border border-zinc-300 bg-white text-[12px]" onKeyDown={e=>{ if(e.key==='Enter') void addPilarCliRH(cli); }} />
+                              <button onClick={()=>addPilarCliRH(cli)} className="px-2.5 py-1.5 rounded-lg bg-[var(--accent)] text-white text-[12px] font-semibold">Adicionar</button>
+                            </div>
+                            <p className="text-[11px] text-zinc-500 mt-1.5">{ativasCli}/{pilaresCli.length} ativas · o lixo apaga só desta empresa</p>
+                          </div>
+                        )}
                       </td>
                       {visMeses.map(mi=> <td key={mi} className="border-l border-zinc-200 bg-[#ECECEC]"></td>)}
                     </tr>
