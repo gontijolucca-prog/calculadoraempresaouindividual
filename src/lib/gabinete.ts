@@ -599,10 +599,36 @@ export async function addMapaControloPilar(labelShort: string, labelFull?: strin
   try { logAudit('add_mapa_controlo', s, { id }); } catch {}
   return def;
 }
-export async function deleteMapaControloPilar(id: string): Promise<void> {
-  const cur = getMapaControloPilares(); if (cur.length<=1) throw new Error('Tem de ficar pelo menos um pilar'); const next=cur.filter(c=>c.id!==id); if(next.length===cur.length) throw new Error('Não encontrado'); setMapaControloPilares(next); try { logAudit('delete_mapa_controlo', id); } catch {}
+/** Remove pilares apagados da lista própria do cliente (se a tinha). Puro — não grava. */
+export function removerPilaresDeCliente(cli: GabineteCliente, mapa: 'controlo' | 'rh', ids: string[]): GabineteCliente | null {
+  const propria = cli.mapas?.[mapa];
+  if (!propria || !propria.length) return null;
+  const set = new Set(ids);
+  if (!propria.some(p => set.has(p.id))) return null;
+  const next = propria.filter(p => !set.has(p.id));
+  return { ...cli, mapas: { ...(cli.mapas || {}), [mapa]: next } };
 }
-export function resetMapaControloPilares(): void { setMapaControloPilares([...MAPA_CONTROLO_DEFAULT]); try { logAudit('reset_mapa_controlo', `${MAPA_CONTROLO_DEFAULT.length} itens`); } catch {} }
+async function limparPilaresDosClientes(mapa: 'controlo' | 'rh', ids: string[]): Promise<void> {
+  if (!ids.length) return;
+  try {
+    for (const cli of listClientesCache()) {
+      const limpo = removerPilaresDeCliente(cli, mapa, ids);
+      if (limpo) await upsertCliente(limpo);
+    }
+  } catch {}
+}
+export async function deleteMapaControloPilar(id: string): Promise<void> {
+  const cur = getMapaControloPilares(); if (cur.length<=1) throw new Error('Tem de ficar pelo menos um pilar'); const next=cur.filter(c=>c.id!==id); if(next.length===cur.length) throw new Error('Não encontrado'); setMapaControloPilares(next);
+  await limparPilaresDosClientes('controlo', [id]);
+  try { logAudit('delete_mapa_controlo', id); } catch {}
+}
+export async function resetMapaControloPilares(): Promise<void> {
+  const cur = getMapaControloPilares();
+  const ids = new Set(MAPA_CONTROLO_DEFAULT.map(p => p.id));
+  setMapaControloPilares([...MAPA_CONTROLO_DEFAULT]);
+  await limparPilaresDosClientes('controlo', cur.map(p => p.id).filter(id => !ids.has(id)));
+  try { logAudit('reset_mapa_controlo', `${MAPA_CONTROLO_DEFAULT.length} itens`); } catch {}
+}
 export function getMapaControloVisiveis(): string[] | null { return normalizeVisiveis(readMetaLs('mapaControloVisiveis')); }
 export function setMapaControloVisiveis(ids: string[] | null): void { writeMeta('mapaControloVisiveis', ids && ids.length ? ids : []); }
 export function getMapaRHVisiveis(): string[] | null { return normalizeVisiveis(readMetaLs('mapaRHVisiveis')); }
@@ -735,9 +761,17 @@ export async function addMapaRHPilar(labelShort: string, labelFull?: string): Pr
   return def;
 }
 export async function deleteMapaRHPilar(id: string): Promise<void> {
-  const cur = getMapaRHPilares(); if (cur.length<=1) throw new Error('Tem de ficar pelo menos um pilar'); const next=cur.filter(c=>c.id!==id); if(next.length===cur.length) throw new Error('Não encontrado'); setMapaRHPilares(next); try { logAudit('delete_mapa_rh', id); } catch {}
+  const cur = getMapaRHPilares(); if (cur.length<=1) throw new Error('Tem de ficar pelo menos um pilar'); const next=cur.filter(c=>c.id!==id); if(next.length===cur.length) throw new Error('Não encontrado'); setMapaRHPilares(next);
+  await limparPilaresDosClientes('rh', [id]);
+  try { logAudit('delete_mapa_rh', id); } catch {}
 }
-export function resetMapaRHPilares(): void { setMapaRHPilares([...MAPA_RH_DEFAULT]); try { logAudit('reset_mapa_rh', `${MAPA_RH_DEFAULT.length} itens`); } catch {} }
+export async function resetMapaRHPilares(): Promise<void> {
+  const cur = getMapaRHPilares();
+  const ids = new Set(MAPA_RH_DEFAULT.map(p => p.id));
+  setMapaRHPilares([...MAPA_RH_DEFAULT]);
+  await limparPilaresDosClientes('rh', cur.map(p => p.id).filter(id => !ids.has(id)));
+  try { logAudit('reset_mapa_rh', `${MAPA_RH_DEFAULT.length} itens`); } catch {}
+}
 // Filtro global do quadro (quais obrigações mostrar) — null = todas
 export function getQuadroVisiveis(): string[] | null { return normalizeVisiveis(readMetaLs('quadroVisiveis')); }
 export function setQuadroVisiveis(ids: string[] | null): void { writeMeta('quadroVisiveis', ids && ids.length ? ids : []); }

@@ -48,3 +48,20 @@ describe('getPilaresCliente — pilar novo do gabinete chega a todos', () => {
     assert.equal(r.find(p => p.id === 'formacao_propria')?.labelShort, 'Formação Própria');
   });
 });
+
+describe('removerPilaresDeCliente — apagar pilar global tira-o das listas próprias', () => {
+  it('remove o pilar apagado da lista própria do cliente', async () => {
+    const { removerPilaresDeCliente } = await import('./gabinete');
+    const c = cli({ rh: [pilar('salarios', 'Salários'), pilar('encargos_mensais', 'Encargos Mensais')] });
+    const r = removerPilaresDeCliente(c, 'rh', ['encargos_mensais']);
+    assert.ok(r);
+    assert.deepEqual(r!.mapas!.rh!.map(p => p.id), ['salarios']);
+  });
+
+  it('não toca em cliente sem lista própria nem em id ausente', async () => {
+    const { removerPilaresDeCliente } = await import('./gabinete');
+    assert.equal(removerPilaresDeCliente(cli(), 'rh', ['x']), null);
+    const c = cli({ rh: [pilar('salarios', 'Salários')] });
+    assert.equal(removerPilaresDeCliente(c, 'rh', ['inexistente']), null);
+  });
+});
