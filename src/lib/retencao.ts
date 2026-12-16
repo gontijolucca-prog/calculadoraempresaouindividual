@@ -34,6 +34,10 @@ export interface ParamsRetencao {
   nrDependentes: number;
   deficiente: boolean;
   regiao: RegiaoRF;
+  /** Dependentes com incapacidade ≥60%: +84,82 €/mês à parcela a abater (42,41 € em casado dois titulares). */
+  dependentesDeficientes?: number;
+  /** Cônjuge com incapacidade ≥60% em casado único titular: +135,71 €/mês (Despacho SEAF 2026). */
+  conjugeDeficiente?: boolean;
 }
 
 export interface ResultadoRetencao {
@@ -115,9 +119,13 @@ export function calcRetencaoMensal(p: ParamsRetencao, isencaoJovemPct = 0): Resu
   }
 
   const { valor, tabelaId } = retencaoBruta(tabelas, p);
+  const depDef = Math.max(0, Math.floor(p.dependentesDeficientes ?? 0));
+  const adicionalDef = depDef * (p.situacao === 'casado_2titulares' ? 42.41 : 84.82)
+    + (p.conjugeDeficiente && p.situacao === 'casado_1titular' ? 135.71 : 0);
+  const valorAposDef = Math.max(0, valor - adicionalDef);
   const fracaoNaoIsenta = Math.min(1, Math.max(0, 1 - isencaoJovemPct));
-  const retencao = Math.floor(valor * fracaoNaoIsenta);
-  return { retencao, tabelaId, taxaEfetiva: valor / R, oficial: true };
+  const retencao = Math.floor(valorAposDef * fracaoNaoIsenta);
+  return { retencao, tabelaId, taxaEfetiva: valorAposDef / R, oficial: true };
 }
 
 /**

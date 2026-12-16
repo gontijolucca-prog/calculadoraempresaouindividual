@@ -138,7 +138,10 @@ export interface Despesas {
  *  moderada (EBF art. 45.º-C, DL 97/2026, 2026–2029). Mais-valias
  *  imobiliárias: 50% do ganho englobado (residentes). */
 export interface RendimentosAutonomos {
-  capitais: number;               // Anexo E — juros, dividendos
+  capitais: number;               // Anexo E — juros e outros capitais (sem dividendos)
+  dividendos?: number;            // Anexo E — dividendos (englobamento só 50%, art. 40.º-A)
+  mvImobValorRealizacao?: number; // Anexo G — valor de realização do imóvel vendido
+  mvImobReinvestido?: number;     // Anexo G — montante reinvestido em HPP (exclusão proporcional, art. 10.º n.os 5-6)
   prediais: number;               // Anexo F — rendas líquidas
   maisValiasMobiliarias: number;  // Anexo G — ações, criptoativos <365 dias
   maisValiasImobiliarias: number; // Anexo G — ganho na venda de imóvel (50% englobado)
@@ -446,17 +449,29 @@ export function simular(sim: IRSSim, opts: { tabela?: Tabela } = {}): IRSResulta
   // Rendimentos tributados a taxa liberatória: contam para a taxa efetiva
   // (denominador) mesmo não entrando nos escalões (numerador parcial).
   let rendAutonomoNaoEnglobado = 0;
+  let mvImobGanho = 0;
   if (ra) {
     const cap = +ra.capitais || 0;
+    const div = +ra.dividendos || 0;
     const pred = +ra.prediais || 0;
     const mvMob = +ra.maisValiasMobiliarias || 0;
     const mvImob = +ra.maisValiasImobiliarias || 0;
+    mvImobGanho = mvImob;
+    // Reinvestimento em HPP (art. 10.º n.os 5-6 CIRS): a exclusão do ganho é
+    // proporcional ao montante reinvestido face ao valor de realização
+    // (condições de prazo/afetação não modeladas — ver UI).
+    const vr = +ra.mvImobValorRealizacao || 0;
+    const re = +ra.mvImobReinvestido || 0;
+    const mvImobEfetivo = vr > 0 && re > 0 && mvImob > 0
+      ? mvImob * (1 - Math.min(1, re / vr)) : mvImob;
     // Mais-valias imobiliárias: 50% do ganho é sempre englobado (residentes).
-    rendGlobalBruto += mvImob * 0.50;
+    rendGlobalBruto += mvImobEfetivo * 0.50;
     // Capitais e prediais: englobar (escalões) OU taxa liberatória/autónoma,
     // com redução regional de 30% nos Açores/Madeira (28% → 19,6%).
+    // Dividendos englobados contam só 50% (art. 40.º-A dupla tributação económica).
     const fatorReg = REGIOES[sim.regiao || 'continente'] || 1;
-    if (ra.englobarCapitais) rendGlobalBruto += cap; else { impostoAutonomo += cap * 0.28 * fatorReg; rendAutonomoNaoEnglobado += cap; }
+    if (ra.englobarCapitais) rendGlobalBruto += cap + div * 0.5;
+    else { impostoAutonomo += (cap + div) * 0.28 * fatorReg; rendAutonomoNaoEnglobado += cap + div; }
     if (ra.englobarPrediais) rendGlobalBruto += pred; else { impostoAutonomo += pred * taxaPrediaisAutonoma(ra) * fatorReg; rendAutonomoNaoEnglobado += pred; }
     // Mais-valias mobiliárias: 28% autónoma (sem opção de englobamento neste motor).
     impostoAutonomo += mvMob * 0.28 * fatorReg;
@@ -517,20 +532,31 @@ export function simular(sim: IRSSim, opts: { tabela?: Tabela } = {}): IRSResulta
 
   let impostoFinal = Math.max(0, coletaTotal - ded.total - beneficioMunicipal);
 
-  // Mínimo de Existência — Art.º 70.º-A CIRS: o IRS líquido devido pelo SP nunca
-  // pode reduzir o rendimento líquido abaixo do mínimo de existência, que varia
-  // conforme a composição do agregado familiar.
-  // Aplicado apenas a agregados com rendimento de trabalho dependente; ENI puro
-  // (cat. B) tem regra própria que este motor ainda não modela.
+  // Mínimo de existência — Art.º 70.º CIRS (n.º 2): só para titulares com
+  // rendimentos brutos predominantemente de trabalho dependente, profissões da
+  // tabela do art. 151.º (Portaria 1011/2001) ou pensões. ENI puro noutras
+  // atividades não tem o abatimento. Nos termos: rendimentos brutos incluem os
+  // isentos/excluídos (n.º 5 a)) — o teste usa o global COM a parcela isenta
+  // do IRS Jovem (que releva para a taxa, art. 12.º-B n.º 4).
   const nrDep = +sim.dependentes || 0;
   const temConjuge = sim.cenario === 'conjunto' && sim.agregado && sim.agregado.length > 1;
   const minimoExistencia = MINIMO_EXISTENCIA_TITULAR
     + (temConjuge ? MINIMO_EXISTENCIA_CONJUGE - MINIMO_EXISTENCIA_TITULAR : 0)
     + nrDep * MINIMO_EXISTENCIA_DEPENDENTE;
-
-  if (rendGlobalBruto > 0 && rendGlobalBruto <= minimoExistencia) {
+  let grossTrab = 0, grossArt151 = 0, grossCatB = 0;
+  for (const p of ag) {
+    const trab = +p.rendTrabalho || 0;
+    const baseB = p.regimeCatB === 'organizado' ? Math.max(0, +p.lucroCatBOrganizado || 0) : (+p.atividade || 0);
+    grossTrab += trab;
+    grossCatB += baseB;
+    if ((+p.coefAtividade || 0.75) === 0.75) grossArt151 += baseB;
+  }
+  const grossTotalMin = grossTrab + grossCatB + mvImobGanho;
+  const elegivelMinimo = grossTotalMin > 0 && (grossTrab + grossArt151) * 2 >= grossTotalMin;
+  const baseMinimo = rendGlobalBruto + totalIsencaoJovem + mvImobGanho * 0.5;
+  if (elegivelMinimo && baseMinimo > 0 && baseMinimo <= minimoExistencia) {
     impostoFinal = 0;
-  } else if (rendGlobalBruto > minimoExistencia && (rendGlobalBruto - impostoFinal) < minimoExistencia) {
+  } else if (elegivelMinimo && baseMinimo > minimoExistencia && (rendGlobalBruto - impostoFinal) < minimoExistencia) {
     impostoFinal = Math.max(0, rendGlobalBruto - minimoExistencia);
   }
 

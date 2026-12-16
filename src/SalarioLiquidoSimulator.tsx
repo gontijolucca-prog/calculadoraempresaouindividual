@@ -27,6 +27,9 @@ export interface SalarioState {
   idade: number;
   taxaSeguroTrabalho: number;
   deficiente?: boolean;
+  /** Dependentes com incapacidade ≥60% (parcelas adicionais à parcela a abater). */
+  nrDependentesDeficientes?: number;
+  conjugeDeficiente?: boolean;
 }
 
 interface Props {
@@ -62,6 +65,8 @@ export default function SalarioLiquidoSimulator({ initialState, onStateChange }:
       idade: s.idade,
       taxaSeguroTrabalho: (s.taxaSeguroTrabalho || 0) / 100,
       deficiente: s.deficiente ?? false,
+      dependentesDeficientes: Math.max(0, Math.floor(s.nrDependentesDeficientes ?? 0)),
+      conjugeDeficiente: s.conjugeDeficiente ?? false,
     };
     return calcSalarioLiquido(params);
   }, [s]);
@@ -258,6 +263,17 @@ export default function SalarioLiquidoSimulator({ initialState, onStateChange }:
             </div>
             <span className="text-[13px] font-[600] text-[#475569]">Pessoa com deficiência <Tip>Titular com grau de incapacidade fiscalmente relevante (≥60%). Aplica as tabelas oficiais IV–VII, com limites de isenção mais elevados.</Tip></span>
           </label>
+
+          <div className="grid grid-cols-2 gap-[10px]">
+            <div>
+              <label className={labelCls}>Dependentes com deficiência (n.º) <Tip>Por cada dependente com incapacidade ≥60%: +84,82 €/mês à parcela a abater (42,41 € em casado dois titulares) — Despacho SEAF 2026.</Tip></label>
+              <input type="number" min="0" step="1" value={state.nrDependentesDeficientes === 0 ? '' : (state.nrDependentesDeficientes ?? '')} onChange={e => setSt({ nrDependentesDeficientes: intInput(e.target.value) })} className={inputCls} placeholder="0" />
+            </div>
+            <label className="flex items-center gap-2 text-[12px] font-[600] text-[#475569] cursor-pointer mt-5">
+              <input type="checkbox" checked={state.conjugeDeficiente ?? false} onChange={e => setSt({ conjugeDeficiente: e.target.checked })} className="w-4 h-4 accent-[var(--accent)]" />
+              Cônjuge com deficiência (+135,71 €/mês, casado único titular)
+            </label>
+          </div>
         </div>
       ),
     },
@@ -620,6 +636,17 @@ export default function SalarioLiquidoSimulator({ initialState, onStateChange }:
             </div>
             <span className="text-[13px] font-[600] text-[#475569]">Pessoa com deficiência <Tip>Titular com grau de incapacidade fiscalmente relevante (≥60%). Aplica as tabelas oficiais IV–VII, com limites de isenção mais elevados.</Tip></span>
           </label>
+
+          <div className="grid grid-cols-2 gap-[10px]">
+            <div>
+              <label className={labelCls}>Dependentes com deficiência (n.º) <Tip>Por cada dependente com incapacidade ≥60%: +84,82 €/mês à parcela a abater (42,41 € em casado dois titulares) — Despacho SEAF 2026.</Tip></label>
+              <input type="number" min="0" step="1" value={s.nrDependentesDeficientes === 0 ? '' : (s.nrDependentesDeficientes ?? '')} onChange={e => setState({ nrDependentesDeficientes: intInput(e.target.value) })} className={inputCls} placeholder="0" />
+            </div>
+            <label className="flex items-center gap-2 text-[12px] font-[600] text-[#475569] cursor-pointer mt-5">
+              <input type="checkbox" checked={s.conjugeDeficiente ?? false} onChange={e => setState({ conjugeDeficiente: e.target.checked })} className="w-4 h-4 accent-[var(--accent)]" />
+              Cônjuge com deficiência (+135,71 €/mês, casado único titular)
+            </label>
+          </div>
         </div>
   );
 

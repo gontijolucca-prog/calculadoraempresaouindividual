@@ -114,5 +114,17 @@ eq('duodécimos 2×€1500', calcRetencaoDuodecimos(1500, 2, base), 28);
   eq('deficiente ≤ não deficiente', ok, true);
 }
 
+// ── Parcelas adicionais de deficiência (Despacho SEAF 2026) ──
+{
+  const semDef = calcRetencaoMensal({ ...base, remuneracao: 1500 }).retencao;
+  const comDepDef = calcRetencaoMensal({ ...base, remuneracao: 1500, dependentesDeficientes: 1 }).retencao;
+  eq('deficiência: dependente ≥60% baixa ~84,82', comDepDef >= semDef - 85 && comDepDef < semDef, true);
+  const conj = calcRetencaoMensal({ ...base, remuneracao: 1500, situacao: 'casado_1titular', conjugeDeficiente: true }).retencao;
+  eq('deficiência: cônjuge (casado 1 tit.) baixa 135,71 → 0 a este nível', conj, 0);
+  const doisTit = calcRetencaoMensal({ ...base, remuneracao: 6000, situacao: 'casado_2titulares', nrDependentes: 1, dependentesDeficientes: 1 }).retencao;
+  const doisTitSem = calcRetencaoMensal({ ...base, remuneracao: 6000, situacao: 'casado_2titulares', nrDependentes: 1 }).retencao;
+  eq('deficiência: casado 2 titulares baixa ~42,41', doisTit >= doisTitSem - 43 && doisTit < doisTitSem, true);
+}
+
 if (fails) { console.error(`\n${fails} caso(s) FALHARAM`); process.exit(1); }
 else console.log('\nTodos os casos golden de Retenção passaram.');

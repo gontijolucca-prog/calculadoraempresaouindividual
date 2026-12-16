@@ -39,6 +39,9 @@ export interface SalarioParams {
   taxaSeguroTrabalho: number;
   /** titular com deficiência (grau fiscal relevante) — tabelas IV–VII */
   deficiente?: boolean;
+  /** Dependentes com incapacidade ≥60% (parcelas adicionais do Despacho SEAF 2026). */
+  dependentesDeficientes?: number;
+  conjugeDeficiente?: boolean;
 }
 
 export interface SalarioResult {
@@ -123,6 +126,8 @@ export function calcSalarioLiquido(p: SalarioParams): SalarioResult {
     nrDependentes: p.nrDependentes,
     deficiente,
     regiao: p.localizacao,
+    dependentesDeficientes: p.dependentesDeficientes ?? 0,
+    conjugeDeficiente: p.conjugeDeficiente ?? false,
   };
   const remuneracaoMensal = p.salarioBruto + subsidioTributavel;
   const retMes = calcRetencaoMensal({ ...paramsRF, remuneracao: remuneracaoMensal }, isencaoJovemPct);

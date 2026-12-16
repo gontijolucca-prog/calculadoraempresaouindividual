@@ -269,8 +269,11 @@ export default function IRSSimulator({ initialState, onStateChange }: Props) {
           <h2 className={sectionTitleCls}><Wallet className="w-4 h-4 text-[var(--accent)]" /> Rendimentos adicionais (anexos E/F/G)</h2>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelCls}>Capitais — juros/dividendos (€)</label>
+              <label className={labelCls}>Capitais — juros e outros (€)</label>
               <input type="number" step="0.01" className={inputCls} value={s.rendimentosAutonomos?.capitais || ''} onChange={(e) => setRA('capitais', parseFloat(e.target.value) || 0)} />
+              <label className={labelCls}>Dividendos (€)</label>
+              <input type="number" step="0.01" className={inputCls} value={s.rendimentosAutonomos?.dividendos || ''} onChange={(e) => setRA('dividendos', parseFloat(e.target.value) || 0)} />
+              <p className="text-[10px] font-[500] text-[#94A3B8] mt-1">Englobados contam só 50% (art. 40.º-A)</p>
               <label className="flex items-center gap-1.5 text-[10px] font-[600] text-[#64748B] mt-1 cursor-pointer">
                 <input type="checkbox" checked={!!s.rendimentosAutonomos?.englobarCapitais} onChange={(e) => setRA('englobarCapitais', e.target.checked)} /> Englobar (em vez de 28%)
               </label>
@@ -305,9 +308,14 @@ export default function IRSSimulator({ initialState, onStateChange }: Props) {
               <label className={labelCls}>Mais-valias imobiliárias (€)</label>
               <input type="number" step="0.01" className={inputCls} value={s.rendimentosAutonomos?.maisValiasImobiliarias || ''} onChange={(e) => setRA('maisValiasImobiliarias', parseFloat(e.target.value) || 0)} />
               <p className="text-[10px] font-[500] text-[#94A3B8] mt-1">50% do ganho englobado (residentes)</p>
+              <label className={labelCls}>Valor de realização (€)</label>
+              <input type="number" step="0.01" className={inputCls} value={s.rendimentosAutonomos?.mvImobValorRealizacao || ''} onChange={(e) => setRA('mvImobValorRealizacao', parseFloat(e.target.value) || 0)} />
+              <label className={labelCls}>Reinvestido em habitação própria (€)</label>
+              <input type="number" step="0.01" className={inputCls} value={s.rendimentosAutonomos?.mvImobReinvestido || ''} onChange={(e) => setRA('mvImobReinvestido', parseFloat(e.target.value) || 0)} />
+              <p className="text-[10px] font-[500] text-[#94A3B8] mt-1">Exclusão proporcional do ganho (art. 10.º n.os 5-6; prazos/afetação não modelados)</p>
             </div>
           </div>
-          <p className="text-[10px] font-[500] text-amber-600">Taxas autónomas com redução regional (Açores/Madeira −30%). Reinvestimento do ganho da habitação própria ainda não modelado.</p>
+          <p className="text-[10px] font-[500] text-amber-600">Taxas autónomas com redução regional (Açores/Madeira −30%).</p>
         </section>
 
         {/* Extras */}

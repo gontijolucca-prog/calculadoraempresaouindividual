@@ -210,5 +210,37 @@ function simFrom(state: IRSState): IRSSim {
   approx('R5: juros HPP teto 296', com({ jurosHabitacao: 4000 }), 2247.92 - 296);
 }
 
+// ── S: fontes oficiais 2026 — mínimo elegibilidade, dividendos 50%, reinvestimento HPP, prejuízo×jovem ──
+{
+  // ENI puro não-art.151 (coef. 0,35, sem trabalho): SEM mínimo de existência (art. 70.º n.º 2)
+  const eni = defaultIRSState();
+  eni.agregado[0].atividade = 20000; eni.agregado[0].coefAtividade = 0.35;
+  approx('S1: ENI puro (0,35) sem mínimo de existência', simular(simFrom(eni)).coletaLiquida > 0 ? 1 : 0, 1);
+  // Trabalhador dependente com rendimento baixo: COM mínimo (imposto zero)
+  const trab = defaultIRSState();
+  trab.agregado[0].rendTrabalho = 10000;
+  approx('S2: trabalho dependente baixo → mínimo zera', simular(simFrom(trab)).coletaLiquida, 0);
+  // Dividendos englobados a 50% (art. 40.º-A): 20 000 → 10 000 no global (≡ capitais 10 000 englobados)
+  const div = defaultIRSState();
+  div.rendimentosAutonomos!.dividendos = 20000; div.rendimentosAutonomos!.englobarCapitais = true;
+  const cap10 = defaultIRSState();
+  cap10.rendimentosAutonomos!.capitais = 10000; cap10.rendimentosAutonomos!.englobarCapitais = true;
+  approx('S3: dividendos englobados a 50% ≡ capitais 10k', simular(simFrom(div)).coletaLiquida, simular(simFrom(cap10)).coletaLiquida);
+  const divLib = defaultIRSState();
+  divLib.rendimentosAutonomos!.dividendos = 20000;
+  approx('S3b: dividendos liberatórios 28%', simular(simFrom(divLib)).coletaLiquida, 5600);
+  // Reinvestimento HPP: ganho 40k, realização 200k, reinvestido 100k → exclui 50% → efetivo 20k (= caso base 20k)
+  const re = defaultIRSState();
+  re.rendimentosAutonomos!.maisValiasImobiliarias = 40000;
+  re.rendimentosAutonomos!.mvImobValorRealizacao = 200000; re.rendimentosAutonomos!.mvImobReinvestido = 100000;
+  const base20 = defaultIRSState(); base20.rendimentosAutonomos!.maisValiasImobiliarias = 20000;
+  approx('S4: reinvestimento 50% ≡ ganho metade', simular(simFrom(re)).coletaLiquida, simular(simFrom(base20)).coletaLiquida);
+  // Prejuízo Cat. B organizado + IRS Jovem ano 1: isenção (teto 55 IAS) excede o global → imposto zero (mecânica dos campos)
+  const pj = defaultIRSState();
+  pj.agregado[0].rendTrabalho = 30000; pj.agregado[0].irsJovemAno = 1;
+  pj.agregado[0].regimeCatB = 'organizado'; pj.agregado[0].lucroCatBOrganizado = -10000;
+  approx('S5: prejuízo + IRS Jovem → coletável zero', simular(simFrom(pj)).coletaLiquida, 0);
+}
+
 if (fails) { console.error(`\n${fails} caso(s) FALHARAM`); process.exit(1); }
 else console.log('\nTodos os casos golden de IRS passaram.');
