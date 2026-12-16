@@ -54,6 +54,13 @@ export function seedEnqFromSaft(emp: EmpresaRecord | null | undefined, profile: 
     seed.autoliquidacaoIVA = true;
     preenchidos.push('autoliquidação de IVA na construção (CAE da ficha)');
   }
+  // Agricultura/silvicultura/pesca (CAE divisões 01–03): produtor agrícola
+  // para o regime forfetário (arts. 59.º-A/B) — a base da compensação fica
+  // para o utilizador indicar (só contam vendas a SP fora do regime).
+  if (caeDiv >= 1 && caeDiv <= 3) {
+    seed.atividadeAgricola = true;
+    preenchidos.push('produtor agrícola (CAE da ficha) — regime forfetário disponível');
+  }
   // Ano de atividade derivado da data de início da ficha (nunca fixo no 1.º ano).
   if (profile?.inicioAtividade && profile.inicioAtividade > 0) {
     const ano = Math.min(3, Math.max(1, new Date().getFullYear() - profile.inicioAtividade + 1)) as 1 | 2 | 3;

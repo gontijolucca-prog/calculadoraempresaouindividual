@@ -3,7 +3,8 @@ import {
   ArrowLeft, Scale, AlertTriangle, CheckCircle2, XCircle, Trophy, Landmark, Eye, EyeOff,
 } from 'lucide-react';
 import {
-  compararEnquadramento2026, projetarAnosEnq2026, defaultInputEnq2026, PARAMS_2026,
+  compararEnquadramento2026, projetarAnosEnq2026, defaultInputEnq2026, PARAMS_2026, combinacaoPermitida,
+  type RegimeRendimento, type RegimeIva,
   type InputEnq2026, type CenarioEnq, type ValidacaoRegimes,
 } from './lib/enquadramento2026';
 import { numInput, pctInput } from './lib/inputGuards';
@@ -56,7 +57,7 @@ export default function EnquadramentoCompleto({ value, onChange, onVoltar, saftP
         onChange={e => setRend(k, numInput(e.target.value))} className={inputCls} />
     </label>
   );
-  const Bool = ({ label, k }: { label: string; k: 'microentidade' | 'revisaoLegalContas' | 'renunciouSimplificado3Anos' | 'beneficioJovem' | 'transparenciaFiscal' | 'dividendosEnglobados' | 'temOperacoesIntracomunitarias' | 'autoliquidacaoIVA' | 'regimeCaixaIva' }) => (
+  const Bool = ({ label, k }: { label: string; k: 'microentidade' | 'revisaoLegalContas' | 'renunciouSimplificado3Anos' | 'beneficioJovem' | 'transparenciaFiscal' | 'dividendosEnglobados' | 'temOperacoesIntracomunitarias' | 'autoliquidacaoIVA' | 'regimeCaixaIva' | 'atividadeRetalho' | 'atividadeAgricola' }) => (
     <label className="flex items-center gap-2 text-[12.5px] font-[600] text-slate-700 cursor-pointer">
       <input type="checkbox" checked={!!input[k]} onChange={e => set({ [k]: e.target.checked })} className="w-4 h-4 accent-[var(--accent)]" />
       {label}
@@ -78,15 +79,20 @@ export default function EnquadramentoCompleto({ value, onChange, onVoltar, saftP
     ];
     const ivas: { id: string; label: string; ok: boolean; motivos: string[] }[] = [
       { id: 'isencao53', label: '1 — IVA isento (art. 53.º)', ok: v.ivaIsencao53.elegivel, motivos: v.ivaIsencao53.motivos },
+      { id: 'pequenosRetalhistas', label: '4 — IVA pequenos retalhistas (art. 60.º)', ok: v.ivaPequenosRetalhistas.elegivel, motivos: v.ivaPequenosRetalhistas.motivos },
+      { id: 'forfetarioAgricola', label: '5 — IVA forfetário agrícola (arts. 59.º-A/B)', ok: v.ivaForfetarioAgricola.elegivel, motivos: v.ivaForfetarioAgricola.motivos },
       { id: 'trimestral', label: '2 — IVA trimestral', ok: v.ivaTrimestral.elegivel, motivos: v.ivaTrimestral.motivos },
       { id: 'mensal', label: '3 — IVA mensal', ok: true, motivos: [] },
     ];
     return rends.map(rend =>
-      ivas.map(iva => ({
-        label: `${rend.label} + ${iva.label}`,
-        ok: rend.ok && iva.ok,
-        motivos: [...rend.motivos, ...iva.motivos],
-      })),
+      ivas.map(iva => {
+        const parOk = combinacaoPermitida(rend.id as RegimeRendimento, iva.id as RegimeIva);
+        return {
+          label: `${rend.label} + ${iva.label}`,
+          ok: rend.ok && iva.ok && parOk,
+          motivos: [...rend.motivos, ...iva.motivos, ...(parOk ? [] : ['Combinação não permitida: pequenos retalhistas só com ENI · IRS simplificado (art. 60.º n.º 1).'])],
+        };
+      }),
     ).flat();
   }, [r.validacao]);
 
@@ -99,6 +105,7 @@ export default function EnquadramentoCompleto({ value, onChange, onVoltar, saftP
     { label: 'Imposto sobre dividendos', get: c => eur(c.impostoDividendos) },
     { label: 'Contabilidade', get: c => eur(c.custosAdmin) },
     { label: 'IVA das compras não deduzido', get: c => eur(c.custoIvaNaoDeduzido) },
+    { label: 'Compensação forfetária (pedida à AT)', get: c => eur(c.compensacaoForfetaria) },
     { label: 'Lucro retido na empresa', get: c => eur(c.lucroRetido) },
     { label: 'Saldo de IVA anual (negativo = crédito)', get: c => eur(c.ivaSaldoAnual) },
     { label: 'Pico de tesouraria do IVA', get: c => eur(c.ivaPicoTesouraria) },
@@ -159,6 +166,9 @@ export default function EnquadramentoCompleto({ value, onChange, onVoltar, saftP
           <div className="grid grid-cols-2 gap-3">
             <Num label="Gastos reais/ano (sem IVA)" k="gastosReais" step={500} />
             <Num label="IVA dedutível das compras" k="ivaDedutivelCompras" step={100} />
+            <Num label="Compras p/ revenda — IVA suportado" k="ivaSuportadoRevenda" step={100} />
+            <Num label="Volume de compras ano anterior" k="volumeComprasAnoAnterior" step={1000} />
+            <Num label="Vendas agrícolas elegíveis (SP fora do regime)" k="vendasAgricolasElegiveis" step={500} />
             <Num label="Tribut. autónomas (€/ano)" k="taManual" step={100} />
             <label className="block">
               <span className={lblCls}>Clientes particulares (%)</span>
@@ -183,6 +193,7 @@ export default function EnquadramentoCompleto({ value, onChange, onVoltar, saftP
                 <option value="trimestral">Trimestral</option>
                 <option value="mensal">Mensal</option>
                 <option value="pequenos_retalhistas">Pequenos retalhistas</option>
+                <option value="forfetario_agricola">Forfetário agrícola</option>
               </select>
             </label>
           </div>
@@ -190,6 +201,8 @@ export default function EnquadramentoCompleto({ value, onChange, onVoltar, saftP
             <Bool label="Autoliquidação de IVA na construção (subempreitadas)" k="autoliquidacaoIVA" />
             <Bool label="Regime de caixa do IVA (art. 111.º — IVA só na receção)" k="regimeCaixaIva" />
             <Bool label="Operações intracomunitárias / exportações" k="temOperacoesIntracomunitarias" />
+            <Bool label="Retalho: compras ≥90% para venda sem transformação" k="atividadeRetalho" />
+            <Bool label="Produtor agrícola (anexos F/G do CIVA)" k="atividadeAgricola" />
           </div>
         </div>
 
@@ -236,6 +249,8 @@ export default function EnquadramentoCompleto({ value, onChange, onVoltar, saftP
             ['IRC normal', true],
             ['IRC simplificado', r.validacao.ircSimplificado.elegivel],
             ['IVA isento 53.º', r.validacao.ivaIsencao53.elegivel],
+            ['Pequenos retalhistas 60.º', r.validacao.ivaPequenosRetalhistas.elegivel],
+            ['Forfetário agrícola', r.validacao.ivaForfetarioAgricola.elegivel],
             ['IVA trimestral', r.validacao.ivaTrimestral.elegivel],
             [r.validacao.ivaMensalObrigatorio ? 'IVA mensal (obrigatório)' : 'IVA mensal (opção)', true],
           ] as [string, boolean][]).map(([label, ok]) => (

@@ -45,6 +45,16 @@ export const PARAMS_2026 = {
     saidaImediata: 18_750,               // ultrapassado no próprio ano → saída imediata
     mensalObrigatorioVN: 650_000,        // VN ano anterior ≥ → mensal obrigatório
     taxaNormal: 0.23,
+    // Pequenos retalhistas (CIVA art. 60.º, DL 35/2025): compras ano anterior ≤ 50 000 €;
+    // imposto devido = 25% do IVA suportado nas compras p/ revenda sem transformação
+    // (e materiais p/ transformação, n.º 7), deduzido o IVA de investimento/outros bens (n.º 2).
+    pequenosRetalhistasLimiteCompras: 50_000,
+    pequenosRetalhistasCoef: 0.25,
+    // Forfetário agrícola (CIVA arts. 59.º-A a 59.º-E, DL 35/2025): compensação de 6%
+    // pedida à AT até 31 de março sobre as transmissões/prestações do ano anterior;
+    // sem pagamento se < 10 € (art. 59.º-B n.os 2 e 6).
+    forfetarioTaxaCompensacao: 0.06,
+    forfetarioMinimoCompensacao: 10,
   },
 
   // Segurança Social
@@ -101,9 +111,14 @@ export interface InputEnq2026 {
   dividendosEnglobados?: boolean;   // englobamento em vez de taxa liberatória 28%
   temOperacoesIntracomunitarias?: boolean; // afasta isenção art. 53.º
   autoliquidacaoIVA?: boolean;      // construção (CIVA art. 2.º n.º 1 j)) — tesouraria ≈ 0
+  atividadeRetalho?: boolean;       // ≥90% das compras são bens p/ venda sem transformação (art. 60.º n.º 6)
+  volumeComprasAnoAnterior?: number; // € sem IVA (base do limite de 50 000 € do art. 60.º; no 1.º ano, previsão)
+  ivaSuportadoRevenda?: number;     // IVA nas compras p/ revenda sem transformação (+ materiais p/ transformação)
+  atividadeAgricola?: boolean;      // produtor agrícola — produtos/serviços dos anexos F/G (art. 59.º-A)
+  vendasAgricolasElegiveis?: number; // base da compensação: vendas/prestações agrícolas a SP fora do regime
   regimeCaixaIva?: boolean;         // IVA pago só na receção (CIVA art. 111.º) — pico de tesouraria ≈ 0
   municipio?: string;               // concelho p/ derrama municipal (aviso quando taxa=0)
-  regimeIvaAtual?: 'isento' | 'trimestral' | 'mensal' | 'pequenos_retalhistas' | '';
+  regimeIvaAtual?: 'isento' | 'trimestral' | 'mensal' | 'pequenos_retalhistas' | 'forfetario_agricola' | '';
 }
 
 export function defaultInputEnq2026(): InputEnq2026 {
@@ -118,6 +133,7 @@ export function defaultInputEnq2026(): InputEnq2026 {
     idade: 0, beneficioJovem: false, nrSocios: 1, transparenciaFiscal: false,
     dividendosEnglobados: false, temOperacoesIntracomunitarias: false,
     autoliquidacaoIVA: false, regimeCaixaIva: false, regimeIvaAtual: '', municipio: '',
+    atividadeRetalho: false, atividadeAgricola: false,
   };
 }
 
@@ -131,6 +147,8 @@ export interface ValidacaoRegimes {
   ircNormal: Elegibilidade;          // sempre possível
   ircSimplificado: Elegibilidade;
   ivaIsencao53: Elegibilidade;
+  ivaPequenosRetalhistas: Elegibilidade;
+  ivaForfetarioAgricola: Elegibilidade;
   ivaTrimestral: Elegibilidade;
   ivaMensal: Elegibilidade;          // sempre possível (obrigatório ≥650k, opcional abaixo)
   ivaMensalObrigatorio: boolean;
@@ -182,6 +200,41 @@ export function validarRegimes(i: InputEnq2026): ValidacaoRegimes {
     isencao53.motivos.push('Prática operações intracomunitárias/exportações — a isenção do art. 53.º não está disponível.');
   }
 
+  // Pequenos retalhistas (art. 60.º CIVA): pessoa singular sem contabilidade
+  // organizada (só combina com ENI simplificado — ver combinacaoPermitida),
+  // retalhista (≥90% compras p/ revenda sem transformação), compras do ano
+  // anterior ≤ 50 000 € (no 1.º ano, previsão do ano corrente — n.º 4).
+  const pequenos: Elegibilidade = { elegivel: true, motivos: [] };
+  if (!i.atividadeRetalho) {
+    pequenos.elegivel = false;
+    pequenos.motivos.push('Não é retalhista de bens para venda sem transformação (≥90% das compras) — o regime do art. 60.º não se aplica.');
+  }
+  const volCompras = i.volumeComprasAnoAnterior;
+  if (volCompras == null || volCompras === 0) {
+    pequenos.elegivel = false;
+    pequenos.motivos.push('Indique o volume de compras do ano anterior (sem IVA) — é o limite de 50 000 € do art. 60.º.');
+  } else if (volCompras > P.iva.pequenosRetalhistasLimiteCompras) {
+    pequenos.elegivel = false;
+    pequenos.motivos.push(`Volume de compras ${volCompras.toLocaleString('pt-PT')} € acima de ${P.iva.pequenosRetalhistasLimiteCompras.toLocaleString('pt-PT')} € — passa ao regime normal (art. 60.º).`);
+  }
+  if (i.temOperacoesIntracomunitarias) {
+    pequenos.elegivel = false;
+    pequenos.motivos.push('Importações/exportações ou operações intracomunitárias excluem o regime (art. 60.º n.º 8).');
+  }
+
+  // Forfetário agrícola (arts. 59.º-A/B CIVA): produtor agrícola que reúne as
+  // condições da isenção do art. 53.º; não liquida IVA e pede à AT uma
+  // compensação de 6% sobre as vendas/prestações elegíveis do ano anterior.
+  const forfetario: Elegibilidade = { elegivel: true, motivos: [] };
+  if (!i.atividadeAgricola) {
+    forfetario.elegivel = false;
+    forfetario.motivos.push('Não é produtor agrícola (produtos/serviços dos anexos F/G do CIVA) — o regime forfetário não se aplica.');
+  }
+  if (!isencao53.elegivel) {
+    forfetario.elegivel = false;
+    forfetario.motivos.push(`Exige as condições da isenção do art. 53.º: ${isencao53.motivos.join(' ')}`);
+  }
+
   const mensalObrig = i.faturacaoAnoAnterior >= P.iva.mensalObrigatorioVN;
   const trimestral: Elegibilidade = { elegivel: !mensalObrig, motivos: [] };
   if (mensalObrig) trimestral.motivos.push(`Volume de negócios do ano anterior igual ou superior a ${P.iva.mensalObrigatorioVN.toLocaleString('pt-PT')} € — IVA mensal obrigatório.`);
@@ -192,6 +245,8 @@ export function validarRegimes(i: InputEnq2026): ValidacaoRegimes {
     ircNormal: { elegivel: true, motivos: [] },
     ircSimplificado: ircSimpl,
     ivaIsencao53: isencao53,
+    ivaPequenosRetalhistas: pequenos,
+    ivaForfetarioAgricola: forfetario,
     ivaTrimestral: trimestral,
     ivaMensal: { elegivel: true, motivos: [] },
     ivaMensalObrigatorio: mensalObrig,
@@ -200,7 +255,15 @@ export function validarRegimes(i: InputEnq2026): ValidacaoRegimes {
 
 // ─── Camada 2: comparação económica ───────────────────────────────────────────
 export type RegimeRendimento = 'eni-simplificado' | 'eni-organizada' | 'soc-irc-normal' | 'soc-irc-simplificado' | 'soc-transparencia';
-export type RegimeIva = 'isencao53' | 'trimestral' | 'mensal';
+export type RegimeIva = 'isencao53' | 'pequenosRetalhistas' | 'forfetarioAgricola' | 'trimestral' | 'mensal';
+
+/** Combinações rendimento × IVA legalmente possíveis (art. 60.º é só de pessoa
+ *  singular sem contabilidade organizada → ENI simplificado; os restantes
+ *  regimes de IVA combinam com todos os regimes de rendimento). */
+export function combinacaoPermitida(rendimento: RegimeRendimento, iva: RegimeIva): boolean {
+  if (iva === 'pequenosRetalhistas') return rendimento === 'eni-simplificado';
+  return true;
+}
 
 export interface CenarioEnq {
   id: string;
@@ -214,6 +277,7 @@ export interface CenarioEnq {
   impostoDividendos: number;
   custosAdmin: number;           // contabilidade
   custoIvaNaoDeduzido: number;   // isenção 53.º: IVA suportado vira custo
+  compensacaoForfetaria: number; // forfetário agrícola: 6% pedido à AT (0 nos outros)
   disponivel: number;            // disponibilidade líquida anual do empresário
   lucroRetido: number;           // só sociedades
   ivaSaldoAnual: number;         // liquidado − dedutível (0 na isenção)
@@ -304,6 +368,8 @@ const LABEL_REND: Record<RegimeRendimento, string> = {
 };
 const LABEL_IVA: Record<RegimeIva, string> = {
   isencao53: 'IVA isento (art. 53.º)',
+  pequenosRetalhistas: 'IVA pequenos retalhistas (art. 60.º)',
+  forfetarioAgricola: 'IVA forfetário agrícola (arts. 59.º-A/B)',
   trimestral: 'IVA trimestral',
   mensal: 'IVA mensal',
 };
@@ -313,7 +379,9 @@ const LABEL_IVA: Record<RegimeIva, string> = {
 // SOC: Mod22 (1) + IES (1) + DMR IRS mensal (12) + declaração remunerações SS
 //      mensal (12) + IVA (0/4/12)
 function contarObrigacoes(rendimento: RegimeRendimento, iva: RegimeIva): number {
-  const ivaN = iva === 'isencao53' ? 0 : iva === 'trimestral' ? 4 : 12;
+  // Forfetário: sem declarações periódicas de IVA (como a isenção); pequenos
+  // retalhistas: confirmação trimestral da declaração provisória (art. 67.º).
+  const ivaN = iva === 'isencao53' || iva === 'forfetarioAgricola' ? 0 : iva === 'pequenosRetalhistas' || iva === 'trimestral' ? 4 : 12;
   if (rendimento === 'eni-simplificado') return 1 + 4 + ivaN;
   if (rendimento === 'eni-organizada') return 1 + 4 + 1 + ivaN;
   return 1 + 1 + 12 + 12 + ivaN;
@@ -435,30 +503,53 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
   const caixaElegivel = !!i.regimeCaixaIva && (i.faturacaoAnoAnterior || 0) <= 2_000_000;
   const regimesIva: { id: RegimeIva; ok: boolean }[] = [
     { id: 'isencao53', ok: v.ivaIsencao53.elegivel },
+    { id: 'pequenosRetalhistas', ok: v.ivaPequenosRetalhistas.elegivel },
+    { id: 'forfetarioAgricola', ok: v.ivaForfetarioAgricola.elegivel },
     { id: 'trimestral', ok: v.ivaTrimestral.elegivel },
     { id: 'mensal', ok: true },
   ];
+  // Pequenos retalhistas (art. 60.º): sem liquidação nas vendas; paga ao Estado
+  // 25% do IVA suportado nas compras para revenda (e materiais, n.º 7),
+  // deduzido o IVA de bens de investimento/outros para uso da empresa (n.º 2).
+  // IVA do retalho não deduzido = IVA pago ao fornecedor (revenda) + pagamento
+  // ao Estado — mesma convenção da isenção (IVA suportado vira custo), comparando
+  // com a faturação sem IVA: nas vendas não há IVA destacado.
+  const ivaRevenda = i.ivaSuportadoRevenda ?? i.ivaDedutivelCompras;
+  const ivaOutrosDedutivel = Math.max(0, i.ivaDedutivelCompras - ivaRevenda);
+  const pagamentoPequenos = P.iva.pequenosRetalhistasCoef * ivaRevenda - ivaOutrosDedutivel;
+  const compensacaoForf = (() => {
+    const base = i.vendasAgricolasElegiveis ?? 0;
+    const c = base * P.iva.forfetarioTaxaCompensacao;
+    return c >= P.iva.forfetarioMinimoCompensacao ? c : 0;
+  })();
 
   const cenarios: CenarioEnq[] = [];
   for (const [rg, n] of nucleos) {
     for (const rv of regimesIva) {
-      if (!rv.ok) continue;
-      const isento = rv.id === 'isencao53';
-      // Isenção 53.º: não liquida nem deduz — o IVA suportado nas compras vira custo.
-      const custoIva = isento ? i.ivaDedutivelCompras : 0;
+      if (!rv.ok || !combinacaoPermitida(rg, rv.id)) continue;
+      const isento = rv.id === 'isencao53' || rv.id === 'forfetarioAgricola';
+      // Isenção 53.º / forfetário: não liquida nem deduz — o IVA das compras vira custo.
+      // Pequenos retalhistas: custo = IVA da revenda pago ao fornecedor + pagamento
+      // ao Estado (25% − dedução de investimento/outros).
+      const custoIva = isento ? i.ivaDedutivelCompras
+        : rv.id === 'pequenosRetalhistas' ? i.ivaDedutivelCompras + pagamentoPequenos : 0;
+      const comp = rv.id === 'forfetarioAgricola' ? compensacaoForf : 0;
       cenarios.push({
         id: `${rg}|${rv.id}`,
         rendimento: rg, iva: rv.id,
         label: `${LABEL_REND[rg]} + ${LABEL_IVA[rv.id]}`,
         ss: n.ss, imposto: n.imposto, derramaTA: n.derramaTA, impostoDividendos: n.impostoDividendos,
         custosAdmin: n.custosAdmin, custoIvaNaoDeduzido: custoIva,
-        disponivel: n.disponivel - custoIva,
+        compensacaoForfetaria: comp,
+        disponivel: n.disponivel - custoIva + comp,
         lucroRetido: n.lucroRetido,
-        ivaSaldoAnual: isento ? 0 : ivaSaldo,
+        ivaSaldoAnual: isento ? 0 : rv.id === 'pequenosRetalhistas' ? pagamentoPequenos : ivaSaldo,
         // Pico de IVA acumulado por entregar: ~3 meses no trimestral, ~1 mês no mensal
         // (entrega até dia 20 do 2.º mês seguinte). ⚠ modelo simplificado de tesouraria.
         // Saldo negativo (crédito) ou autoliquidação → pico 0.
-        ivaPicoTesouraria: isento || ivaSaldo <= 0 || caixaElegivel ? 0 : rv.id === 'trimestral' ? ivaSaldo / 4 : ivaSaldo / 12,
+        ivaPicoTesouraria: isento || caixaElegivel ? 0
+          : rv.id === 'pequenosRetalhistas' ? (pagamentoPequenos > 0 ? pagamentoPequenos / 4 : 0)
+          : ivaSaldo <= 0 ? 0 : rv.id === 'trimestral' ? ivaSaldo / 4 : ivaSaldo / 12,
         obrigacoes: contarObrigacoes(rg, rv.id),
       });
     }
@@ -474,6 +565,9 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
   if (!v.irsSimplificado.elegivel) excluidos.push({ label: LABEL_REND['eni-simplificado'], motivos: v.irsSimplificado.motivos });
   if (!v.ircSimplificado.elegivel) excluidos.push({ label: LABEL_REND['soc-irc-simplificado'], motivos: v.ircSimplificado.motivos });
   if (!v.ivaIsencao53.elegivel) excluidos.push({ label: LABEL_IVA.isencao53, motivos: v.ivaIsencao53.motivos });
+  if (!v.ivaPequenosRetalhistas.elegivel) excluidos.push({ label: LABEL_IVA.pequenosRetalhistas, motivos: v.ivaPequenosRetalhistas.motivos });
+  else excluidos.push({ label: 'Pequenos retalhistas + outros regimes de rendimento', motivos: ['Só pessoa singular sem contabilidade organizada (art. 60.º n.º 1) — combina apenas com ENI · IRS simplificado.'] });
+  if (!v.ivaForfetarioAgricola.elegivel) excluidos.push({ label: LABEL_IVA.forfetarioAgricola, motivos: v.ivaForfetarioAgricola.motivos });
   if (!v.ivaTrimestral.elegivel) excluidos.push({ label: LABEL_IVA.trimestral, motivos: v.ivaTrimestral.motivos });
 
   // ── Alertas ──
@@ -483,6 +577,8 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
   if (i.regimeIvaAtual) {
     if (v.ivaMensalObrigatorio && i.regimeIvaAtual !== 'mensal') {
       alertas.push(`O regime atual está incorreto: o volume de negócios do ano anterior (≥ ${L.mensalObrigatorioVN.toLocaleString('pt-PT')} €) obriga ao IVA mensal — está registado como "${i.regimeIvaAtual}". Regularizar a periodicidade e os prazos de comunicação.`);
+    } else if (i.regimeIvaAtual === 'pequenos_retalhistas' && !v.ivaPequenosRetalhistas.elegivel) {
+      alertas.push('O regime atual está incorreto: está registado nos pequenos retalhistas mas os pressupostos do art. 60.º não se verificam (compras até 50 000 €, retalho sem transformação, sem operações intracomunitárias) — ver "Excluídos" acima.');
     } else if (i.regimeIvaAtual === 'isento' && !v.ivaIsencao53.elegivel) {
       alertas.push('O regime atual está incorreto: está registado na isenção do art. 53.º mas os pressupostos não se verificam (volume de negócios/operações) — ver "Excluídos" acima.');
     }
@@ -494,6 +590,12 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
   // Prejuízo: prioridade = viabilidade; reporte só na organizada/IRC.
   if (fat > 0 && fat - i.gastosReais < 0) {
     alertas.push(`Prejuízo operacional estimado (${Math.abs(fat - i.gastosReais).toLocaleString('pt-PT', { maximumFractionDigits: 0 })} €): no regime simplificado o IRS incide sobre rendimento presumido apesar da perda. O reporte de prejuízos fiscais só existe na contabilidade organizada/IRC e tem valor nos anos seguintes — numa empresa em arranque com prejuízo, isso pesa a favor da organizada/sociedade. Verificar também os capitais próprios (perda de metade do capital — art. 35.º CSC).`);
+  }
+  if (v.ivaPequenosRetalhistas.elegivel) {
+    alertas.push('Pequenos retalhistas (art. 60.º): sem IVA liquidado nas vendas; paga 25% do IVA das compras para revenda ao Estado e só deduz o IVA de investimento/outros bens. Pressupõe prestações de serviços não isentas ≤ 250 €/ano e sem bens/serviços do anexo E (n.º 8) — não modelados aqui.');
+  }
+  if (v.ivaForfetarioAgricola.elegivel && !i.vendasAgricolasElegiveis) {
+    alertas.push('Forfetário agrícola: indique o valor das vendas/prestações agrícolas a sujeitos passivos fora do regime — a compensação de 6% (pedida à AT até 31 de março) só incide sobre essas operações (art. 59.º-B).');
   }
   if (i.autoliquidacaoIVA) {
     alertas.push('Autoliquidação de IVA na construção (art. 2.º, n.º 1, al. j) do CIVA): nas subempreitadas quem liquida é o cliente — o pico de tesouraria do IVA acima não segue o modelo normal e pode haver crédito permanente de IVA.');
@@ -549,7 +651,11 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
       } else {
         motivo = melhor.iva === 'isencao53'
           ? 'Mesmo regime de rendimento; a isenção do art. 53.º evita perder o IVA das compras face ao ganho de liquidar.'
-          : 'Mesmo regime de rendimento; diferença é de tesouraria e carga administrativa do IVA, não de imposto.';
+          : melhor.iva === 'pequenosRetalhistas'
+            ? 'Mesmo regime de rendimento; nos pequenos retalhistas o imposto devido é 25% do IVA das compras para revenda (art. 60.º), sem IVA liquidado nas vendas.'
+            : melhor.iva === 'forfetarioAgricola'
+              ? 'Mesmo regime de rendimento; no forfetário agrícola soma-se a compensação de 6% pedida à AT sobre as vendas elegíveis (art. 59.º-B).'
+              : 'Mesmo regime de rendimento; diferença é de tesouraria e carga administrativa do IVA, não de imposto.';
       }
     }
     recomendacao = { melhor, diferencaVsSegundo: dif, motivo };

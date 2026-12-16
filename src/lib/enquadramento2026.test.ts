@@ -272,5 +272,55 @@ approx('C: SS independente (70% serviços + 20% vendas × 21,4%)', ssIndependent
   check('L: englobamento muda o imposto sobre dividendos vs 28%', Math.abs(engC.impostoDividendos - liberC.impostoDividendos) > 1);
 }
 
+// ── M: regimes especiais de IVA — pequenos retalhistas (art. 60.º) + forfetário agrícola (arts. 59.º-A/B) ──
+{
+  const retalho: InputEnq2026 = {
+    ...defaultInputEnq2026(),
+    rend: { vendas: 40000, servicosProf: 0, outrosServicos: 0, subsidiosExploracao: 0, restantes: 0 },
+    faturacaoAnoAnterior: 38000, anoAtividade: 3,
+    gastosReais: 5000, ivaDedutivelCompras: 4600, // 4 600 total: 4 000 revenda + 600 investimento/outros
+    ivaSuportadoRevenda: 4000,
+    atividadeRetalho: true, volumeComprasAnoAnterior: 20000,
+    accMensalSimplificado: 0, accMensalOrganizada: 100,
+  };
+  const v = validarRegimes(retalho);
+  check('M: retalhista com compras 20k ≤ 50k → pequenos elegível', v.ivaPequenosRetalhistas.elegivel);
+  check('M: compras >50k → pequenos excluído', !validarRegimes({ ...retalho, volumeComprasAnoAnterior: 60000 }).ivaPequenosRetalhistas.elegivel);
+  check('M: sem compras indicadas → pequenos excluído com motivo', !validarRegimes({ ...retalho, volumeComprasAnoAnterior: undefined }).ivaPequenosRetalhistas.elegivel);
+  check('M: não-retalhista → pequenos excluído', !validarRegimes({ ...retalho, atividadeRetalho: false }).ivaPequenosRetalhistas.elegivel);
+  check('M: intracomunitárias → pequenos excluído (art. 60.º n.º 8)', !validarRegimes({ ...retalho, temOperacoesIntracomunitarias: true }).ivaPequenosRetalhistas.elegivel);
+
+  const r = compararEnquadramento2026(retalho);
+  const pq = r.cenarios.find(c => c.rendimento === 'eni-simplificado' && c.iva === 'pequenosRetalhistas')!;
+  check('M: pequenos só combina com ENI simplificado', !!pq && !r.cenarios.some(c => c.iva === 'pequenosRetalhistas' && c.rendimento !== 'eni-simplificado'));
+  // pagamento = 25% × 4 000 − 600 dedutível = 400 ; custo IVA = 4 600 + 400 = 5 000
+  approx('M: pequenos — pagamento ao Estado (25% revenda − investimento)', pq.ivaSaldoAnual, 400);
+  approx('M: pequenos — IVA não deduzido (compras + pagamento)', pq.custoIvaNaoDeduzido, 5000);
+  approx('M: pequenos — pico trimestral = pagamento/4', pq.ivaPicoTesouraria, 100);
+  approx('M: pequenos — obrigações IVA trimestrais (4)', pq.obrigacoes, 1 + 4 + 4);
+  check('M: pequenos aparece nos excluídos para outros rendimentos', r.excluidos.some(e => e.label.includes('outros regimes de rendimento')));
+
+  // Forfetário agrícola: exige art. 53.º + produtor; compensação 6% (mín. 10 €)
+  const agric: InputEnq2026 = {
+    ...defaultInputEnq2026(),
+    rend: { vendas: 12000, servicosProf: 0, outrosServicos: 0, subsidiosExploracao: 0, restantes: 0 },
+    faturacaoAnoAnterior: 11000, anoAtividade: 3,
+    gastosReais: 3000, ivaDedutivelCompras: 300,
+    atividadeAgricola: true, vendasAgricolasElegiveis: 10000,
+  };
+  const va = validarRegimes(agric);
+  check('M: agricultor ≤15k → forfetário elegível', va.ivaForfetarioAgricola.elegivel);
+  check('M: >15k → forfetário excluído (exige art. 53.º)', !validarRegimes({ ...agric, faturacaoAnoAnterior: 20000 }).ivaForfetarioAgricola.elegivel);
+  check('M: não-agricultor → forfetário excluído', !validarRegimes({ ...agric, atividadeAgricola: false }).ivaForfetarioAgricola.elegivel);
+  const ra = compararEnquadramento2026(agric);
+  const fo = ra.cenarios.find(c => c.rendimento === 'eni-simplificado' && c.iva === 'forfetarioAgricola')!;
+  const is53 = ra.cenarios.find(c => c.rendimento === 'eni-simplificado' && c.iva === 'isencao53')!;
+  approx('M: forfetário — compensação 6% de 10 000 = 600', fo.compensacaoForfetaria, 600);
+  approx('M: forfetário = isenção + compensação no disponível', fo.disponivel, is53.disponivel + 600);
+  approx('M: forfetário — IVA das compras vira custo como na isenção', fo.custoIvaNaoDeduzido, 300);
+  const foMin = compararEnquadramento2026({ ...agric, vendasAgricolasElegiveis: 100 }).cenarios.find(c => c.iva === 'forfetarioAgricola')!;
+  approx('M: compensação < 10 € não é paga (art. 59.º-B n.º 6)', foMin.compensacaoForfetaria, 0);
+}
+
 if (fails) { console.error(`\n${fails} caso(s) FALHARAM`); process.exit(1); }
 else console.log('\nTodos os casos golden do Enquadramento 2026 passaram.');
