@@ -9,10 +9,11 @@ export const IAS_2026 = 537.13;
 // Salário Mínimo Nacional 2026 — DL 139/2025
 export const SMN_2026 = 920;
 
-// Limiar da regra de justificação dos 15% (art. 31.º n.º 13 CIRS) — FONTE ÚNICA.
-// ⚠ Valor provisório 2026 (27 360 € × 1,0351) até sair a Portaria — confirmar
-// com a contabilista e atualizar só aqui (fiscal/irs/pdf leem daqui).
-export const LIMIAR_JUSTIFICACAO_15PCT = 28320;
+// Regra dos 15% (art. 31.º n.º 13 CIRS): NÃO há limiar de rendimentos na lei
+// (confirmado nas redações da Lei 114/2017 e atual, via AT). Os "27 360 €" das
+// fontes secundárias são o ponto onde 15% do bruto iguala a dedução específica
+// da época — a fórmula limita-se sozinha porque a dedução específica conta
+// como justificação. Sem gate de limiar nos motores fiscal/irs.
 
 // Mínimo de existência 2026 (art. 70.º-A CIRS) — valores por composição do
 // agregado (espelham irs.ts, que os reexporta). ⚠ confirmar com a contabilista.

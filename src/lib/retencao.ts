@@ -13,10 +13,9 @@
  * - IRS Jovem (CIRS Art. 12.º-B + 99.º-F): a taxa efetiva mensal correspondente à
  *   TOTALIDADE da remuneração aplica-se apenas à parte não isenta.
  *
- * Açores: as tabelas regionais 2026 não foram localizadas em fonte oficial
- * (11/06/2026). O motor devolve uma ESTIMATIVA (método anualizado × fator
- * regional do IRS) com `oficial: false`, para a UI sinalizar. NÃO usar como
- * valor de recibo. Flag em docs/AUDITORIA-FISCAL-PENDENTE.md.
+ * Açores: Despacho n.º 1179/2026 (Circular AT n.º 3/2026) — tabelas oficiais
+ *   I–VII em retencaoTabelas.ts. O caminho de estimativa fica só como rede de
+ *   segurança para uma futura região sem tabelas publicadas.
  */
 
 import {
@@ -111,7 +110,7 @@ export function calcRetencaoMensal(p: ParamsRetencao, isencaoJovemPct = 0): Resu
 
   const tabelas = TABELAS_RF_2026[p.regiao];
   if (!tabelas) {
-    // Região sem tabelas oficiais publicadas (Açores 2026) — modo estimativa.
+    // Região sem tabelas oficiais publicadas — modo estimativa (rede de segurança).
     return estimativaRegional(p, isencaoJovemPct);
   }
 
@@ -123,11 +122,10 @@ export function calcRetencaoMensal(p: ParamsRetencao, isencaoJovemPct = 0): Resu
 
 /**
  * Estimativa para regiões sem tabelas publicadas: aplica a tabela do Continente
- * e multiplica pelo fator regional dos escalões de IRS (Açores 0,80 — redução
- * regional aproximada). Marcada `oficial: false` para a UI avisar. ⚠ Substituir
- * pelas tabelas oficiais da região assim que publicadas/localizadas.
+ * multiplicada por um fator regional. Marcada `oficial: false` para a UI avisar.
+ * Atualmente todas as regiões têm tabelas oficiais — caminho só de segurança.
  */
-const FATOR_ESTIMATIVA_REGIONAL: Partial<Record<RegiaoRF, number>> = { acores: 0.80 };
+const FATOR_ESTIMATIVA_REGIONAL: Partial<Record<RegiaoRF, number>> = {};
 
 function estimativaRegional(p: ParamsRetencao, isencaoJovemPct: number): ResultadoRetencao {
   const base = calcRetencaoMensal({ ...p, regiao: 'continente' }, isencaoJovemPct);

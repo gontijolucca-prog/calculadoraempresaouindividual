@@ -51,7 +51,7 @@ export const RATES: Record<Regime, { main: number; pme: number }> = RATES_BY_YEA
 //   9%   acima de   €35M
 // Para os Açores aplica-se a redução de 20% da Lei das Finanças Regionais (2026):
 // taxas multiplicadas por 0,80 = 2,4% / 4,0% / 7,2%.
-const DERRAMA_TIERS: Record<'continental' | 'acores', { limit: number; rate: number }[]> = {
+const DERRAMA_TIERS: Record<'continental' | 'acores' | 'madeira', { limit: number; rate: number }[]> = {
   continental: [
     { limit: 1_500_000,  rate: 0    },  // isento até €1,5M
     { limit: 7_500_000,  rate: 0.03 },
@@ -63,6 +63,13 @@ const DERRAMA_TIERS: Record<'continental' | 'acores', { limit: number; rate: num
     { limit: 7_500_000,  rate: 0.024 }, // 3% × 0,80
     { limit: 35_000_000, rate: 0.04  }, // 5% × 0,80
     { limit: Infinity,   rate: 0.072 }, // 9% × 0,80
+  ],
+  // Madeira: continental × 0,70 (diferencial fiscal de 30%) — OCC Agenda 2026 / AT-RAM.
+  madeira: [
+    { limit: 1_500_000,  rate: 0     },
+    { limit: 7_500_000,  rate: 0.021 }, // 3% × 0,70
+    { limit: 35_000_000, rate: 0.035 }, // 5% × 0,70
+    { limit: Infinity,   rate: 0.063 }, // 9% × 0,70
   ],
 };
 
@@ -108,13 +115,15 @@ export function calcTAVeiculo(v: ViaturaRow, agravamento: boolean): number {
   // quando há lucro num dos 3 períodos anteriores + obrigações declarativas
   // cumpridas, ou em início de atividade/2 períodos seguintes — o utilizador
   // confirma antes de ativar.
-  if (agravamento) rate += 0.10;
+  // Elétrico até 62 500 € não tem taxa (está fora da TA) — o agravamento não
+  // cria taxa onde ela não existe. Alinha com viaturas.ts.
+  if (agravamento && rate > 0) rate += 0.10;
   return v.encargos * rate;
 }
 
 export function calcDerramaEstadual(mc: number, territorio: Territorio): number {
-  if (mc <= 0 || territorio === 'madeira') return 0;
-  const tiers = DERRAMA_TIERS[territorio === 'acores' ? 'acores' : 'continental'];
+  if (mc <= 0) return 0;
+  const tiers = DERRAMA_TIERS[territorio];
   let tax = 0, prev = 0;
   for (const t of tiers) {
     if (mc <= prev) break;

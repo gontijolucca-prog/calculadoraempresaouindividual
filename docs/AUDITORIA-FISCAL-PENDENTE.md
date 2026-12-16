@@ -6,9 +6,17 @@ Lista de valores e regras que o simulador usa e que **precisam de confirmação 
 
 | Categoria | Quantas | Dono |
 |---|---|---|
-| ✅ **A — fechado** (confirmado ou implementado com fonte) | 21 | — |
+| ✅ **A — fechado** (confirmado ou implementado com fonte) | ver caixas [x] | — |
 | 🔧 **B — fechável por mim** (contradição com o código) | **0** | — |
-| ⏳ **C — depende da Sandrine** (validação profissional) | 73 | Sandrine |
+| ⏳ **C — por validar** (validação profissional) | ver caixas [ ] | Sandrine |
+
+> **16-dez-2026 — as 6 perguntas de maior risco resolvidas por pesquisa em fontes oficiais** (com diploma citado em cada uma):
+> 1. **Açores — tabelas de retenção existem**: Despacho n.º 1179/2026 (DR 03/02/2026), via Circular AT n.º 3/2026. Implementadas (I–VII) em `retencaoTabelas.ts`. Fim da estimativa ×0,80.
+> 2. **Reduções regionais**: Açores **−30%** em todos os escalões (DLR 2/99/A, art. 4.º) — a app tinha 0,80, corrigido para 0,70; Madeira −30% (DLR 8/2025/M art. 18.º, redação DLR 17/2026/M) mantido. Extra: o **DL 212/2026 (04/11)** baixou as taxas dos 6 primeiros escalões do continente com efeito a 01/01/2026 (12,2/15,2/20,7/23,6/30,6/34,6) — escalões da app atualizados.
+> 3. **Limiar dos 15%**: o art. 31.º n.º 13 **não tem limiar** (redações Lei 114/2017 → atual, AT). Os 27 360 € das fontes secundárias são derivados. Gate removido dos motores.
+> 4. **IRC 2026**: geral 19% (Lei 64/2025), PME 15% até 50 mil (OE 2026) confirmados; **derrama estadual da Madeira corrigida** (era 0; passou a 2,1/3,5/6,3% = continente ×0,70).
+> 5. **TA com prejuízo**: suspensão da OE 2026 (art. 95.º n.º 5) confirmada; texto da UI alinhado. Elétrico ≤62 500 € com prejuízo = 0 € (sem taxa, não há agravamento) — motores alinhados.
+> 6. **Anexos F/H implementados**: prediais 25% habitação com reduções por duração (art. 72.º) e renda moderada 10% (EBF art. 45.º-C, DL 97/2026); PPR (EBF art. 21.º), donativos 25% até 15% da coleta (EBF art. 63.º) e juros HPP pré-2012 (art. 78.º-E). Continua por modelar: limite global das deduções (art. 78.º) e reinvestimento HPP na mais-valia.
 
 As três contradições que existiam em B foram corrigidas hoje: retenção Continente/Madeira (já implementada em `retencaoTabelas.ts`), "estado civil sem efeito" (falso — `retencao.ts` usa a situação familiar) e o limiar dos 15% (é **28 320 €** em `fiscal.ts:23`, não 27 360 €).
 
@@ -25,13 +33,13 @@ As 6 de maior risco estão em `docs/PERGUNTAS-SANDRINE-2026-11.md`.
 - [ ] **Limite de isenção IRS Jovem = 55 × IAS = 29 542,15 €** e o calendário de isenção (ano 1 = 100%; 2–4 = 75%; 5–7 = 50%; 8–10 = 25%).
 - [ ] **Tetos das deduções à coleta 2026**: Saúde 15%/1 000 €; Educação 30%/800 €; Habitação (rendas HPP) 15%/**900 €**; Lares 25%/403,75 €; Pensões de alimentos 20%/419,22 €; Gerais 35%/250 € (500 € conjunto; 45%/335 € monoparental).
 - [ ] **Dedução por dependente**: 600 € (>3a); 726 € (1.º ≤3a); 900 € (2.º+ ≤3a, e ≤6a por extensão OE 2026).
-- [ ] **Reduções regionais**: motor usa Açores ×0,80 (−20%) e Madeira ×0,70 (−30%). **Confirmar as percentagens corretas e a quais escalões/categorias se aplicam** (os rótulos da UI estavam inconsistentes — foram neutralizados a aguardar isto).
+- [x] **Reduções regionais**: Açores −30% e Madeira −30% em todos os escalões (**resolvido 16-dez-2026** — DLR 2/99/A art. 4.º; DLR 8/2025/M art. 18.º/DLR 17/2026/M; fator Açores corrigido de 0,80 para 0,70, incluindo taxas liberatórias e taxa adicional de solidariedade nos Açores).
 - [ ] **Taxa adicional de solidariedade**: 2,5% entre 80 000 € e 250 000 €; 5% acima.
 - [ ] **Benefício municipal por concelho** (`MUNICIPIOS_BM`): confirmar a tabela de devolução de IRS por câmara para o ano em causa (Portal das Finanças).
 
 ## Salário Líquido (2026) — `src/lib/salario.ts` + `src/lib/pt2026.ts`
 - [x] **Tabelas de retenção Continente I–VII e Madeira** — implementadas em `src/lib/retencaoTabelas.ts` (11-jun-2026), verificadas contra o PDF oficial (76 amostras).
-- [ ] **Tabelas de retenção dos Açores 2026** — sem fonte oficial localizada; `retencaoTabelas.ts` devolve `null` e o motor aplica Continente ×0,80 **sinalizado na UI**. Falta o despacho oficial.
+- [x] **Tabelas de retenção dos Açores 2026** — implementadas 16-dez-2026 (Despacho n.º 1179/2026).
 - [ ] **Subsídios de férias e de Natal** — regra de tributação própria (taxa da remuneração mensal, em separado). Hoje só há o interruptor "duodécimos".
 - [ ] **SS trabalhador 11% / SS patronal 23,75%** — confirmar (e 22,3% para entidades sem fins lucrativos).
 - [ ] **Limites do subsídio de alimentação 2026**: cartão **10,46 €**/dia, dinheiro **6,15 €**/dia ("Despacho 233-A/2026"). Confirmar (2025: 10,20 / 6,00).
@@ -52,7 +60,7 @@ As 6 de maior risco estão em `docs/PERGUNTAS-SANDRINE-2026-11.md`.
 - [ ] **Retenção na fonte ENI serviços = 11,5%** (só informativa, não entra no líquido). Confirmar — muitas profissões do art.151.º retêm 25%.
 - [x] **Dividendos −28%** — IMPLEMENTADO (08-jun): mostra líquido com lucro retido E distribuído. Confirmar a taxa (28% liberatória art.71).
 - [x] **PPC (simulador fiscal/enquadramento)** — corrigido 11-dez-2026: sem PPC no 1.º ano, base no imposto do ano anterior (`irsAnoAnterior` quando disponível), dispensa com imposto de referência ≤200 €, taxa 80%/95% por escalão de VN (espelha o Previsa). ⚠ Confirmar limiar de 200 €, datas e a interação com retenções do ano anterior.
-- [ ] **Limiar justificação 15% (art.31 n.13) = 28 320 €** (2025: 27 360 €; 2026 = 27 360 × 1,0351, `fiscal.ts:23` — **provisório até sair a Portaria**) — confirmar valor oficial 2026.
+- [x] **Limiar justificação 15% (art.31 n.13)** — **não existe limiar na lei** (resolvido 16-dez-2026, redações AT). Gate removido; a dedução específica conta como justificação.
 - [ ] **IRC PME 15%/19%** e **dedução específica Cat A 8,54×IAS** — confirmar (já no bloco IRS).
 
 ## Previsa / IRC Modelo 22 (2026) — `src/lib/previsaCalc.ts`
@@ -103,7 +111,7 @@ Confirmação ferramenta-a-ferramenta do Anexo B (rendimentos empresariais e pro
 **Perguntas importantes:**
 - [x] **Contabilidade organizada (Anexo C):** IMPLEMENTADO — seletor de regime por sujeito passivo (simplificado/organizado); no organizado usa o **lucro tributável** (`lucroCatBOrganizado`) em vez de coeficiente. **Confirmar** o limiar de obrigatoriedade (volume de negócios) e o tratamento de despesas/depreciações/provisões (hoje o utilizador insere o lucro já apurado).
 - [x] **Coeficientes:** dropdown alargado para 0,75 / 0,35 / 0,15 / **0,95** / **0,10** / 1,00. **Confirmar** os valores e descrições 2026 (sobretudo 0,95 e 0,10).
-- [ ] **Anexo F (prediais) — taxas por duração do contrato:** 25% (2–8 anos) / 15% (8–30) / 10% (>30), em vez dos 28% lineares atuais. AINDA NÃO implementado. **Confirmar** que se mantêm em 2026.
+- [x] **Anexo F (prediais) — taxas por duração:** implementado 16-dez-2026 (art. 72.º n.os 3–5: 5–<10 anos −10 p.p. + renovações, 10–<20 −15, ≥20 −20; base habitação 25%) + renda moderada 10% (EBF art. 45.º-C).
 
 Legenda: [x] implementado com valor-base (a validar) · [~] decisão tomada (não modelar já) · [ ] por fazer.
 
@@ -135,7 +143,7 @@ Legenda: [x] implementado com valor-base (a validar) · [~] decisão tomada (nã
 Implementadas no simulador (substituem a estimativa anualizada). Para validação da Sandrine:
 - [x] **Continente:** tabelas I–VII extraídas do XLSX oficial do Portal das Finanças ("Despacho SEAF, de 05/01/2026"). **Confirmar o número oficial do despacho** na publicação em DR (a fonte do agente que indicou "Despacho n.º 233-A/2026" colide com o despacho do subsídio de alimentação — não usámos).
 - [x] **Madeira:** Despacho n.º 19/2026, de 20 de janeiro (JORAM, II Série, n.º 13, 4.º Supl.) — verificado contra o PDF oficial da AT-RAM (76 amostras).
-- [ ] **Açores:** tabelas 2026 NÃO localizadas em fonte oficial (Portal AT é SharePoint dinâmico; JO Açores sem resultados). O simulador aplica estimativa = Continente × 0,80, sinalizada na UI como não-oficial. **Pedir à Sandrine a fonte/despacho regional 2026** e substituir em `src/lib/retencaoTabelas.ts`.
+- [x] **Açores:** tabelas 2026 no Despacho n.º 1179/2026 (Circular AT n.º 3/2026) — **implementadas 16-dez-2026** em `retencaoTabelas.ts` (I–VII, validadas contra a taxa efetiva oficial).
 - [x] **Arredondamento:** retenção arredondada por defeito à unidade de euro (regra do rodapé das tabelas oficiais). **Confirmar o artigo exato** (99.º-E?).
 - [x] **IRS Jovem na retenção (art. 99.º-F):** taxa efetiva da remuneração total aplicada só à parte não isenta, com teto anual 55×IAS rateado. **Confirmar mecânica do teto no processamento mensal.**
 - [x] **Duodécimos (art. 99.º-C):** retenção mensal = parte proporcional (2×1/12) da retenção autónoma de cada subsídio. **Confirmar prática de arredondamento por recibo.**
@@ -239,9 +247,9 @@ Motor novo `src/lib/enquadramento2026.ts` + vista "Análise completa" no simulad
 
 ### A validar com a Sandrine (não alterado para não inventar regra)
 - [ ] **Tabela de retenção da Madeira (linha 6954, taxa 0,2802 < 0,3028 anterior):** a retenção total continua monótona crescente (a parcela a abater compensa), por isso não foi alterado — confirmar se o Despacho 19/2026 tem mesmo esta escada.
-- [ ] **Derrama estadual na Madeira (`previsaCalc.ts:115`):** devolve sempre 0; o PAC tem taxas Madeira e os Açores têm derrama reduzida. Confirmar se a Madeira está isenta ou tem tabela reduzida.
+- [x] **Derrama estadual na Madeira:** corrigido 16-dez-2026 — taxas 2,1%/3,5%/6,3% (continente ×0,70; OCC Agenda 2026/AT-RAM).
 - [ ] **IVA da renda no renting (`viaturasFinanciamento.ts:77-84`):** devolve 0 para passageiros/N1/moto mesmo quando a aquisição teria dedução (elétrico/PHEV). Confirmar a regra do renting antes de espelhar `viaturas.ts`.
-- [ ] **Crédito de IVA (`enquadramento2026.ts:364`):** `max(0, …)` esconde IVA a recuperar. Mantido até confirmação (muda o "disponível" dos cenários).
+- [x] **Crédito de IVA:** corrigido 11-dez-2026 (ver secção “Corrigido 11-dez-2026”); esta caixa estava desatualizada.
 - [ ] **IRS Jovem — convenções 0 vs 1:** IRS usa 1–10 (0=sem benefício); restantes usam anos completos (0=1.º ano). As etiquetas explicam; confirmar que é a convenção desejada antes de migrar dados.
 
 ### Corrigido 11-dez-2026 (análises às empresas T2 / Viragem Progressiva / Farias & Gonçalves)

@@ -75,15 +75,15 @@ const run = (p: Partial<SalarioParams> = {}) => calcSalarioLiquido({ ...base, ..
   approx('D: casado 2 titulares = solteiro', casado2.salarioLiquido, solteiro.salarioLiquido);
 }
 
-// ── Caso E: regiões — Madeira tem tabelas PRÓPRIAS (não é fator 0,70) ──
-// Madeira €1500: 100 + 2×100/12 = 116,67. Açores: estimativa sinalizada.
+// ── Caso E: regiões — Madeira e Açores têm tabelas PRÓPRIAS oficiais ──
+// Madeira €1500: 100 + 2×100/12 = 116,67. Açores €1500 (Desp. 1179/2026): 103 + 2×103/12 = 120,17.
 {
   const madeira = run({ localizacao: 'madeira' });
   approx('E: Madeira retenção (tabela regional)', madeira.retencaoIRS, 100 + 200 / 12);
   eq('E: Madeira é oficial', madeira.retencaoOficial, true);
   const acores = run({ localizacao: 'acores' });
-  eq('E: Açores marcado como estimativa', acores.retencaoOficial, false);
-  approx('E: Açores retenção estimada (134 + 2×134/12)', acores.retencaoIRS, 134 + 268 / 12);
+  eq('E: Açores é oficial', acores.retencaoOficial, true);
+  approx('E: Açores retenção oficial (103 + 2×103/12)', acores.retencaoIRS, 103 + 206 / 12);
 }
 
 // ── Caso F: deficiência — tabelas IV–VII ──

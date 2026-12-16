@@ -4,7 +4,7 @@
  *
  * Retenção mensal: TABELAS OFICIAIS de retenção na fonte 2026 (src/lib/retencao.ts)
  *   — Continente: Despacho SEAF de 05/01/2026; Madeira: Despacho n.º 19/2026 (AT-RAM);
- *   Açores: estimativa sinalizada (tabelas 2026 não localizadas — ver retencao.ts).
+ *   Açores: Despacho n.º 1179/2026 (Circular AT n.º 3/2026).
  * IRS anual: estimativa pelos escalões do Art. 68.º CIRS para calcular o acerto
  *   esperado na declaração (a retenção mensal ≠ imposto final).
  * Outras fontes: CIRS Art. 99.º-C/99.º-F (retenção), DL 133/2024 + Despacho
@@ -16,7 +16,7 @@ import {
   TICKET_LIMITS_2026, SS_RATE_EMPLOYER, SS_RATE_EMPLOYEE, IAS_2026,
   type TipoSubsidioRefeicao,
 } from './pt2026';
-// Fator regional dos ESCALÕES ANUAIS de IRS (Açores 0,80 / Madeira 0,70) — usado
+// Fator regional dos ESCALÕES ANUAIS de IRS (Açores e Madeira: 0,70) — usado
 // apenas na estimativa do IRS anual; a retenção mensal usa as tabelas regionais próprias.
 import { REGIOES, MINIMO_EXISTENCIA_TITULAR, MINIMO_EXISTENCIA_DEPENDENTE } from './irs';
 import { calcRetencaoMensal, calcRetencaoSubsidio, type SituacaoFamiliarRF } from './retencao';

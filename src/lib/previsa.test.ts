@@ -44,6 +44,9 @@ function approx(label: string, got: number, exp: number, tol = 0.5) {
 {
   approx('D: derrama estadual (15 000)', calcDerramaEstadual(2_000_000, 'continental'), 15000);
   approx('D: derrama isenta até 1,5M', calcDerramaEstadual(1_400_000, 'continental'), 0);
+  // Madeira: continental × 0,70 → 500k × 2,1% = 10 500 (OCC Agenda 2026)
+  approx('D2: derrama Madeira (2M → 2,1%)', calcDerramaEstadual(2_000_000, 'madeira'), 10500);
+  approx('D3: derrama Açores (2M → 2,4%)', calcDerramaEstadual(2_000_000, 'acores'), 12000);
 }
 
 // ── E: Tributação autónoma de viatura convencional 40 000 € (escalão 0,25) ──
@@ -173,6 +176,14 @@ import { reavaliar3PPC } from './previsaCalc';
   approx('L: prejuízo 2021 sem limiteMaisPP → teto 65% (matéria 35k)', calculate(s2021off).materiaColetavel, 35000);
   const sMisto = base(); sMisto.prej_2021 = 50000; sMisto.prej_2021_elegivel = true; sMisto.prej_2023 = 50000; sMisto.prej_2023_elegivel = true; sMisto.limiteMaisPP = true;
   approx('L: misto 2021+2023 → deduz 50k (75%) + 50k restantes, matéria 0', calculate(sMisto).materiaColetavel, 0);
+}
+
+// ── TA elétrico ≤62 500 €: sem taxa, o agravamento não cria imposto ──
+{
+  const vEl = { id: 'x', ano: 2026, custoHistorico: 40000, combustivel: 'eletrico' as const, encargos: 10000 };
+  approx('TA elétrico c/ prejuízo = 0', calcTAVeiculo(vEl, true), 0);
+  const vEl2 = { id: 'y', ano: 2026, custoHistorico: 70000, combustivel: 'eletrico' as const, encargos: 10000 };
+  approx('TA elétrico >62,5k c/ prejuízo = 20% → 2000', calcTAVeiculo(vEl2, true), 2000);
 }
 
 if (fails) { console.error(`\n${fails} caso(s) FALHARAM`); process.exit(1); }

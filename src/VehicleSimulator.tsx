@@ -644,7 +644,7 @@ export default function VehicleSimulator({ initialState, onStateChange }: Props)
               <input type="checkbox" checked={!!initialState.agravamentoTA} onChange={e=>setState({agravamentoTA: e.target.checked})} className="mt-1 w-5 h-5 rounded border-[#E2E8F0] text-[#0F172A] focus:ring-[#0F172A]" />
               <div>
                 <span className="text-[14px] font-[700] text-[#0F172A] block">Empresa com prejuízo fiscal? <Tip>Se a empresa apresentar prejuízo fiscal no período, as taxas de Tributação Autónoma sobem +10 pontos percentuais (CIRC art.88 n.14).</Tip></span>
-                <span className="text-[12px] text-[#64748B] font-[500] leading-snug mt-1 block">Agrava a Tributação Autónoma em +10 p.p.</span>
+                <span className="text-[12px] text-[#64748B] font-[500] leading-snug mt-1 block">Agrava a Tributação Autónoma em +10 p.p. (suspenso em 2026 se houver lucro num dos 3 períodos anteriores com declarações em dia, ou em início de atividade/2 períodos seguintes — LOE 2026 art. 95.º n.º 5)</span>
               </div>
             </label>
           )}

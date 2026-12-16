@@ -13,14 +13,12 @@
  */
 import {
   calculateIRS, calculateIRC, calcIRSJovem, calcDependentsDeduction,
-  calcSelfSSContribution, SS_RATE_EMPLOYER, SS_RATE_EMPLOYEE, IAS_2026,
-  LIMIAR_JUSTIFICACAO_15PCT, aplicarMinimoExistencia2026,
+  calcSelfSSContribution, SS_RATE_EMPLOYER, SS_RATE_EMPLOYEE, IAS_2026, aplicarMinimoExistencia2026,
 } from './pt2026';
 
 // Dedução específica Cat A 2026 — 8,54 × IAS (art. 25.º CIRS).
 export const DED_ESPECIFICA_CAT_A_2026 = Math.round(8.54 * IAS_2026 * 100) / 100; // 4587.09
 // Limiar da regra dos 15% — reexportado de pt2026 (fonte única, ver lá).
-export { LIMIAR_JUSTIFICACAO_15PCT };
 // Retenção liberatória sobre dividendos distribuídos — CIRS art.71.º.
 const TAXA_DIVIDENDOS = 0.28;
 
@@ -214,7 +212,7 @@ export function compararEniLda(i: FiscalInput): FiscalResult {
   const coefArt31 = i.coefArt31 ?? (i.isServices ? 0.75 : 0.15);
   let eniRendColetavel = i.rev * coefArt31;
   const aplicaJustificacao = coefArt31 === 0.75 || coefArt31 === 0.35;
-  if (aplicaJustificacao && i.rev > LIMIAR_JUSTIFICACAO_15PCT) {
+  if (aplicaJustificacao) {
     const requiredJustDocs = i.rev * 0.15;
     const justDocsPresented = costsEniOutPocket + DED_ESPECIFICA_CAT_A_2026;
     if (justDocsPresented < requiredJustDocs) {

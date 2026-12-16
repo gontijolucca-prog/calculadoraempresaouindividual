@@ -8,8 +8,7 @@
 
 // IAS/SMN/limiar dos 15% vêm de pt2026 (fonte única) — antes eram constantes
 // locais copiadas, prontas a divergir na próxima atualização.
-import { IAS_2026, SMN_2026, LIMIAR_JUSTIFICACAO_15PCT } from './pt2026';
-export { LIMIAR_JUSTIFICACAO_15PCT };
+import { IAS_2026, SMN_2026 } from './pt2026';
 
 export interface Escalao {
   ate: number;
@@ -17,18 +16,20 @@ export interface Escalao {
   parcela: number;
 }
 
-// Escalões oficiais OE 2026 — Lei 73-A/2025, Art. 68º CIRS.
-// Limites = limites_2025 × 1,0351 (atualização automática). Taxas 2º-5º reduzidas em 0,3 p.p.
+// Escalões oficiais 2026 — Lei 73-A/2025 (OE 2026) com a redação do DL 212/2026,
+// de 4 de novembro (baixa as taxas dos seis primeiros escalões, efeitos a
+// 01/01/2026). Parcelas a abater por continuidade (imposto igual nos limites),
+// validadas contra as taxas médias oficiais do art. 68.º.
 export const ESCALOES_OFICIAL_2026: Escalao[] = [
-  { ate:  8342,    taxa: 0.125, parcela:     0    },
-  { ate: 12587,    taxa: 0.157, parcela:   266.94 },
-  { ate: 17838,    taxa: 0.212, parcela:   959.22 },
-  { ate: 23089,    taxa: 0.241, parcela:  1476.53 },
-  { ate: 29397,    taxa: 0.311, parcela:  3092.76 },
-  { ate: 43090,    taxa: 0.349, parcela:  4209.84 },
-  { ate: 46566,    taxa: 0.431, parcela:  7743.30 },
-  { ate: 86634,    taxa: 0.446, parcela:  8441.80 },
-  { ate: Infinity, taxa: 0.48,  parcela: 11387.36 },
+  { ate:  8342,    taxa: 0.122, parcela:     0    },
+  { ate: 12587,    taxa: 0.152, parcela:   250.26 },
+  { ate: 17838,    taxa: 0.207, parcela:   942.55 },
+  { ate: 23089,    taxa: 0.236, parcela:  1459.85 },
+  { ate: 29397,    taxa: 0.306, parcela:  3076.08 },
+  { ate: 43090,    taxa: 0.346, parcela:  4251.96 },
+  { ate: 46566,    taxa: 0.431, parcela:  7914.61 },
+  { ate: 86634,    taxa: 0.446, parcela:  8613.10 },
+  { ate: Infinity, taxa: 0.48,  parcela: 11558.66 },
 ];
 
 // Aliases retro-compatíveis para code legacy ainda a referenciar o nome antigo.
@@ -36,13 +37,15 @@ export const ESCALOES_OFICIAL_2026: Escalao[] = [
 export const ESCALOES_OFICIAL_2025 = ESCALOES_OFICIAL_2026;
 export const ESCALOES_DEMO = ESCALOES_OFICIAL_2026;
 
-// Redução regional sobre as taxas do Continente, em vigor em 2026:
-//   Madeira — diferencial máximo de 30% (DL Regional 8/2025/M, alargado a todos os 9 escalões).
-//   Açores — redução de 20% (Despacho 1179/2026; mesma proporção em capitais 22,4% vs 28%).
-// O multiplicador é (1 − redução): mais baixo = mais favorável ao residente.
-// Exportado para o simulador de Salário Líquido reutilizar exatamente o mesmo
-// fator (coerência entre ferramentas). ⚠ Percentagens a confirmar por um contabilista.
-export const REGIOES: Record<string, number> = { continente: 1.0, acores: 0.80, madeira: 0.70 };
+// Redução regional sobre as taxas do Continente, em vigor em 2026: 30% em
+// todos os escalões nos Açores (DLR 2/99/A, art. 4.º, redação da DLR 15-A/2021/A)
+// e na Madeira (DLR 8/2025/M, art. 18.º, na redação da DLR 17/2026/M). Como as
+// parcelas a abater regionais são também 70% das nacionais, multiplicar a
+// coleta por 0,70 é equivalente às tabelas regionais. Aplica-se igualmente às
+// taxas liberatórias/autónomas (28% → 19,6%) e, nos Açores, à taxa adicional
+// de solidariedade (2,5%/5% → 1,75%/3,5%).
+// Exportado para o simulador de Salário Líquido reutilizar o mesmo fator.
+export const REGIOES: Record<string, number> = { continente: 1.0, acores: 0.70, madeira: 0.70 };
 
 // Mínimo de existência 2026 — art. 70.º-A CIRS, OE 2026.
 // Valores por composição do agregado familiar (não é fixo 14×SMN).
@@ -55,7 +58,7 @@ export const MINIMO_EXISTENCIA = MINIMO_EXISTENCIA_TITULAR;
 export const DED_ESPECIFICA_CAT_A = Math.round(8.54 * IAS_2026 * 100) / 100; // 4 587,09 €
 // Limite de isenção IRS Jovem — 55 × IAS_2026 (art. 12.º-B CIRS).
 const LIMITE_ISENCAO_IRS_JOVEM = 55 * IAS_2026; // 29 542,15 €
-// Limiar da regra dos 15%: ver LIMIAR_JUSTIFICACAO_15PCT em pt2026 (reexportado acima).
+// Regra dos 15% sem limiar de rendimentos (art. 31.º n.º 13 não o prevê — ver pt2026).
 
 // Fração da coleta devolvida pelo município (0 a 5%) — Art.º 26.º Lei das
 // Finanças Locais. Cada câmara decide anualmente; valores abaixo são os
@@ -119,14 +122,21 @@ export interface Despesas {
   lares: number;
   gerais: number;
   pensoes: number;
+  /** Anexo H — PPR: valor aplicado no ano e idade do titular a 1 de janeiro. */
+  pprAplicado?: number;
+  pprIdade?: number;
+  /** Anexo H — donativos em dinheiro a entidades elegíveis (EBF art. 63.º). */
+  donativos?: number;
+  /** Anexo H — juros de habitação própria (contratos até 31/12/2011, art. 78.º-E). */
+  jurosHabitacao?: number;
 }
 
 /** Anexos E/F/G — rendimentos com tributação autónoma (liberatória) ou englobamento.
- *  Taxas estabelecidas: capitais 28%, prediais 28%, mais-valias mobiliárias 28%,
- *  mais-valias imobiliárias 50% do ganho englobado (residentes).
- *  ⚠ Nuances por confirmar com um contabilista (taxas reduzidas dos prediais por duração
- *  do contrato; exclusão de mais-valias por reinvestimento na HPP; 50% dos dividendos
- *  no englobamento). Ver docs/AUDITORIA-FISCAL-PENDENTE.md. */
+ *  Capitais e mais-valias mobiliárias: 28% (×0,70 nos Açores/Madeira).
+ *  Prediais: 25% habitação / 28% outros fins (art. 71.º), menos as reduções por
+ *  duração do contrato (art. 72.º n.os 3–5), com mínimo de 10% em renda
+ *  moderada (EBF art. 45.º-C, DL 97/2026, 2026–2029). Mais-valias
+ *  imobiliárias: 50% do ganho englobado (residentes). */
 export interface RendimentosAutonomos {
   capitais: number;               // Anexo E — juros, dividendos
   prediais: number;               // Anexo F — rendas líquidas
@@ -134,6 +144,28 @@ export interface RendimentosAutonomos {
   maisValiasImobiliarias: number; // Anexo G — ganho na venda de imóvel (50% englobado)
   englobarCapitais?: boolean;     // englobar (escalões) em vez de 28% liberatória
   englobarPrediais?: boolean;
+  /** Anexo F — duração inicial do contrato de habitação permanente (anos). */
+  prediaisAnos?: number;
+  /** Anexo F — n.º de renovações com igual duração (só no escalão 5–<10 anos). */
+  prediaisRenovacoes?: number;
+  /** Anexo F — habitação permanente (true) ou outros fins (false → 28%). */
+  prediaisHabitacao?: boolean;
+  /** Anexo F — renda moderada ≤ 2 300 €/mês (2026): taxa mínima de 10%. */
+  prediaisRendaModerada?: boolean;
+}
+
+/** Taxa autónoma dos prediais (antes do fator regional) — art. 71.º e 72.º n.os 3–5 CIRS. */
+export function taxaPrediaisAutonoma(ra: RendimentosAutonomos): number {
+  const habitacao = ra.prediaisHabitacao !== false;
+  let taxa = habitacao ? 0.25 : 0.28;
+  if (habitacao) {
+    const anos = +ra.prediaisAnos || 0;
+    if (anos >= 20) taxa -= 0.20;
+    else if (anos >= 10) taxa -= 0.15;
+    else if (anos >= 5) taxa -= 0.10 + Math.min(0.02 * (+ra.prediaisRenovacoes || 0), 0.10);
+    if (ra.prediaisRendaModerada) taxa = Math.min(taxa, 0.10);
+  }
+  return Math.max(0, taxa);
 }
 
 export interface IRSSim {
@@ -169,6 +201,9 @@ export interface DeducoesColeta {
   gerais: number;
   dependentes: number;
   pensoes: number;
+  ppr: number;
+  donativos: number;
+  jurosHabitacao: number;
   total: number;
 }
 
@@ -215,6 +250,12 @@ function deducoesColeta(d: {
   dep0a3?: number;
   dep4a6?: number;
   pensoes?: number;
+  pprAplicado?: number;
+  pprIdade?: number;
+  donativos?: number;
+  jurosHabitacao?: number;
+  /** coleta antes das deduções — limite de 15% para os donativos (EBF art. 63.º) */
+  coleta?: number;
   cenario?: Cenario;
   monoparental?: boolean;
 }): DeducoesColeta {
@@ -262,12 +303,27 @@ function deducoesColeta(d: {
     }
   }
   const dPensoes = Math.min((d.pensoes || 0) * 0.2, 419.22);
-  const total = dSaude + dEducacao + dHabitacao + dLares + dGerais + dDependentes + dPensoes;
+  // Anexo H:
+  //  PPR (EBF art. 21.º): 20% do aplicado, teto pela idade a 1 de janeiro
+  //    (<35 anos: 400 €; 35–49: 350 €; ≥50: 300 €). Sem idade indicada, teto mínimo.
+  const pprIdade = +d.pprIdade || 0;
+  const tetoPpr = pprIdade > 0 && pprIdade < 35 ? 400 : pprIdade >= 35 && pprIdade < 50 ? 350 : 300;
+  const dPpr = Math.min((d.pprAplicado || 0) * 0.2, tetoPpr);
+  //  Donativos (EBF art. 63.º): 25% do donativo, limite de 15% da coleta
+  //    (donativos ao Estado/regiões/autarquias não têm este limite — aqui aplica-se a todos).
+  const dDonativos = Math.min((d.donativos || 0) * 0.25, Math.max(0, (d.coleta ?? Infinity)) * 0.15);
+  //  Juros de habitação própria (art. 78.º-E n.º 1 b)): 15%, teto 296 €
+  //    (contratos celebrados até 31/12/2011).
+  const dJurosHab = Math.min((d.jurosHabitacao || 0) * 0.15, 296);
+  const total = dSaude + dEducacao + dHabitacao + dLares + dGerais + dDependentes + dPensoes + dPpr + dDonativos + dJurosHab;
   return {
     saude: dSaude,
     educacao: dEducacao,
     habitacao: dHabitacao,
     lares: dLares,
+    ppr: dPpr,
+    donativos: dDonativos,
+    jurosHabitacao: dJurosHab,
     gerais: dGerais,
     dependentes: dDependentes,
     pensoes: dPensoes,
@@ -299,10 +355,13 @@ function aplicaEscaloes(coletavel: number, escaloes: Escalao[], regiao: Regiao =
   };
 }
 
-function taxaAdicional(coletavel: number): number {
+function taxaAdicional(coletavel: number, regiao: Regiao = 'continente'): number {
+  // Açores: taxas reduzidas em 30% (1,75%/3,5%); Continente e Madeira: tabela geral.
+  const r1 = regiao === 'acores' ? 0.0175 : 0.025;
+  const r2 = regiao === 'acores' ? 0.035 : 0.05;
   if (coletavel <= 80000) return 0;
-  if (coletavel <= 250000) return (coletavel - 80000) * 0.025;
-  return (250000 - 80000) * 0.025 + (coletavel - 250000) * 0.05;
+  if (coletavel <= 250000) return (coletavel - 80000) * r1;
+  return (250000 - 80000) * r1 + (coletavel - 250000) * r2;
 }
 
 export function simular(sim: IRSSim, opts: { tabela?: Tabela } = {}): IRSResultado {
@@ -338,7 +397,7 @@ export function simular(sim: IRSSim, opts: { tabela?: Tabela } = {}): IRSResulta
       // Espelha src/lib/fiscal.ts: justificação exigida = 15% do rendimento bruto;
       // justificado = despesas documentadas + dedução específica automática (4 587,09 €);
       // a parte não justificada acresce ao coletável. ⚠ Limiar/mecânica por validar (a confirmar).
-      if ((coefB === 0.75 || coefB === 0.35) && rb > LIMIAR_JUSTIFICACAO_15PCT) {
+      if (coefB === 0.75 || coefB === 0.35) {
         const exigido = rb * 0.15;
         const justificado = (+p.despesasCatB || 0) + DED_ESPECIFICA_CAT_A;
         if (justificado < exigido) atvColetavel += exigido - justificado;
@@ -377,11 +436,13 @@ export function simular(sim: IRSSim, opts: { tabela?: Tabela } = {}): IRSResulta
     const mvImob = +ra.maisValiasImobiliarias || 0;
     // Mais-valias imobiliárias: 50% do ganho é sempre englobado (residentes).
     rendGlobalBruto += mvImob * 0.50;
-    // Capitais e prediais: englobar (escalões) OU 28% liberatória.
-    if (ra.englobarCapitais) rendGlobalBruto += cap; else { impostoAutonomo += cap * 0.28; rendAutonomoNaoEnglobado += cap; }
-    if (ra.englobarPrediais) rendGlobalBruto += pred; else { impostoAutonomo += pred * 0.28; rendAutonomoNaoEnglobado += pred; }
+    // Capitais e prediais: englobar (escalões) OU taxa liberatória/autónoma,
+    // com redução regional de 30% nos Açores/Madeira (28% → 19,6%).
+    const fatorReg = REGIOES[sim.regiao || 'continente'] || 1;
+    if (ra.englobarCapitais) rendGlobalBruto += cap; else { impostoAutonomo += cap * 0.28 * fatorReg; rendAutonomoNaoEnglobado += cap; }
+    if (ra.englobarPrediais) rendGlobalBruto += pred; else { impostoAutonomo += pred * taxaPrediaisAutonoma(ra) * fatorReg; rendAutonomoNaoEnglobado += pred; }
     // Mais-valias mobiliárias: 28% autónoma (sem opção de englobamento neste motor).
-    impostoAutonomo += mvMob * 0.28;
+    impostoAutonomo += mvMob * 0.28 * fatorReg;
     rendAutonomoNaoEnglobado += mvMob;
   }
 
@@ -397,7 +458,8 @@ export function simular(sim: IRSSim, opts: { tabela?: Tabela } = {}): IRSResulta
   const importanciaApurada = escResult.imposto * qf;
   // Em tributação conjunta a taxa adicional de solidariedade é aplicada a
   // cada sujeito passivo; sem rendimentos individuais, divide-se o coletável.
-  const adicional = qf > 1 ? taxaAdicional(coletavel / qf) * qf : taxaAdicional(coletavel);
+  const regiaoSim = (sim.regiao || 'continente') as Regiao;
+  const adicional = qf > 1 ? taxaAdicional(coletavel / qf, regiaoSim) * qf : taxaAdicional(coletavel, regiaoSim);
 
   const coletaBrutaPreJovem = importanciaApurada + adicional;
 
@@ -418,6 +480,11 @@ export function simular(sim: IRSSim, opts: { tabela?: Tabela } = {}): IRSResulta
     dep0a3: +sim.dep0a3 || 0,
     dep4a6: +sim.dep4a6 || 0,
     pensoes: +sim.despesas?.pensoes || 0,
+    pprAplicado: +sim.despesas?.pprAplicado || 0,
+    pprIdade: +sim.despesas?.pprIdade || 0,
+    donativos: +sim.despesas?.donativos || 0,
+    jurosHabitacao: +sim.despesas?.jurosHabitacao || 0,
+    coleta: coletaTotal,
     cenario: sim.cenario,
     monoparental: (sim as { monoparental?: boolean }).monoparental,
   });
@@ -509,7 +576,7 @@ export function simular(sim: IRSSim, opts: { tabela?: Tabela } = {}): IRSResulta
   });
 
   if (impostoAutonomo > 0) {
-    linhas.push({ c: '—', l: 'Tributação autónoma (anexos E/F/G, 28%)', v: impostoAutonomo });
+    linhas.push({ c: '—', l: 'Tributação autónoma (anexos E/F/G)', v: impostoAutonomo });
   }
 
   if (pagamentosConta > 0) {
@@ -550,7 +617,7 @@ export interface IRSState {
   perdas: number;
   tabela: Tabela;
   agregado: SujeitoPassivo[];
-  despesas: { saude: number; educacao: number; habitacao: number; lares: number; gerais: number; pensoes: number };
+  despesas: Despesas;
   rendimentosAutonomos?: RendimentosAutonomos;
   // What-if (simulação rápida)
   wifRend: number;
@@ -596,8 +663,8 @@ export function defaultIRSState(): IRSState {
     agregado: [
       { relacao: 'Sujeito Passivo A', nome: '', rendTrabalho: 0, contribuicoes: 0, retencao: 0, atividade: 0, coefAtividade: 0.75, irsJovemAno: 0, pagamentosConta: 0, regimeCatB: 'simplificado', despesasCatB: 0, lucroCatBOrganizado: 0 },
     ],
-    despesas: { saude: 0, educacao: 0, habitacao: 0, lares: 0, gerais: 0, pensoes: 0 },
-    rendimentosAutonomos: { capitais: 0, prediais: 0, maisValiasMobiliarias: 0, maisValiasImobiliarias: 0, englobarCapitais: false, englobarPrediais: false },
+    despesas: { saude: 0, educacao: 0, habitacao: 0, lares: 0, gerais: 0, pensoes: 0, pprAplicado: 0, pprIdade: 0, donativos: 0, jurosHabitacao: 0 },
+    rendimentosAutonomos: { capitais: 0, prediais: 0, maisValiasMobiliarias: 0, maisValiasImobiliarias: 0, englobarCapitais: false, englobarPrediais: false, prediaisHabitacao: true },
     wifRend: 0,
     wifDep: 0,
     wifPpr: 0,

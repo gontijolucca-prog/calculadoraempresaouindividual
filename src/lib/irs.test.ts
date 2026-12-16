@@ -24,14 +24,14 @@ function simFrom(state: IRSState): IRSSim {
 }
 
 // ── Caso A: solteiro, só trabalho dependente 20 000 €, sem deduções ──
-// dedEsp = 4 587,09 ; coletável = 15 412,91 ; 3.º escalão (21,2%, parcela 959,22)
-// imposto = 15 412,91 × 0,212 − 959,22 = 2 308,32
+// dedEsp = 4 587,29 ; coletável = 15 412,71 ; 3.º escalão DL 212/2026 (20,7%, parcela 942,55)
+// imposto = 15 412,71 × 0,207 − 942,55 = 2 247,92
 {
   const st = defaultIRSState();
   st.agregado[0].rendTrabalho = 20000;
   const r = simular(simFrom(st));
-  approx('A: IRS apurado (20k, solteiro)', r.apurado, 2308.32);
-  approx('A: coleta líquida', r.coletaLiquida, 2308.32);
+  approx('A: IRS apurado (20k, solteiro)', r.apurado, 2247.92);
+  approx('A: coleta líquida', r.coletaLiquida, 2247.92);
   approx('A: escalão', r.escalao, 3, 0);
 }
 
@@ -41,19 +41,19 @@ function simFrom(state: IRSState): IRSSim {
   st.agregado[0].rendTrabalho = 20000;
   st.agregado[0].retencao = 2500;
   const r = simular(simFrom(st));
-  approx('B: apurado (reembolso negativo)', r.apurado, 2308.32 - 2500);
+  approx('B: apurado (reembolso negativo)', r.apurado, 2247.92 - 2500);
 }
 
 // ── Caso C: casal, tributação conjunta, cada um 20 000 € ──
-// rendGlobal 40 000 ; dedEsp 9 174,18 ; coletável 30 825,82 ; qf=2
-// baseTaxa = 15 412,91 → imposto/SP 2 308,32 ; × qf = 4 616,64
+// rendGlobal 40 000 ; dedEsp 9 174,58 ; coletável 30 825,42 ; qf=2
+// baseTaxa = 15 412,71 → imposto/SP 2 247,92 ; × qf = 4 495,84
 {
   const st = defaultIRSState();
   st.cenario = 'conjunto';
   st.agregado[0].rendTrabalho = 20000;
   st.agregado.push({ relacao: 'Sujeito Passivo B', nome: '', rendTrabalho: 20000, contribuicoes: 0, retencao: 0, atividade: 0, coefAtividade: 0.75, irsJovemAno: 0, pagamentosConta: 0 });
   const r = simular(simFrom(st));
-  approx('C: apurado (casal 20k+20k conjunto)', r.apurado, 4616.64);
+  approx('C: apurado (casal 20k+20k conjunto)', r.apurado, 4495.84);
 }
 
 // ── Caso D: rendimento muito baixo (10 000 €) abaixo do mínimo de existência ──
@@ -76,14 +76,14 @@ function simFrom(state: IRSState): IRSSim {
 }
 
 // ── Anexos E/F/G (Fase 2): tributação autónoma 28% e englobamento ──
-// Base: solteiro, trabalho 20 000 € → coleta 2 308,32 (caso A).
-// ── F: + capitais 10 000 € a 28% (autónoma) → 2308,32 + 2800 ──
+// Base: solteiro, trabalho 20 000 € → coleta 2 247,92 (caso A).
+// ── F: + capitais 10 000 € a 28% (autónoma) → 2247,92 + 2800 ──
 {
   const st = defaultIRSState();
   st.agregado[0].rendTrabalho = 20000;
   st.rendimentosAutonomos!.capitais = 10000;
   const r = simular(simFrom(st));
-  approx('F: capitais 28% (coleta + 2800)', r.coletaLiquida, 5108.32);
+  approx('F: capitais 28% (coleta + 2800)', r.coletaLiquida, 5047.92);
 }
 
 // ── G: capitais 10 000 € ENGLOBADOS (escalões) — diferente de 28% ──
@@ -93,16 +93,16 @@ function simFrom(state: IRSState): IRSSim {
   st.rendimentosAutonomos!.capitais = 10000;
   st.rendimentosAutonomos!.englobarCapitais = true;
   const r = simular(simFrom(st));
-  approx('G: capitais englobados', r.coletaLiquida, 4810.66);
+  approx('G: capitais englobados', r.coletaLiquida, 4700.27);
 }
 
-// ── H: mais-valias mobiliárias 5 000 € a 28% → 2308,32 + 1400 ──
+// ── H: mais-valias mobiliárias 5 000 € a 28% → 2247,92 + 1400 ──
 {
   const st = defaultIRSState();
   st.agregado[0].rendTrabalho = 20000;
   st.rendimentosAutonomos!.maisValiasMobiliarias = 5000;
   const r = simular(simFrom(st));
-  approx('H: mais-valias mobiliárias 28%', r.coletaLiquida, 3708.32);
+  approx('H: mais-valias mobiliárias 28%', r.coletaLiquida, 3647.92);
 }
 
 // ── I: mais-valias imobiliárias 10 000 € → 50% englobado ──
@@ -111,7 +111,7 @@ function simFrom(state: IRSState): IRSSim {
   st.agregado[0].rendTrabalho = 20000;
   st.rendimentosAutonomos!.maisValiasImobiliarias = 10000;
   const r = simular(simFrom(st));
-  approx('I: mais-valias imobiliárias (50% englobado)', r.coletaLiquida, 3442.98);
+  approx('I: mais-valias imobiliárias (50% englobado)', r.coletaLiquida, 3357.60);
 }
 
 // ── Categoria B / Anexo B (regime simplificado + organizado) ──
@@ -135,7 +135,7 @@ function simFrom(state: IRSState): IRSSim {
   st.agregado[0].atividade = 40000;
   st.agregado[0].coefAtividade = 0.75;
   const r = simular(simFrom(st));
-  approx('K: Cat B regra dos 15% sem despesas', r.coletaLiquida, 6753.27);
+  approx('K: Cat B regra dos 15% sem despesas', r.coletaLiquida, 6616.91);
 }
 
 // ── L: igual ao K mas com 6 000 € de despesas documentadas → acréscimo anulado ──
@@ -146,7 +146,7 @@ function simFrom(state: IRSState): IRSSim {
   st.agregado[0].coefAtividade = 0.75;
   st.agregado[0].despesasCatB = 6000;
   const r = simular(simFrom(st));
-  approx('L: Cat B com despesas (acréscimo anulado)', r.coletaLiquida, 6260.16);
+  approx('L: Cat B com despesas (acréscimo anulado)', r.coletaLiquida, 6128.04);
 }
 
 // ── M: IRS Jovem ano 1 aplicado à Cat B (20 000 × 0,75 = 15 000, isento 100%) → 0 ──
@@ -165,7 +165,49 @@ function simFrom(state: IRSState): IRSSim {
   st.agregado[0].regimeCatB = 'organizado';
   st.agregado[0].lucroCatBOrganizado = 25000;
   const r = simular(simFrom(st));
-  approx('N: contabilidade organizada (lucro real)', r.coletaLiquida, 4682.24);
+  approx('N: contabilidade organizada (lucro real)', r.coletaLiquida, 4573.92);
+}
+
+// ── O: escalões DL 212/2026 no limite do 3.º escalão (17 838 € coletável → 2 749,92) ──
+{
+  const st = defaultIRSState();
+  st.agregado[0].rendTrabalho = 17838 + 4587.29;
+  const r = simular(simFrom(st));
+  approx('O: DL212 limite 3.º escalão', r.coletaLiquida, 2749.92);
+}
+
+// ── P: Açores −30% (DLR 2/99/A art. 4.º) — mesma coleta do continente × 0,70 ──
+{
+  const st = defaultIRSState();
+  st.regiao = 'acores';
+  st.agregado[0].rendTrabalho = 20000;
+  const r = simular(simFrom(st));
+  approx('P: Açores 20k × 0,70', r.coletaLiquida, 2247.92 * 0.7);
+}
+
+// ── Q: prediais por duração do contrato (art. 72.º) — só rendas, 10 000 € ──
+{
+  const base = () => { const st = defaultIRSState(); st.rendimentosAutonomos!.prediais = 10000; return st; };
+  let st = base(); st.rendimentosAutonomos!.prediaisAnos = 12;
+  approx('Q1: contrato 12 anos → 10%', simular(simFrom(st)).coletaLiquida, 1000);
+  st = base(); st.rendimentosAutonomos!.prediaisAnos = 25;
+  approx('Q2: contrato 25 anos → 5%', simular(simFrom(st)).coletaLiquida, 500);
+  st = base(); st.rendimentosAutonomos!.prediaisAnos = 7; st.rendimentosAutonomos!.prediaisRenovacoes = 2;
+  approx('Q3: 7 anos + 2 renovações → 11%', simular(simFrom(st)).coletaLiquida, 1100);
+  st = base(); st.rendimentosAutonomos!.prediaisHabitacao = false; st.rendimentosAutonomos!.prediaisAnos = 25;
+  approx('Q4: outros fins → 28% sem redução', simular(simFrom(st)).coletaLiquida, 2800);
+  st = base(); st.rendimentosAutonomos!.prediaisRendaModerada = true;
+  approx('Q5: renda moderada → 10%', simular(simFrom(st)).coletaLiquida, 1000);
+}
+
+// ── R: Anexo H — PPR por idade, donativos (limite 15% coleta), juros HPP (teto 296 €) ──
+{
+  const com = (d: Partial<IRSState['despesas']>) => { const st = defaultIRSState(); st.agregado[0].rendTrabalho = 20000; Object.assign(st.despesas, d); return simular(simFrom(st)).coletaLiquida; };
+  approx('R1: PPR <35 anos teto 400', com({ pprAplicado: 3000, pprIdade: 30 }), 2247.92 - 400);
+  approx('R2: PPR 45 anos teto 350', com({ pprAplicado: 3000, pprIdade: 45 }), 2247.92 - 350);
+  approx('R3: PPR ≥50 teto 300', com({ pprAplicado: 3000, pprIdade: 55 }), 2247.92 - 300);
+  approx('R4: donativos limite 15% coleta', com({ donativos: 10000 }), 2247.92 - 2247.92 * 0.15);
+  approx('R5: juros HPP teto 296', com({ jurosHabitacao: 4000 }), 2247.92 - 296);
 }
 
 if (fails) { console.error(`\n${fails} caso(s) FALHARAM`); process.exit(1); }

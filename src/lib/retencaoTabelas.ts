@@ -6,8 +6,12 @@
  *   https://info.portaldasfinancas.gov.pt/pt/apoio_contribuinte/tabela_ret_doclib/Documents/Tabelas_RF_Continente_2026.xlsx
  * Madeira: Despacho n.º 19/2026, de 20 de janeiro (JORAM, II Série, n.º 13, 4.º Supl.) — AT-RAM,
  *   verificado contra o PDF oficial (76 amostras).
- * Açores: tabelas 2026 não localizadas em fonte oficial à data de 11/06/2026 — null
- *   (o motor aplica estimativa sinalizada na UI). Flag para validação do contabilista.
+ * Açores: Despacho n.º 1179/2026, de 27 de janeiro (DR 2.ª série n.º 23, 03/02/2026),
+ *   via Circular AT n.º 3/2026 — Tabelas I–VII extraídas do PDF oficial e validadas
+ *   contra a coluna "taxa efetiva no limite" (só a Tabela VII/6916 diverge 0,2 p.p.
+ *   nessa coluna informativa; os valores operativos conferem).
+ *   Nota: as tabelas de nov/2026 foram ajustadas (Despacho 12610-A/2026) na sequência
+ *   do DL 212/2026 — o simulador mensal usa as tabelas de janeiro, como no Continente.
  *
  * Modelo (em vigor desde jul/2023): retenção = R × taxaMarginalMáxima − parcela − parcelaDep × n.º dependentes,
  * arredondada por defeito à unidade de euro inferior; negativa → 0.
@@ -200,8 +204,84 @@ export const TABELAS_RF_MADEIRA_2026: TabelaRetencao[] = [
   ] },
 ];
 
-// Açores 2026: sem fonte oficial localizada — null ativa o modo estimativa no motor.
-export const TABELAS_RF_ACORES_2026: TabelaRetencao[] | null = null;
+// Açores 2026 — Despacho n.º 1179/2026 (Circular AT n.º 3/2026). GERADO do PDF — não editar à mão.
+export const TABELAS_RF_ACORES_2026: TabelaRetencao[] = [
+  { id: 'I', descricao: 'Não casado sem dependentes ou casado dois titulares', linhas: [
+    { ate: 966, taxa: 0.0, parcela: 0.0, parcelaDep: 0 },
+    { ate: 1042, taxa: 0.0875, parcela: { coef: 0.0875, mult: 2.6, ref: 1337.54 }, parcelaDep: 21.43 },
+    { ate: 1108, taxa: 0.1099, parcela: { coef: 0.1099, mult: 1.35, ref: 1652.49 }, parcelaDep: 21.43 },
+    { ate: 1154, taxa: 0.1099, parcela: 80.79, parcelaDep: 21.43 },
+    { ate: 1212, taxa: 0.1484, parcela: 125.22, parcelaDep: 21.43 },
+    { ate: 1819, taxa: 0.1687, parcela: 149.83, parcelaDep: 21.43 },
+    { ate: 2119, taxa: 0.2177, parcela: 238.97, parcelaDep: 21.43 },
+    { ate: 2499, taxa: 0.2443, parcela: 295.34, parcelaDep: 21.43 },
+    { ate: 3305, taxa: 0.2685, parcela: 355.82, parcelaDep: 21.43 },
+    { ate: 5547, taxa: 0.2779, parcela: 386.89, parcelaDep: 21.43 },
+    { ate: 20221, taxa: 0.3146, parcela: 590.47, parcelaDep: 21.43 },
+    { ate: null, taxa: 0.3302, parcela: 905.92, parcelaDep: 21.43 },
+  ] },
+  { id: 'II', descricao: 'Não casado com um ou mais dependentes', linhas: [
+    { ate: 966, taxa: 0.0, parcela: 0.0, parcelaDep: 0 },
+    { ate: 1042, taxa: 0.0875, parcela: { coef: 0.0875, mult: 2.6, ref: 1337.54 }, parcelaDep: 34.29 },
+    { ate: 1108, taxa: 0.1099, parcela: { coef: 0.1099, mult: 1.35, ref: 1652.49 }, parcelaDep: 34.29 },
+    { ate: 1154, taxa: 0.1099, parcela: 80.79, parcelaDep: 34.29 },
+    { ate: 1212, taxa: 0.1484, parcela: 125.22, parcelaDep: 34.29 },
+    { ate: 1819, taxa: 0.1687, parcela: 149.83, parcelaDep: 34.29 },
+    { ate: 2119, taxa: 0.2177, parcela: 238.97, parcelaDep: 34.29 },
+    { ate: 2499, taxa: 0.2443, parcela: 295.34, parcelaDep: 34.29 },
+    { ate: 3305, taxa: 0.2685, parcela: 355.82, parcelaDep: 34.29 },
+    { ate: 5547, taxa: 0.2779, parcela: 386.89, parcelaDep: 34.29 },
+    { ate: 20221, taxa: 0.3146, parcela: 590.47, parcelaDep: 34.29 },
+    { ate: null, taxa: 0.3302, parcela: 905.92, parcelaDep: 34.29 },
+  ] },
+  { id: 'III', descricao: 'Casado, único titular', linhas: [
+    { ate: 1226, taxa: 0.0, parcela: 0.0, parcelaDep: 0 },
+    { ate: 1267, taxa: 0.0728, parcela: 89.26, parcelaDep: 42.86 },
+    { ate: 1602, taxa: 0.0964, parcela: 119.17, parcelaDep: 42.86 },
+    { ate: 1962, taxa: 0.1099, parcela: 140.8, parcelaDep: 42.86 },
+    { ate: 2240, taxa: 0.1357, parcela: 191.42, parcelaDep: 42.86 },
+    { ate: 2900, taxa: 0.1594, parcela: 244.51, parcelaDep: 42.86 },
+    { ate: 3389, taxa: 0.1799, parcela: 303.96, parcelaDep: 42.86 },
+    { ate: 5965, taxa: 0.2017, parcela: 377.85, parcelaDep: 42.86 },
+    { ate: 20265, taxa: 0.271, parcela: 791.23, parcelaDep: 42.86 },
+    { ate: null, taxa: 0.3302, parcela: 1990.92, parcelaDep: 42.86 },
+  ] },
+  { id: 'IV', descricao: 'Não casado ou casado dois titulares sem dependentes - Pessoa com deficiência', linhas: [
+    { ate: 2119, taxa: 0.0, parcela: 0.0, parcelaDep: 0 },
+    { ate: 2492, taxa: 0.2177, parcela: 464.51, parcelaDep: 0 },
+    { ate: 2748, taxa: 0.2443, parcela: 530.8, parcelaDep: 0 },
+    { ate: 3012, taxa: 0.2685, parcela: 597.31, parcelaDep: 0 },
+    { ate: 4883, taxa: 0.2779, parcela: 625.63, parcelaDep: 0 },
+    { ate: 20468, taxa: 0.3102, parcela: 783.36, parcelaDep: 0 },
+    { ate: null, taxa: 0.3255, parcela: 1096.53, parcelaDep: 0 },
+  ] },
+  { id: 'V', descricao: 'Não casado com um ou mais dependentes - Pessoa com deficiência', linhas: [
+    { ate: 2339, taxa: 0.0, parcela: 0.0, parcelaDep: 0 },
+    { ate: 2488, taxa: 0.2177, parcela: 511.64, parcelaDep: 42.86 },
+    { ate: 3479, taxa: 0.2443, parcela: 577.83, parcelaDep: 42.86 },
+    { ate: 3728, taxa: 0.2685, parcela: 662.03, parcelaDep: 42.86 },
+    { ate: 6687, taxa: 0.2779, parcela: 697.08, parcelaDep: 42.86 },
+    { ate: 20468, taxa: 0.3102, parcela: 913.08, parcelaDep: 42.86 },
+    { ate: null, taxa: 0.3255, parcela: 1226.25, parcelaDep: 42.86 },
+  ] },
+  { id: 'VI', descricao: 'Casado dois titulares, com um ou mais dependentes - Pessoa com deficiência', linhas: [
+    { ate: 2143, taxa: 0.0, parcela: 0.0, parcelaDep: 0 },
+    { ate: 2790, taxa: 0.1687, parcela: 363.67, parcelaDep: 21.43 },
+    { ate: 3215, taxa: 0.2177, parcela: 500.38, parcelaDep: 21.43 },
+    { ate: 3479, taxa: 0.2443, parcela: 585.9, parcelaDep: 21.43 },
+    { ate: 5915, taxa: 0.2685, parcela: 670.1, parcelaDep: 21.43 },
+    { ate: 6687, taxa: 0.2779, parcela: 725.71, parcelaDep: 21.43 },
+    { ate: 20468, taxa: 0.3102, parcela: 941.71, parcelaDep: 21.43 },
+    { ate: null, taxa: 0.3255, parcela: 1254.88, parcelaDep: 21.43 },
+  ] },
+  { id: 'VII', descricao: 'Casado, único titular - Pessoa com deficiência', linhas: [
+    { ate: 2897, taxa: 0.0, parcela: 0.0, parcelaDep: 0 },
+    { ate: 4503, taxa: 0.1594, parcela: 461.79, parcelaDep: 42.86 },
+    { ate: 6818, taxa: 0.1799, parcela: 554.11, parcelaDep: 42.86 },
+    { ate: 6916, taxa: 0.2017, parcela: 702.75, parcelaDep: 42.86 },
+    { ate: 20468, taxa: 0.2926, parcela: 1331.42, parcelaDep: 42.86 },
+    { ate: null, taxa: 0.3255, parcela: 2004.82, parcelaDep: 42.86 },
+  ] },];
 
 export const TABELAS_RF_2026: Record<RegiaoRF, TabelaRetencao[] | null> = {
   continente: TABELAS_RF_CONTINENTE_2026,

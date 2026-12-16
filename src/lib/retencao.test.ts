@@ -2,6 +2,7 @@
 // Valores calculados À MÃO a partir das tabelas oficiais verificadas:
 //  - Continente: XLSX oficial do Portal das Finanças (Despacho SEAF de 05/01/2026)
 //  - Madeira: Despacho n.º 19/2026 AT-RAM (verificado contra o PDF oficial)
+//  - Açores: Despacho n.º 1179/2026 (Circular AT n.º 3/2026, PDF oficial)
 // Fórmula: R × taxa − parcela (− parcela×dependentes), arredondada por defeito ao euro.
 
 import { calcRetencaoMensal, calcRetencaoSubsidio, calcRetencaoDuodecimos, tabelaAplicavel } from './retencao';
@@ -65,11 +66,16 @@ eq('MAD €1000 (parcela variável)', calcRetencaoMensal({ ...base, remuneracao:
 eq('MAD €3000 casado 1tit 1dep', calcRetencaoMensal({ ...base, remuneracao: 3000, situacao: 'casado_1titular', nrDependentes: 1, regiao: 'madeira' }).retencao, 177);
 eq('MAD oficial = true', calcRetencaoMensal({ ...base, remuneracao: 1500, regiao: 'madeira' }).oficial, true);
 
-// ── Açores: SEM tabelas oficiais localizadas → estimativa sinalizada ──
+// ── Açores: tabelas oficiais (Despacho n.º 1179/2026) ──
+// €1.500 Tabela I: escalão até 1819 → 1500×0,1687 − 149,83 = 103,22 → 103
 const az = calcRetencaoMensal({ ...base, remuneracao: 1500, regiao: 'acores' });
-eq('AÇO €1500 estimativa (168×0,80)', az.retencao, 134);
-eq('AÇO oficial = false', az.oficial, false);
-eq('AÇO tabelaId = null', az.tabelaId, null);
+eq('AÇO €1500 solteiro (oficial)', az.retencao, 103);
+eq('AÇO oficial = true', az.oficial, true);
+eq('AÇO tabelaId = I', az.tabelaId, 'I');
+// €3.000 Tabela I: até 3305 → 3000×0,2685 − 355,82 = 449,68 → 449
+eq('AÇO €3000 solteiro', calcRetencaoMensal({ ...base, remuneracao: 3000, regiao: 'acores' }).retencao, 449);
+// €1.500 casado 1 titular Tabela III: até 1602 → 1500×0,0964 − 119,17 = 25,43 → 25
+eq('AÇO €1500 casado 1tit', calcRetencaoMensal({ ...base, remuneracao: 1500, situacao: 'casado_1titular', regiao: 'acores' }).retencao, 25);
 
 // ── Subsídios e duodécimos ──
 // retenção autónoma do subsídio = mesma tabela sobre o valor do subsídio

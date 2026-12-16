@@ -19,6 +19,7 @@ import {
   type SujeitoPassivo,
   type Cenario,
   type Regiao,
+  type RendimentosAutonomos,
 } from './lib/irs';
 
 interface Props {
@@ -40,8 +41,8 @@ export default function IRSSimulator({ initialState, onStateChange }: Props) {
   React.useEffect(() => { if (!ready) setSimulated(false); }, [ready]);
   const set = (u: Partial<IRSState>) => onStateChange({ ...s, ...u });
   const setDespesa = (k: keyof IRSState['despesas'], v: number) => onStateChange({ ...s, despesas: { ...s.despesas, [k]: v } });
-  const ra0 = { capitais: 0, prediais: 0, maisValiasMobiliarias: 0, maisValiasImobiliarias: 0, englobarCapitais: false, englobarPrediais: false };
-  const setRA = (k: keyof typeof ra0, v: number | boolean) => onStateChange({ ...s, rendimentosAutonomos: { ...ra0, ...s.rendimentosAutonomos, [k]: v } });
+  const ra0: RendimentosAutonomos = { capitais: 0, prediais: 0, maisValiasMobiliarias: 0, maisValiasImobiliarias: 0, englobarCapitais: false, englobarPrediais: false, prediaisHabitacao: true };
+  const setRA = (k: keyof RendimentosAutonomos, v: number | boolean) => onStateChange({ ...s, rendimentosAutonomos: { ...ra0, ...s.rendimentosAutonomos, [k]: v } });
   const setPessoa = (i: number, u: Partial<SujeitoPassivo>) => {
     const ag = s.agregado.map((p, idx) => (idx === i ? { ...p, ...u } : p));
     onStateChange({ ...s, agregado: ag });
@@ -203,7 +204,7 @@ export default function IRSSimulator({ initialState, onStateChange }: Props) {
                       </select>
                     </div>
                     <div className="col-span-2">
-                      <label className={labelCls}>Despesas documentadas Cat. B (€) <Tip>Acima de 27 360 € de rendimento e nos coeficientes 0,75/0,35, a lei exige justificar 15% do rendimento com despesas. A parte não justificada acresce ao imposto (art. 31.º n.13). Regra/limiar a confirmar.</Tip></label>
+                      <label className={labelCls}>Despesas documentadas Cat. B (€) <Tip>Nos coeficientes 0,75/0,35, a lei exige justificar 15% do rendimento bruto com despesas (a dedução específica de 4 587,09 € já conta). A parte não justificada acresce ao rendimento (art. 31.º n.13). Não há limite de rendimento na lei — para rendimentos baixos a dedução específica chega.</Tip></label>
                       <input type="number" step="0.01" className={inputCls} value={p.despesasCatB || ''} onChange={(e) => setPessoa(i, { despesasCatB: parseFloat(e.target.value) || 0 })} />
                       <p className="text-[10px] font-[500] text-amber-600 mt-1">Só conta para a regra dos 15% acima de 27 360 €. A validar com a contabilista.</p>
                     </div>
@@ -240,6 +241,26 @@ export default function IRSSimulator({ initialState, onStateChange }: Props) {
                 <p className="text-[10px] font-[500] text-[#94A3B8] mt-1">{help}</p>
               </div>
             ))}
+            <div>
+              <label className={labelCls}>PPR aplicado no ano (€)</label>
+              <input type="number" step="0.01" className={inputCls} value={s.despesas.pprAplicado || ''} onChange={(e) => setDespesa('pprAplicado', parseFloat(e.target.value) || 0)} />
+              <p className="text-[10px] font-[500] text-[#94A3B8] mt-1">20% até 400/350/300 € conforme a idade</p>
+            </div>
+            <div>
+              <label className={labelCls}>Idade a 1 de janeiro (PPR)</label>
+              <input type="number" step="1" min="0" className={inputCls} value={s.despesas.pprIdade || ''} onChange={(e) => setDespesa('pprIdade', parseFloat(e.target.value) || 0)} />
+              <p className="text-[10px] font-[500] text-[#94A3B8] mt-1">Teto: &lt;35 anos 400 € · 35–49: 350 € · ≥50: 300 €</p>
+            </div>
+            <div>
+              <label className={labelCls}>Donativos (€)</label>
+              <input type="number" step="0.01" className={inputCls} value={s.despesas.donativos || ''} onChange={(e) => setDespesa('donativos', parseFloat(e.target.value) || 0)} />
+              <p className="text-[10px] font-[500] text-[#94A3B8] mt-1">25% até 15% da coleta</p>
+            </div>
+            <div>
+              <label className={labelCls}>Juros habitação própria (€)</label>
+              <input type="number" step="0.01" className={inputCls} value={s.despesas.jurosHabitacao || ''} onChange={(e) => setDespesa('jurosHabitacao', parseFloat(e.target.value) || 0)} />
+              <p className="text-[10px] font-[500] text-[#94A3B8] mt-1">15% até 296 € (contratos até 2011)</p>
+            </div>
           </div>
         </section>
 
@@ -258,8 +279,22 @@ export default function IRSSimulator({ initialState, onStateChange }: Props) {
               <label className={labelCls}>Prediais — rendas líquidas (€)</label>
               <input type="number" step="0.01" className={inputCls} value={s.rendimentosAutonomos?.prediais || ''} onChange={(e) => setRA('prediais', parseFloat(e.target.value) || 0)} />
               <label className="flex items-center gap-1.5 text-[10px] font-[600] text-[#64748B] mt-1 cursor-pointer">
-                <input type="checkbox" checked={!!s.rendimentosAutonomos?.englobarPrediais} onChange={(e) => setRA('englobarPrediais', e.target.checked)} /> Englobar (em vez de 28%)
+                <input type="checkbox" checked={!!s.rendimentosAutonomos?.englobarPrediais} onChange={(e) => setRA('englobarPrediais', e.target.checked)} /> Englobar (em vez da taxa autónoma)
               </label>
+              <label className="flex items-center gap-1.5 text-[10px] font-[600] text-[#64748B] mt-1 cursor-pointer">
+                <input type="checkbox" checked={s.rendimentosAutonomos?.prediaisHabitacao !== false} onChange={(e) => setRA('prediaisHabitacao', e.target.checked)} /> Habitação permanente (25%; outros fins 28%)
+              </label>
+              <label className="flex items-center gap-1.5 text-[10px] font-[600] text-[#64748B] mt-1 cursor-pointer">
+                <input type="checkbox" checked={!!s.rendimentosAutonomos?.prediaisRendaModerada} onChange={(e) => setRA('prediaisRendaModerada', e.target.checked)} /> Renda moderada ≤ 2 300 €/mês (taxa mín. 10%)
+              </label>
+            </div>
+            <div>
+              <label className={labelCls}>Duração do contrato de arrendamento (anos)</label>
+              <input type="number" step="0.5" min="0" className={inputCls} value={s.rendimentosAutonomos?.prediaisAnos || ''} onChange={(e) => setRA('prediaisAnos', parseFloat(e.target.value) || 0)} />
+              <p className="text-[10px] font-[500] text-[#94A3B8] mt-1">5–&lt;10 anos: −10 p.p. · 10–&lt;20: −15 p.p. · ≥20: −20 p.p.</p>
+              <label className={labelCls}>Renovações com igual duração (n.º)</label>
+              <input type="number" step="1" min="0" className={inputCls} value={s.rendimentosAutonomos?.prediaisRenovacoes || ''} onChange={(e) => setRA('prediaisRenovacoes', parseFloat(e.target.value) || 0)} />
+              <p className="text-[10px] font-[500] text-[#94A3B8] mt-1">Só no escalão 5–&lt;10 anos: −2 p.p. por renovação (máx. −10)</p>
             </div>
             <div>
               <label className={labelCls}>Mais-valias mobiliárias (€)</label>
@@ -272,7 +307,7 @@ export default function IRSSimulator({ initialState, onStateChange }: Props) {
               <p className="text-[10px] font-[500] text-[#94A3B8] mt-1">50% do ganho englobado (residentes)</p>
             </div>
           </div>
-          <p className="text-[10px] font-[500] text-amber-600">Taxas-base. Casos especiais (rendas de contratos longos, reinvestimento da habitação própria) ainda não modelados — a validar.</p>
+          <p className="text-[10px] font-[500] text-amber-600">Taxas autónomas com redução regional (Açores/Madeira −30%). Reinvestimento do ganho da habitação própria ainda não modelado.</p>
         </section>
 
         {/* Extras */}
