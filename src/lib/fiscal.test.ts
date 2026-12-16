@@ -62,7 +62,7 @@ const base: FiscalInput = {
   const r = compararEnquadramentos(base); // 50k serviços, custos 0
   approx('D: organizada custos considerados = 0', r.eniOrganizada.custosConsiderados, 0);
   approx('D: organizada rend. coletável = faturação (sem custos)', r.eniOrganizada.rendColetavel, 50000);
-  approx('D: organizada SS = SS do simplificado', r.eniOrganizada.ss, 7490);
+  approx('D: organizada SS (lucro 50k/12 × 25,2% × 12)', r.eniOrganizada.ss, 12600);
   check('D: sem custos documentados, simplificado bate organizada', r.eni.net > r.eniOrganizada.net);
   check('D: simplificado disponível até 200k', r.eniSimplificadoDisponivel);
   check('D: 50k sem avisos de elegibilidade', r.avisos.length === 0);

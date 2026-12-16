@@ -256,6 +256,8 @@ function deducoesColeta(d: {
   jurosHabitacao?: number;
   /** coleta antes das deduções — limite de 15% para os donativos (EBF art. 63.º) */
   coleta?: number;
+  /** rendimento coletável após o divisor do agregado (art. 69.º) — limite global art. 78.º n.º 7 */
+  rcAposDivisor?: number;
   cenario?: Cenario;
   monoparental?: boolean;
 }): DeducoesColeta {
@@ -315,7 +317,22 @@ function deducoesColeta(d: {
   //  Juros de habitação própria (art. 78.º-E n.º 1 b)): 15%, teto 296 €
   //    (contratos celebrados até 31/12/2011).
   const dJurosHab = Math.min((d.jurosHabitacao || 0) * 0.15, 296);
-  const total = dSaude + dEducacao + dHabitacao + dLares + dGerais + dDependentes + dPensoes + dPpr + dDonativos + dJurosHab;
+  // Limite global (art. 78.º n.os 7–8): soma das deduções das alíneas c)–h), k) e m)
+  // limitada (sem limite ≤ 1.º escalão; fórmula 2 500→1 000 € até 80 000 €; 1 000 €
+  // acima; +5% por dependente em agregados com ≥3). Despesas gerais (b) e
+  // dependentes (a) ficam fora do limite. Exigência de fatura (g) e trabalho
+  // doméstico (m) não são modeladas — o subconjunto é o das parcelas acima.
+  const subsetGlobal = dSaude + dEducacao + dHabitacao + dJurosHab + dPensoes + dLares + dPpr + dDonativos;
+  const rcDiv = d.rcAposDivisor;
+  let limiteGlobal = Infinity;
+  if (rcDiv !== undefined) {
+    if (rcDiv > 80000) limiteGlobal = 1000;
+    else if (rcDiv > 8342) limiteGlobal = 1000 + 1500 * ((80000 - rcDiv) / (80000 - 8342));
+    const nDepTot = d.dependentes || 0;
+    if (nDepTot >= 3 && limiteGlobal !== Infinity) limiteGlobal *= 1 + 0.05 * nDepTot;
+  }
+  const subsetLimitado = Math.min(subsetGlobal, limiteGlobal);
+  const total = dGerais + dDependentes + subsetLimitado;
   return {
     saude: dSaude,
     educacao: dEducacao,
@@ -485,6 +502,7 @@ export function simular(sim: IRSSim, opts: { tabela?: Tabela } = {}): IRSResulta
     donativos: +sim.despesas?.donativos || 0,
     jurosHabitacao: +sim.despesas?.jurosHabitacao || 0,
     coleta: coletaTotal,
+    rcAposDivisor: coletavel / qf,
     cenario: sim.cenario,
     monoparental: (sim as { monoparental?: boolean }).monoparental,
   });

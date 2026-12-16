@@ -106,7 +106,7 @@ export function calcTAVeiculo(v: ViaturaRow, agravamento: boolean): number {
   const b = TA_BRACKETS.find(x => v.custoHistorico < x.max) ?? TA_BRACKETS.at(-1)!;
   let rate = 0;
   if      (v.combustivel === 'eletrico')    rate = v.custoHistorico <= 62_500 ? 0 : b.eletrico;
-  else if (v.combustivel === 'plug_in_5050') rate = b.plug5050;
+  else if (v.combustivel === 'plug_in_5050' || v.combustivel === 'plug_in_6ebis') rate = b.plug5050; // 6e-bis ≤80 g/km: art. 88.º n.º 18 (OE 2026)
   else if (v.combustivel === 'plug_in')     rate = b.conv; // sem certificado 50/50 não há taxa reduzida
   else if (v.combustivel === 'gnv')          rate = b.gnv;
   else                                       rate = b.conv; // convencional or plug_in

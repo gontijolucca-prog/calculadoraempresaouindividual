@@ -90,7 +90,8 @@ approx('C: SS independente (70% serviços + 20% vendas × 21,4%)', ssIndependent
 
   const eniO = r.cenarios.find(c => c.rendimento === 'eni-organizada' && c.iva === 'trimestral')!;
   const irsOrg = Math.max(0, calculateIRS(58200));
-  approx('E: ENI organizada — disponível', eniO.disponivel, 100000 - 40000 - 1800 - 8560 - irsOrg);
+  // SS organizada: lucro 58 200/12 = 4 850 base × 25,2% × 12 = 14 666,40
+  approx('E: ENI organizada — disponível', eniO.disponivel, 100000 - 40000 - 1800 - 14666.40 - irsOrg);
 
   const socN = r.cenarios.find(c => c.rendimento === 'soc-irc-normal' && c.iva === 'trimestral')!;
   approx('E: sociedade — SS total MOE (23,75% + 11% de 21k)', socN.ss, 7297.5);

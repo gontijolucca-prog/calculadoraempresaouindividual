@@ -1,6 +1,6 @@
 export type Regime = 'geral' | 'madeira' | 'acores' | 'interioridade' | 'startup';
 export type Territorio = 'continental' | 'madeira' | 'acores';
-export type FuelType = 'convencional' | 'plug_in' | 'plug_in_5050' | 'gnv' | 'eletrico';
+export type FuelType = 'convencional' | 'plug_in' | 'plug_in_5050' | 'plug_in_6ebis' | 'gnv' | 'eletrico';
 
 export interface ViaturaRow {
   id: string;
@@ -163,7 +163,8 @@ export interface PreviSaState {
   ppcReavaliadoEm: number;  // timestamp da última reavaliação (audit)
   ppcLimitarValor: number;  // valor limitado do 3.º PPC após reavaliação (0 = usar normal)
   // ── Derrama Municipal ────────────────────────────────────────────
-  taxaDerramaMunicipal: number; // % (ex: 0.015 = 1,5%)
+  taxaDerramaMunicipal: number; // fração (ex: 0.015 = 1,5%)
+  concelho?: string; // p/ sugestão automática da taxa (tabela 2025)
   // ── Validação RETGS / capital / métodos indiretos (CIRC) ─────────
   retgsAtiva: boolean;            // Regime especial tributação grupos sociedades (art 71.º)
   variacaoCapital50: boolean;     // >50% alteração capital social / direitos voto (aviso AT)
@@ -233,6 +234,7 @@ export function defaultPreviSaState(): PreviSaState {
     ppcPrestacaoAno: 0, ppcPago1: false, ppcPago2: false, ppcIrcEstimado: 0, ppcReavaliadoEm: 0, ppcLimitarValor: 0,
     // Derrama Municipal
     taxaDerramaMunicipal: 0,
+    concelho: '',
     // Validação
     retgsAtiva: false, variacaoCapital50: false, metodosIndiretos: false, atividadesIsentas: false,
   };

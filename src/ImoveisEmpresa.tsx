@@ -44,8 +44,9 @@ export default function ImoveisEmpresa({ initialState, onStateChange, profile }:
 
     // Imposto de Selo na entrada em espécie
     const impostoSelo = s.valorImovel * 0.008;
-    // IMT na entrada em espécie (prédio urbano outros fins)
-    const imtResult = calcIMT(s.valorImovel, 'urbano_outros', 'continente', false, 99);
+    // IMT na entrada em espécie: habitação usa os escalões de habitação
+    // (Tabela III); comercial/misto usa a taxa plana de prédio urbano.
+    const imtResult = calcIMT(s.valorImovel, s.tipoUso === 'habitacao' ? 'habitacao' : 'urbano_outros', 'continente', false, 99);
     const escritura = s.valorImovel * 0.007;
     const custoInicialEspecies = impostoSelo + imtResult.imt + escritura;
 

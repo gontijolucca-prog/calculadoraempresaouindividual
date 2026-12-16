@@ -83,6 +83,10 @@ const base: FinanciamentoInput = {
   is('E: fatura não discriminada = 0', ivaRendaDedutivel({ ...passageiros, activity: 'tvde' }, false), 0);
   is('E: TVDE recupera', ivaRendaDedutivel({ ...passageiros, activity: 'tvde' }, true), 1);
   is('E: comercial recupera', ivaRendaDedutivel({ ...passageiros, category: 'comercial' }, true), 1);
+  is('E2: elétrico ≤62,5k recupera renda', ivaRendaDedutivel({ ...passageiros, engineType: 'electric', price: 40000 }, true), 1);
+  is('E2: elétrico >62,5k não recupera', ivaRendaDedutivel({ ...passageiros, engineType: 'electric', price: 70000 }, true), 0);
+  is('E2: PHEV conforme ≤50k recupera', ivaRendaDedutivel({ ...passageiros, engineType: 'phev', phevCompliant: true, price: 40000 }, true), 1);
+  is('E2: GNV ≤37,5k recupera 50%', ivaRendaDedutivel({ ...passageiros, engineType: 'cng', price: 30000 }, true), 0.5);
 }
 
 // ── F: sem preço não rebenta

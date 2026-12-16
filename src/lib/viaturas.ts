@@ -52,7 +52,7 @@ export function calcViatura(s: ViaturaInput): ViaturaResult {
   const { category, engineType, price, ivaRegime, activity, maintenanceCost, insuranceCost, fuelCost, exemptTA, phevCompliant: phevCompliantRaw, co2Emissions, autonomiaEletrica, euro6eBis, rentingDiscriminada, regimeTributario, usoPercentagem } = s;
   const regime: RegimeTributario = regimeTributario === 'irs' ? 'irs' : 'irc';
   // PHEV Euro 6e-bis 2026: <50g +50km OU (<80g + Euro6e-bis)
-  const phevAuto = co2Emissions != null && autonomiaEletrica != null ? ((co2Emissions < 50 && autonomiaEletrica >= 50) || !!(euro6eBis && co2Emissions < 80)) : undefined;
+  const phevAuto = co2Emissions != null && autonomiaEletrica != null ? ((co2Emissions < 50 && autonomiaEletrica >= 50) || !!(euro6eBis && co2Emissions <= 80)) : undefined;
   const phevCompliant = phevAuto ?? phevCompliantRaw;
   const isGnv = engineType === 'cng';
   const isMoto = category === 'moto';

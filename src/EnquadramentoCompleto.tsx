@@ -56,7 +56,7 @@ export default function EnquadramentoCompleto({ value, onChange, onVoltar, saftP
         onChange={e => setRend(k, numInput(e.target.value))} className={inputCls} />
     </label>
   );
-  const Bool = ({ label, k }: { label: string; k: 'microentidade' | 'revisaoLegalContas' | 'renunciouSimplificado3Anos' | 'beneficioJovem' | 'transparenciaFiscal' | 'dividendosEnglobados' | 'temOperacoesIntracomunitarias' | 'autoliquidacaoIVA' }) => (
+  const Bool = ({ label, k }: { label: string; k: 'microentidade' | 'revisaoLegalContas' | 'renunciouSimplificado3Anos' | 'beneficioJovem' | 'transparenciaFiscal' | 'dividendosEnglobados' | 'temOperacoesIntracomunitarias' | 'autoliquidacaoIVA' | 'regimeCaixaIva' }) => (
     <label className="flex items-center gap-2 text-[12.5px] font-[600] text-slate-700 cursor-pointer">
       <input type="checkbox" checked={!!input[k]} onChange={e => set({ [k]: e.target.checked })} className="w-4 h-4 accent-[var(--accent)]" />
       {label}
@@ -188,6 +188,7 @@ export default function EnquadramentoCompleto({ value, onChange, onVoltar, saftP
           </div>
           <div className="mt-3 space-y-1.5">
             <Bool label="Autoliquidação de IVA na construção (subempreitadas)" k="autoliquidacaoIVA" />
+            <Bool label="Regime de caixa do IVA (art. 111.º — IVA só na receção)" k="regimeCaixaIva" />
             <Bool label="Operações intracomunitárias / exportações" k="temOperacoesIntracomunitarias" />
           </div>
         </div>

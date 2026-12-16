@@ -73,13 +73,25 @@ export function pmt(preco: number, entrada: number, tanPercent: number, meses: n
   return capitalFinanciado * r / (1 - 1 / fator);
 }
 
-/** IVA da renda (leasing/renting): 0% se a fatura não discriminar ou em ligeiros de passageiros. */
+/** IVA da renda (leasing/renting): 0% se a fatura não discriminar; nas restantes
+ *  categorias espelha as taxas da aquisição (CIVA art. 21.º) — elétrico ≤62 500 €
+ *  100%, PHEV conforme (≥50 km autonomia; <50 g ou 6e-bis ≤80 g) ≤50 000 € 100%,
+ *  GNV/GPL ≤37 500 € 50%. */
 export function ivaRendaDedutivel(input: ViaturaInput, rentingDiscriminada: boolean): number {
   if (!rentingDiscriminada) return 0;
   const activity = input.activity || 'other';
   if (['public_transport', 'rent_a_car', 'driving_school', 'tvde'].includes(activity)) return 1;
   if (input.category === 'comercial') return 1;
-  if (input.category === 'comercial_n1' || input.category === 'moto' || input.category === 'passageiros') return 0;
+  const preco = input.price || 0;
+  const et = input.engineType;
+  if (et === 'electric' || et === 'hydrogen') return preco <= 62500 ? 1 : 0;
+  if (et === 'phev') {
+    const auto = input.co2Emissions != null && input.autonomiaEletrica != null
+      ? ((input.co2Emissions < 50 && input.autonomiaEletrica >= 50) || !!(input.euro6eBis && input.co2Emissions <= 80))
+      : input.phevCompliant;
+    return auto && preco <= 50000 ? 1 : 0;
+  }
+  if (et === 'cng' || et === 'lpg') return preco <= 37500 ? 0.5 : 0;
   return 0;
 }
 

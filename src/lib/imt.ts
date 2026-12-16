@@ -44,14 +44,13 @@ const IMT_HPP_CONTINENTE: IMTEscalao[] = [
 // CIMT Art. 17.º, OE 2026 (atualização de 2% + alargamento da taxa 0% ao
 // 1.º escalão — fonte: LOE 2026 / EY Tax Alert).
 const IMT_HABITACAO_SECUNDARIA: IMTEscalao[] = [
-  // Tabela II do CIMT (habitação não permanente): 1% no 1.º escalão e
-  // deduções 1.063,46 € inferiores às da HPP. O limite superior do 5.º
-  // escalão é o mesmo da HPP (660.982 €).
+  // Tabela III do Ofício 40129/2026 (habitação não permanente): 1% no 1.º
+  // escalão; o 5.º escalão termina em 633 931 € (não 660 982 € da HPP).
   { limite: 106346,   taxa: 0.01,  deducao: 0 },
   { limite: 145470,   taxa: 0.02,  deducao: 1063.46 },
   { limite: 198347,   taxa: 0.05,  deducao: 5427.56 },
   { limite: 330539,   taxa: 0.07,  deducao: 9394.50 },
-  { limite: 660982,   taxa: 0.08,  deducao: 12699.89 },
+  { limite: 633931,   taxa: 0.08,  deducao: 12699.89 },
   { limite: 1150853,  taxa: 0.06,  deducao: null },
   { limite: Infinity, taxa: 0.075, deducao: null },
 ];

@@ -54,7 +54,8 @@ export const SS_RATE_EMPLOYEE = 0.11; // 11%
 export const WORK_INSURANCE_DEFAULT_RATE = 0.01; // 1%
 
 // Taxa de contribuição do Trabalhador por conta própria (ENI)
-export const SS_RATE_SELF_EMPLOYED = 0.214; // 21.4% - taxa oficial 2026
+export const SS_RATE_SELF_EMPLOYED = 0.214; // 21.4% - taxa oficial 2026 (trabalhador independente)
+export const SS_RATE_EMPRESARIO_INDIVIDUAL = 0.252; // 25,2% - empresário em nome individual / EIRL (contab. organizada)
 
 // Escalões IRS 2026 — Lei n.º 73-A/2025 (OE 2026), Art. 68º CIRS.
 // Cross-validado contra Economia e Finanças, Cofidis e Jornal de Negócios
@@ -220,7 +221,9 @@ export type TipoTicket = 'restaurante' | 'infancia' | 'educacao' | 'saude' | 'of
 
 /**
  * Fator de dedutibilidade IRC por tipo de ticket — CIRC Art. 43.º / Art. 23.º-A
- * restaurante : 60%   — limitação para subsídio de refeição (Art. 43.º n.º 2)
+ * restaurante : 100%  — subsídio de refeição é gasto com pessoal dedutível
+ *               integralmente (Art. 23.º CIRC); o acréscimo de 70% do cartão
+ *               é só o limite de isenção do trabalhador (TSU/IRS), não IRC.
  * infancia    : 140%  — majoração 40% para creches/pré-escolar (Art. 43.º n.º 9)
  * educacao    : 100%  — gasto dedutível normal (Art. 43.º n.º 1)
  * saude       : 100%  — realização de utilidade social (Art. 43.º n.º 1)
@@ -228,7 +231,7 @@ export type TipoTicket = 'restaurante' | 'infancia' | 'educacao' | 'saude' | 'of
  * car         : 100%  — gasto com viaturas dedutível (Art. 23.º n.º 1 h)); Trib. Autónoma pode aplicar-se
  */
 export const TICKET_IRC_FACTOR: Record<TipoTicket, number> = {
-  restaurante: 0.60,
+  restaurante: 1.00,
   infancia:    1.40,
   educacao:    1.00,
   saude:       1.00,
@@ -372,4 +375,14 @@ export function calculateTaxableIncome(
 ): number {
   if (isSimplifiedRegime) return grossIncome * coef;
   return grossIncome;
+}
+
+/** SS do empresário em nome individual (contabilidade organizada):
+ *  base mensal = lucro tributável/12, limitada entre 1,5×IAS e 12×IAS,
+ *  taxa 25,2% (CRCSPSS arts. 162.º–163.º). Isenção nos primeiros 12 meses. */
+export function calcSelfSSOrganizado(lucroAnual: number, primeiroAno = false): { mensal: number; anual: number; baseMensal: number; isento: boolean } {
+  if (primeiroAno) return { mensal: 0, anual: 0, baseMensal: 0, isento: true };
+  const baseMensal = Math.min(12 * IAS_2026, Math.max(1.5 * IAS_2026, Math.max(0, lucroAnual) / 12));
+  const mensal = baseMensal * SS_RATE_EMPRESARIO_INDIVIDUAL;
+  return { mensal, anual: mensal * 12, baseMensal, isento: false };
 }

@@ -14,7 +14,7 @@
  * ⚠ Valores fiscais a validar pela contabilista — ver
  * docs/AUDITORIA-FISCAL-PENDENTE.md (secção "Enquadramento v3").
  */
-import { calculateIRS, calculateIRC, calcDependentsDeduction, calcIRSJovem, aplicarMinimoExistencia2026, IAS_2026 } from './pt2026';
+import { calculateIRS, calculateIRC, calcDependentsDeduction, calcIRSJovem, aplicarMinimoExistencia2026, calcSelfSSOrganizado, IAS_2026 } from './pt2026';
 import { DED_ESPECIFICA_CAT_A_2026 } from './fiscal';
 
 // ─── 01_Parâmetros_Legais: taxas, limites e coeficientes com vigência ─────────
@@ -101,6 +101,7 @@ export interface InputEnq2026 {
   dividendosEnglobados?: boolean;   // englobamento em vez de taxa liberatória 28%
   temOperacoesIntracomunitarias?: boolean; // afasta isenção art. 53.º
   autoliquidacaoIVA?: boolean;      // construção (CIVA art. 2.º n.º 1 j)) — tesouraria ≈ 0
+  regimeCaixaIva?: boolean;         // IVA pago só na receção (CIVA art. 111.º) — pico de tesouraria ≈ 0
   municipio?: string;               // concelho p/ derrama municipal (aviso quando taxa=0)
   regimeIvaAtual?: 'isento' | 'trimestral' | 'mensal' | 'pequenos_retalhistas' | '';
 }
@@ -116,7 +117,7 @@ export function defaultInputEnq2026(): InputEnq2026 {
     accMensalSimplificado: 0, accMensalOrganizada: 100,
     idade: 0, beneficioJovem: false, nrSocios: 1, transparenciaFiscal: false,
     dividendosEnglobados: false, temOperacoesIntracomunitarias: false,
-    autoliquidacaoIVA: false, regimeIvaAtual: '', municipio: '',
+    autoliquidacaoIVA: false, regimeCaixaIva: false, regimeIvaAtual: '', municipio: '',
   };
 }
 
@@ -258,9 +259,14 @@ export function materiaColetavelIrcSimplificado(rend: RendimentosPorNatureza, an
 /** SS de independente: base 70% serviços + 20% vendas × 21,4%, com teto mensal
  *  de 12×IAS (o mesmo limite de `calcSelfSSContribution`). Antes não havia teto,
  *  o que inflacionava a SS acima de ~110 k€/ano face ao simulador fiscal. */
-export function ssIndependente(rend: RendimentosPorNatureza, anoAtividade: 1 | 2 | 3 = 3): number {
+export function ssIndependente(rend: RendimentosPorNatureza, anoAtividade: 1 | 2 | 3 = 3, lucroOrganizado?: number): number {
   // Art. 164.º CRCSPSS: isenção nos primeiros 12 meses de atividade.
   if (anoAtividade === 1) return 0;
+  // Contabilidade organizada (empresário em nome individual): base = lucro/12
+  // limitada entre 1,5×IAS e 12×IAS, taxa 25,2% (CRCSPSS arts. 162.º–163.º).
+  if (lucroOrganizado !== undefined) {
+    return calcSelfSSOrganizado(Math.max(0, lucroOrganizado)).anual;
+  }
   const servicos = rend.servicosProf + rend.outrosServicos + rend.subsidiosExploracao + rend.restantes;
   const tetoBaseAnual = 12 * IAS_2026 * 12; // teto mensal × 12 meses
   // O teto é sobre a BASE TOTAL, não sobre cada parcela em separado (aplicá-lo
@@ -345,7 +351,7 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
   // B. ENI — contabilidade organizada (gastos de contabilidade são dedutíveis)
   {
     const rc = Math.max(0, fat - i.gastosReais - accOrgAno);
-    const ss = ssIndependente(i.rend, i.anoAtividade); // ⚠ base no regime organizado tem nuances
+    const ss = ssIndependente(i.rend, i.anoAtividade, rc); // organizada: lucro/12 × 25,2% (1,5–12×IAS)
     const irs = irsMarginal(Math.max(0, rc - irsJovemDe(rc)), i.outrosRendimentos, i.nrDependentes);
     nucleos.set('eni-organizada', {
       ss, imposto: irs, derramaTA: 0, impostoDividendos: 0, custosAdmin: accOrgAno,
@@ -423,6 +429,10 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
   const ivaDedutivelEfetivo = i.autoliquidacaoIVA ? 0 : i.ivaDedutivelCompras;
   // Negativo = crédito de IVA a recuperar (não esconder com max(0,...)).
   const ivaSaldo = ivaLiquidado - ivaDedutivelEfetivo;
+  // Regime de caixa (art. 111.º CIVA): IVA só é exigível na receção — não há
+  // pico de tesouraria de IVA. Elegível com VN do ano anterior ≤ 2 000 000 €
+  // (limite desde jul/2025; antes 500 000 €).
+  const caixaElegivel = !!i.regimeCaixaIva && (i.faturacaoAnoAnterior || 0) <= 2_000_000;
   const regimesIva: { id: RegimeIva; ok: boolean }[] = [
     { id: 'isencao53', ok: v.ivaIsencao53.elegivel },
     { id: 'trimestral', ok: v.ivaTrimestral.elegivel },
@@ -448,12 +458,16 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
         // Pico de IVA acumulado por entregar: ~3 meses no trimestral, ~1 mês no mensal
         // (entrega até dia 20 do 2.º mês seguinte). ⚠ modelo simplificado de tesouraria.
         // Saldo negativo (crédito) ou autoliquidação → pico 0.
-        ivaPicoTesouraria: isento || ivaSaldo <= 0 ? 0 : rv.id === 'trimestral' ? ivaSaldo / 4 : ivaSaldo / 12,
+        ivaPicoTesouraria: isento || ivaSaldo <= 0 || caixaElegivel ? 0 : rv.id === 'trimestral' ? ivaSaldo / 4 : ivaSaldo / 12,
         obrigacoes: contarObrigacoes(rg, rv.id),
       });
     }
   }
   cenarios.sort((a, b) => b.disponivel - a.disponivel);
+
+  if (i.regimeCaixaIva && !caixaElegivel) {
+    alertas.push('Regime de caixa do IVA assinalado mas volume de negócios do ano anterior acima de 2 000 000 € — não elegível (art. 111.º CIVA); o pico de tesouraria segue o modelo normal.');
+  }
 
   // ── Excluídos (com motivo) ──
   const excluidos: { label: string; motivos: string[] }[] = [];

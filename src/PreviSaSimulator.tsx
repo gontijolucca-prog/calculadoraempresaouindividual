@@ -8,6 +8,7 @@ import { defaultPreviSaState } from './previSaState';
 import { FlowWizard, type FlowStep } from './FlowWizard';
 import { useFlowMode } from './AnimatedPage';
 import { calculate, calcTAVeiculo, getRates, type CalcResult, saldosPorAno, totalSaldoElegivel, reavaliar3PPC, type PPCRecomendacao } from './lib/previsaCalc';
+import { derramaDoConcelho } from './lib/derramaMunicipal2025';
 import { SimulatorPrintButton } from './SimulatorPrint';
 import { SimGateBar, SimGatePlaceholder, RequiredMark } from './components/SimGateBar';
 import { isSimReady } from './lib/simRequired';
@@ -411,6 +412,11 @@ export default function PreviSaSimulator({ initialState, onStateChange }: Props 
                   <span className="text-[13px] font-[600] text-[#0F172A]">Regime simplificado de IRC (art. 86.º-A — exclui TA de representação, ajudas de custo, lucros distribuídos, indemnizações e bónus)</span>
                 </label>
                 <NumInput label="Volume de Negócios (€) *" value={st.volumeNegocios} onChange={v => s('volumeNegocios', v)} help="Para PPC/PAC" />
+                <div>
+                  <label className="block text-[11px] font-[600] text-slate-500 mb-1">Concelho da sede</label>
+                  <input type="text" value={st.concelho || ''} onChange={e => { const c = e.target.value; s('concelho', c); const d = derramaDoConcelho(c); if (d) { if (d.isencaoVN != null && st.volumeNegocios <= d.isencaoVN) { s('taxaDerramaMunicipal', 0); } else { s('taxaDerramaMunicipal', d.taxa / 100); } } }} className={inputClass} placeholder="Ex.: Lisboa" />
+                  {derramaDoConcelho(st.concelho || '') && <p className="text-[11px] text-[#64748B] mt-1">Tabela 2025: taxa geral {derramaDoConcelho(st.concelho || '')!.taxa}%{derramaDoConcelho(st.concelho || '')!.isencaoVN != null ? ` · isenção se VN ≤ ${derramaDoConcelho(st.concelho || '')!.isencaoVN!.toLocaleString('pt-PT')} €` : ''} — ajustável.</p>}
+                </div>
                 <PctInput label="Taxa Derrama Municipal" value={st.taxaDerramaMunicipal} onChange={v => s('taxaDerramaMunicipal', v)} help="Ex: 1,5%" />
               </div>
             </Section>
@@ -643,7 +649,7 @@ export default function PreviSaSimulator({ initialState, onStateChange }: Props 
                         className="w-full text-[12px] border border-slate-200 rounded-[6px] px-2 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30">
                         <option value="convencional">Convencional / GPL</option>
                         <option value="plug_in">Plug-in híbrido</option>
-                        <option value="plug_in_5050">Plug-in 50%/50%</option>
+                        <option value="plug_in_5050">Plug-in 50%/50%</option><option value="plug_in_6ebis">Plug-in Euro 6e-bis (≤80 g/km)</option>
                         <option value="gnv">GNV</option>
                         <option value="eletrico">Elétrico</option>
                       </select>
@@ -973,7 +979,12 @@ export default function PreviSaSimulator({ initialState, onStateChange }: Props 
                     <span className="text-[13px] font-[600] text-[#0F172A]">Regime simplificado de IRC (art. 86.º-A — exclui TA de representação, ajudas de custo, lucros distribuídos, indemnizações e bónus)</span>
                   </label>
                   <NumInput label="Volume de Negócios (€)" value={state.volumeNegocios} onChange={v => set('volumeNegocios', v)} help="Para PPC/PAC" />
-                  <PctInput label="Taxa Derrama Municipal" value={state.taxaDerramaMunicipal} onChange={v => set('taxaDerramaMunicipal', v)} help="Ex: 1,5%" />
+                  <div>
+                  <label className="block text-[11px] font-[600] text-slate-500 mb-1">Concelho da sede</label>
+                  <input type="text" value={state.concelho || ''} onChange={e => { const c = e.target.value; set('concelho', c); const d = derramaDoConcelho(c); if (d) { if (d.isencaoVN != null && state.volumeNegocios <= d.isencaoVN) { set('taxaDerramaMunicipal', 0); } else { set('taxaDerramaMunicipal', d.taxa / 100); } } }} className={inputClass} placeholder="Ex.: Lisboa" />
+                  {derramaDoConcelho(state.concelho || '') && <p className="text-[11px] text-[#64748B] mt-1">Tabela 2025: taxa geral {derramaDoConcelho(state.concelho || '')!.taxa}%{derramaDoConcelho(state.concelho || '')!.isencaoVN != null ? ` · isenção se VN ≤ ${derramaDoConcelho(state.concelho || '')!.isencaoVN!.toLocaleString('pt-PT')} €` : ''} — ajustável.</p>}
+                </div>
+                <PctInput label="Taxa Derrama Municipal" value={state.taxaDerramaMunicipal} onChange={v => set('taxaDerramaMunicipal', v)} help="Ex: 1,5%" />
                 </div>
               </Section>
             </>)}
@@ -1155,7 +1166,7 @@ export default function PreviSaSimulator({ initialState, onStateChange }: Props 
                           className="w-full text-[12px] border border-slate-200 rounded-[6px] px-2 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30">
                           <option value="convencional">Convencional / GPL</option>
                           <option value="plug_in">Plug-in híbrido</option>
-                          <option value="plug_in_5050">Plug-in 50%/50%</option>
+                          <option value="plug_in_5050">Plug-in 50%/50%</option><option value="plug_in_6ebis">Plug-in Euro 6e-bis (≤80 g/km)</option>
                           <option value="gnv">GNV</option>
                           <option value="eletrico">Elétrico</option>
                         </select>

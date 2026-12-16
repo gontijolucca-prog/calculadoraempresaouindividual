@@ -13,12 +13,12 @@
  */
 import {
   calculateIRS, calculateIRC, calcIRSJovem, calcDependentsDeduction,
-  calcSelfSSContribution, SS_RATE_EMPLOYER, SS_RATE_EMPLOYEE, IAS_2026, aplicarMinimoExistencia2026,
+  calcSelfSSContribution, calcSelfSSOrganizado, SS_RATE_EMPLOYER, SS_RATE_EMPLOYEE, IAS_2026, aplicarMinimoExistencia2026,
 } from './pt2026';
 
 // Dedução específica Cat A 2026 — 8,54 × IAS (art. 25.º CIRS).
 export const DED_ESPECIFICA_CAT_A_2026 = Math.round(8.54 * IAS_2026 * 100) / 100; // 4587.09
-// Limiar da regra dos 15% — reexportado de pt2026 (fonte única, ver lá).
+// Regra dos 15% (art. 31.º n.º 13): sem limiar de rendimentos na lei — ver pt2026.
 // Retenção liberatória sobre dividendos distribuídos — CIRS art.71.º.
 const TAXA_DIVIDENDOS = 0.28;
 
@@ -128,8 +128,9 @@ export function compararEnquadramentos(i: FiscalInput): EnquadramentosResult {
   const orgIRS = Math.max(0,
     aplicarMinimoExistencia2026(i.currentInc + orgRC, Math.max(0, calculateIRS(i.currentInc + orgRC) - calcDependentsDeduction(i.nrDependentes)), i.nrDependentes)
     - aplicarMinimoExistencia2026(i.currentInc, Math.max(0, calculateIRS(i.currentInc) - calcDependentsDeduction(i.nrDependentes)), i.nrDependentes));
-  // SS de independente igual ao simplificado (a base de incidência tem nuances — ⚠ confirmar).
-  const orgSS = base.eni.ss;
+  // SS da organizada: empresário em nome individual — lucro/12 limitada
+  // entre 1,5×IAS e 12×IAS a 25,2% (CRCSPSS arts. 162.º–163.º).
+  const orgSS = calcSelfSSOrganizado(Math.max(0, i.rev - custosConsiderados), i.anosAtividade < 1).anual;
   const orgNet = i.rev - (fixedYr + i.varYr + accYrEni) - orgSS - orgIRS;
   const eniOrganizada = { ss: orgSS, irs: orgIRS, net: orgNet, rendColetavel: orgRC, custosConsiderados };
 
