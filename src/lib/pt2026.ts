@@ -264,7 +264,8 @@ export const TICKET_CAR_IVA_RATE: Record<'passageiros' | 'misto' | 'comercial', 
 export function calcSelfSSContribution(
   income: number,
   tipo: 'servicos' | 'bens' = 'servicos',
-  primeiroAno: boolean = false
+  primeiroAno: boolean = false,
+  opcoes?: { ajustePct?: number; acumulaDependente?: boolean }
 ) {
   if (primeiroAno) {
     return { mensal: 0, trimestral: 0, anual: 0, baseCalculo: 0, baseLimitada: false, isento: true };
@@ -274,11 +275,24 @@ export function calcSelfSSContribution(
   const baseRate = tipo === 'servicos' ? 0.70 : 0.20;
   // Base de incidência mensal com teto máximo = 12 × IAS (CRCSPSS). ⚠ IAS a confirmar.
   const TETO_BASE = 12 * IAS_2026; // 2026: 12 × 537,13 = 6 445,56 €
-  const baseSemTeto = income * baseRate;
+  let baseSemTeto = income * baseRate;
+  // Acumulação com trabalho dependente (CRC art. 163.º n.º 4): com rendimento
+  // relevante mensal ≥ 4×IAS, a base é só o excesso sobre 4×IAS (sem opção de ajuste).
+  const acumAplicada = !!opcoes?.acumulaDependente && baseSemTeto >= 4 * IAS_2026;
+  if (acumAplicada) {
+    baseSemTeto -= 4 * IAS_2026;
+  } else if (opcoes?.ajustePct) {
+    // Opção de ajuste ±25% em escalões de 5% (CRC art. 164.º), sem prejuízo dos limites.
+    const aj = Math.max(-25, Math.min(25, opcoes.ajustePct));
+    baseSemTeto *= 1 + aj / 100;
+  }
   const baseLimitada = baseSemTeto > TETO_BASE;
   // Mínimo €20/mês (CRCSPSS art. 163.º n.º 2): aplica-se também com inexistência
   // de rendimentos — a base é fixada no montante que dá €20 de contribuição.
-  const baseCalculo = Math.max(Math.min(baseSemTeto, TETO_BASE), 20 / taxRate);
+  // (Na acumulação do n.º 4 manda a regra específica: sem mínimo.)
+  const baseCalculo = acumAplicada
+    ? Math.min(baseSemTeto, TETO_BASE)
+    : Math.max(Math.min(baseSemTeto, TETO_BASE), 20 / taxRate);
   const mensal = baseCalculo * taxRate;
 
   return {

@@ -332,6 +332,8 @@ approx('C: SS independente (70% serviços + 20% vendas × 21,4%)', ssIndependent
   approx('N: subsídios exploração ano 1 = 10% × 50% (redução al. f)', rendColetavelIrsSimplificado(soSubs, 1, 0).rc, 500);
   approx('N: SS mínimo €20/mês sem rendimentos (art.163 n.º2)', ssIndependente({ vendas: 0, servicosProf: 0, outrosServicos: 0, subsidiosExploracao: 0, restantes: 0 }, 3), 240);
   check('N: capital externo >20% exclui IRC simplificado (art.86-A n.º1 d)', !validarRegimes({ ...base, capitalExternoMais20Pct: true }).ircSimplificado.elegivel);
+  check('N: maior cliente >80% → alerta entidade contratante 10% (art.140 CRC)', compararEnquadramento2026({ ...base, maiorClientePct: 0.9 }).alertas.some(a => a.includes('entidade contratante') && a.includes('10%')));
+  check('N: acumulação SS reduz a contribuição do simplificado', ssIndependente(base.rend, 3, undefined, { acumulaDependente: true }) < ssIndependente(base.rend, 3));
 }
 
 if (fails) { console.error(`\n${fails} caso(s) FALHARAM`); process.exit(1); }

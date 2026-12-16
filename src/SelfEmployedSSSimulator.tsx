@@ -18,6 +18,8 @@ interface SSState {
   regime: 'general' | 'simplified';
   tipoRendimento: 'servicos' | 'bens';
   primeiroAno: boolean;
+  ajusteBasePct?: number;
+  acumulaDependente?: boolean;
 }
 
 interface Props {
@@ -40,10 +42,13 @@ export default function SelfEmployedSSSimulator({ initialState, onStateChange }:
 
   const result = useMemo(() => {
     if (income > 0) {
-      return calcSelfSSContribution(income, tipoRendimento, primeiroAno);
+      return calcSelfSSContribution(income, tipoRendimento, primeiroAno, {
+        ajustePct: initialState.ajusteBasePct ?? 0,
+        acumulaDependente: initialState.acumulaDependente ?? false,
+      });
     }
     return null;
-  }, [income, tipoRendimento, primeiroAno]);
+  }, [income, tipoRendimento, primeiroAno, initialState.ajusteBasePct, initialState.acumulaDependente]);
 
   const inputClass = "w-full pl-[16px] pr-[16px] py-[12px] bg-[#F5F7FA] border-2 border-[#E2E8F0] rounded-[8px] text-[15px] font-[600] text-[#0F172A] focus:border-[#0F172A] transition-all outline-none";
   const labelClass = "block text-[11px] font-[700] uppercase tracking-[1px] text-[#64748B] mb-[8px]";
@@ -114,6 +119,31 @@ export default function SelfEmployedSSSimulator({ initialState, onStateChange }:
             </span>
           </div>
         </label>
+      ),
+    },
+    {
+      id: 'opcoes_base',
+      label: 'Opções de Base',
+      description: 'Ajuste voluntário da base e acumulação com trabalho dependente.',
+      render: (st, setSt) => (
+        <div className="space-y-[20px]">
+          <div>
+            <label className={labelClass}>Ajuste da base (%) <Tip>Opção legal de fixar o rendimento relevante superior ou inferior até 25%, em escalões de 5% (CRCSPSS art. 164.º). Só no regime simplificado.</Tip></label>
+            <select value={st.ajusteBasePct ?? 0} onChange={e => setSt({ ajusteBasePct: Number(e.target.value) })} className={inputClass}>
+              {[-25, -20, -15, -10, -5, 0, 5, 10, 15, 20, 25].map(v => <option key={v} value={v}>{v > 0 ? `+${v}%` : `${v}%`}</option>)}
+            </select>
+          </div>
+          <label className={cn(
+            "flex items-start gap-4 p-5 border-2 rounded-[16px] cursor-pointer transition-colors",
+            st.acumulaDependente ? "border-emerald-400 bg-emerald-50" : "border-[#E2E8F0] hover:border-[#CBD5E1]"
+          )}>
+            <input type="checkbox" checked={st.acumulaDependente ?? false} onChange={e => setSt({ acumulaDependente: e.target.checked })} className="mt-1 w-5 h-5 accent-emerald-600" />
+            <div>
+              <span className="text-[14px] font-[700] text-[#0F172A] block">Acumula com trabalho dependente</span>
+              <span className="text-[12px] text-[#64748B] font-[500] leading-snug mt-1 block">Com rendimento relevante mensal ≥ 4×IAS, contribui só sobre o excesso (art. 163.º n.º 4) e a opção de ajuste não se aplica.</span>
+            </div>
+          </label>
+        </div>
       ),
     },
   ];
@@ -297,12 +327,26 @@ export default function SelfEmployedSSSimulator({ initialState, onStateChange }:
               <span className="text-[12px] text-[#64748B] font-[500] leading-snug mt-1 block">Isenção total de contribuições no 1.º ano (Art. 164.º CRCSPSS). Aplica-se a novos inscritos na SS como trabalhadores independentes.</span>
             </div>
           </label>
+          <div>
+            <label className={labelClass}>Ajuste da base (%) <Tip>Opção legal de fixar o rendimento relevante superior ou inferior até 25%, em escalões de 5% (CRCSPSS art. 164.º). Só no regime simplificado.</Tip></label>
+            <select value={initialState.ajusteBasePct ?? 0} onChange={e => setState({ ajusteBasePct: Number(e.target.value) })} className={inputClass}>
+              {[-25, -20, -15, -10, -5, 0, 5, 10, 15, 20, 25].map(v => <option key={v} value={v}>{v > 0 ? `+${v}%` : `${v}%`}</option>)}
+            </select>
+          </div>
+          <label className={cn("flex items-start gap-4 p-5 border-2 rounded-[16px] cursor-pointer transition-colors", initialState.acumulaDependente ? "border-emerald-400 bg-emerald-50" : "border-[#E2E8F0] hover:border-[#CBD5E1]")}>
+            <input type="checkbox" checked={initialState.acumulaDependente ?? false} onChange={e => setState({ acumulaDependente: e.target.checked })} className="mt-1 w-5 h-5 accent-emerald-600" />
+            <div>
+              <span className="text-[14px] font-[700] text-[#0F172A] block">Acumula com trabalho dependente</span>
+              <span className="text-[12px] text-[#64748B] font-[500] leading-snug mt-1 block">Com rendimento relevante mensal ≥ 4×IAS, contribui só sobre o excesso (art. 163.º n.º 4).</span>
+            </div>
+          </label>
           <div className="p-5 border-2 border-[#E2E8F0] rounded-[16px] bg-[#F5F7FA]">
             <h3 className="text-[12px] font-[800] text-[#0F172A] mb-4">REGRAS 2026 (CRCSPSS)</h3>
             <ul className="text-[13px] text-[#64748B] font-[500] leading-relaxed space-y-2">
               <li>• <strong>Serviços:</strong> 70% do rendimento × 21,4%</li>
               <li>• <strong>Bens:</strong> 20% do rendimento × 21,4%</li>
-              <li>• <strong>Mínimo:</strong> €20/mês (se rendimento &gt; IAS)</li>
+              <li>• <strong>Mínimo:</strong> €20/mês — também sem rendimentos (art. 163.º n.º 2)</li>
+              <li>• <strong>Opções:</strong> ajuste da base ±25% (5% a 5%) e acumulação com trabalho dependente</li>
               <li>• <strong>Teto da base:</strong> 12 × IAS por mês (€6.445,56 em 2026)</li>
               <li>• <strong>Pagamento:</strong> Trimestral (jan, abr, jul, out)</li>
               <li>• <strong>1.º ano:</strong> Isenção total — Art. 164.º CRCSPSS</li>

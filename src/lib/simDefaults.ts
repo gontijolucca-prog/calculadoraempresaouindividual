@@ -41,6 +41,10 @@ export interface VehicleSimulatorState {
 export interface SSState {
   income: number; regime: 'general' | 'simplified';
   tipoRendimento: 'servicos' | 'bens'; primeiroAno: boolean;
+  /** Ajuste opcional da base ±25% (CRC art. 164.º), só simplificado. */
+  ajusteBasePct?: number;
+  /** Acumula com trabalho dependente (CRC art. 163.º n.º 4). */
+  acumulaDependente?: boolean;
 }
 
 export type { TicketSimulatorState };

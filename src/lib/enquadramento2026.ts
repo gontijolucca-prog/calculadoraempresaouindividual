@@ -117,6 +117,9 @@ export interface InputEnq2026 {
   temOperacoesIntracomunitarias?: boolean; // afasta isenção art. 53.º
   autoliquidacaoIVA?: boolean;      // construção (CIVA art. 2.º n.º 1 j)) — tesouraria ≈ 0
   contribuicoesSSCatB?: number;     // contribuições SS do independente (€/ano) p/ dedução do art. 31.º n.º 2; por omissão estima-se ssIndependente()
+  ajusteBaseSSPct?: number;         // opção CRC art. 164.º: ajuste da base SS ±25% (só simplificado)
+  acumulaTrabalhoDependente?: boolean; // acumula com trabalho dependente (CRC art. 163.º n.º 4)
+  maiorClientePct?: number;         // 0..1 — peso do maior cliente (entidade contratante, CRC art. 140.º)
   capitalExternoMais20Pct?: boolean; // capital >20% detido por entidades fora do simplificado (art. 86.º-A n.º 1 d)) — exclui IRC simplificado
   atividadeRetalho?: boolean;       // ≥90% das compras são bens p/ venda sem transformação (art. 60.º n.º 6)
   volumeComprasAnoAnterior?: number; // € sem IVA (base do limite de 50 000 € do art. 60.º; no 1.º ano, previsão)
@@ -341,7 +344,7 @@ export function materiaColetavelIrcSimplificado(rend: RendimentosPorNatureza, an
 /** SS de independente: base 70% serviços + 20% vendas × 21,4%, com teto mensal
  *  de 12×IAS (o mesmo limite de `calcSelfSSContribution`). Antes não havia teto,
  *  o que inflacionava a SS acima de ~110 k€/ano face ao simulador fiscal. */
-export function ssIndependente(rend: RendimentosPorNatureza, anoAtividade: 1 | 2 | 3 = 3, lucroOrganizado?: number): number {
+export function ssIndependente(rend: RendimentosPorNatureza, anoAtividade: 1 | 2 | 3 = 3, lucroOrganizado?: number, opcoesSS?: { ajustePct?: number; acumulaDependente?: boolean }): number {
   // Art. 164.º CRCSPSS: isenção nos primeiros 12 meses de atividade.
   if (anoAtividade === 1) return 0;
   // Contabilidade organizada (empresário em nome individual): base = lucro/12
@@ -353,7 +356,19 @@ export function ssIndependente(rend: RendimentosPorNatureza, anoAtividade: 1 | 2
   const tetoBaseAnual = 12 * IAS_2026 * 12; // teto mensal × 12 meses
   // O teto é sobre a BASE TOTAL, não sobre cada parcela em separado (aplicá-lo
   // duas vezes duplicava o máximo em quem tem serviços + vendas).
-  const baseAnual = Math.min(servicos * 0.70 + rend.vendas * 0.20, tetoBaseAnual);
+  let baseAnual = servicos * 0.70 + rend.vendas * 0.20;
+  // Acumulação (CRC art. 163.º n.º 4): rendimento relevante mensal ≥4×IAS →
+  // base só sobre o excesso (sem opção de ajuste nem mínimo de €20).
+  const baseMensalMedia = baseAnual / 12;
+  if (opcoesSS?.acumulaDependente && baseMensalMedia >= 4 * IAS_2026) {
+    baseAnual = Math.max(0, baseAnual - 4 * IAS_2026 * 12);
+    return Math.min(baseAnual, tetoBaseAnual) * PARAMS_2026.ss.independente;
+  }
+  if (opcoesSS?.ajustePct) {
+    const aj = Math.max(-25, Math.min(25, opcoesSS.ajustePct));
+    baseAnual *= 1 + aj / 100;
+  }
+  baseAnual = Math.min(baseAnual, tetoBaseAnual);
   // Mínimo €20/mês (CRCSPSS art. 163.º n.º 2) — também com inexistência de
   // rendimentos (exceto 1.º ano, isento acima).
   return Math.max(20 * 12, baseAnual * PARAMS_2026.ss.independente);
@@ -431,7 +446,7 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
   // A. ENI — IRS simplificado
   if (v.irsSimplificado.elegivel) {
     const { rc } = rendColetavelIrsSimplificado(i.rend, i.anoAtividade, i.gastosReais, i.contribuicoesSSCatB);
-    const ss = ssIndependente(i.rend, i.anoAtividade);
+    const ss = ssIndependente(i.rend, i.anoAtividade, undefined, { ajustePct: i.ajusteBaseSSPct, acumulaDependente: i.acumulaTrabalhoDependente });
     const irs = irsMarginal(Math.max(0, rc - irsJovemDe(rc)), i.outrosRendimentos, i.nrDependentes, elegivelMinimoEni);
     nucleos.set('eni-simplificado', {
       ss, imposto: irs, derramaTA: 0, impostoDividendos: 0, custosAdmin: accSimplAno,
@@ -653,6 +668,10 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
   }
   if (i.taManual === 0 && i.gastosReais > 0) {
     alertas.push('Tributações autónomas a 0 € — se existirem viaturas ou despesas de representação, validar com a contabilista.');
+  }
+  if ((i.maiorClientePct ?? 0) > 0.5) {
+    const taxaContratante = i.maiorClientePct! > 0.8 ? '10%' : '7%';
+    alertas.push(`Maior cliente com ${Math.round(i.maiorClientePct! * 100)}% dos rendimentos: se no ano civil beneficiar de mais de 50% da atividade, é entidade contratante (art. 140.º CRCSPSS) e deve contribuir ${taxaContratante} sobre os valores pagos — custo do cliente, não deduzido à disponibilidade do ENI aqui.`);
   }
   if (i.clientesParticularesPct >= 0.5 && !v.ivaIsencao53.elegivel) {
     alertas.push('Clientes maioritariamente particulares: o IVA liquidado encarece o preço final ou comprime a margem — avaliar o impacto comercial.');

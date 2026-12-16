@@ -57,7 +57,7 @@ export default function EnquadramentoCompleto({ value, onChange, onVoltar, saftP
         onChange={e => setRend(k, numInput(e.target.value))} className={inputCls} />
     </label>
   );
-  const Bool = ({ label, k }: { label: string; k: 'microentidade' | 'revisaoLegalContas' | 'renunciouSimplificado3Anos' | 'beneficioJovem' | 'transparenciaFiscal' | 'dividendosEnglobados' | 'temOperacoesIntracomunitarias' | 'autoliquidacaoIVA' | 'regimeCaixaIva' | 'atividadeRetalho' | 'atividadeAgricola' }) => (
+  const Bool = ({ label, k }: { label: string; k: 'microentidade' | 'revisaoLegalContas' | 'renunciouSimplificado3Anos' | 'beneficioJovem' | 'transparenciaFiscal' | 'dividendosEnglobados' | 'temOperacoesIntracomunitarias' | 'autoliquidacaoIVA' | 'regimeCaixaIva' | 'atividadeRetalho' | 'atividadeAgricola' | 'acumulaTrabalhoDependente' }) => (
     <label className="flex items-center gap-2 text-[12.5px] font-[600] text-slate-700 cursor-pointer">
       <input type="checkbox" checked={!!input[k]} onChange={e => set({ [k]: e.target.checked })} className="w-4 h-4 accent-[var(--accent)]" />
       {label}
@@ -171,6 +171,17 @@ export default function EnquadramentoCompleto({ value, onChange, onVoltar, saftP
             <Num label="Vendas agrícolas elegíveis (SP fora do regime)" k="vendasAgricolasElegiveis" step={500} />
             <Num label="Tribut. autónomas (€/ano)" k="taManual" step={100} />
             <label className="block">
+              <span className={lblCls}>Ajuste da base SS (%)</span>
+              <select value={input.ajusteBaseSSPct ?? 0} onChange={e => set({ ajusteBaseSSPct: Number(e.target.value) })} className={inputCls}>
+                {[-25, -20, -15, -10, -5, 0, 5, 10, 15, 20, 25].map(v => <option key={v} value={v}>{v > 0 ? `+${v}%` : `${v}%`}</option>)}
+              </select>
+            </label>
+            <label className="block">
+              <span className={lblCls}>Maior cliente (% dos rendimentos)</span>
+              <input type="number" min={0} max={100} step={5} value={Math.round((input.maiorClientePct ?? 0) * 100) || ''}
+                onChange={e => set({ maiorClientePct: pctInput(e.target.value) / 100 })} className={inputCls} placeholder="0" />
+            </label>
+            <label className="block">
               <span className={lblCls}>Clientes particulares (%)</span>
               <input type="number" min={0} max={100} step={5} value={Math.round(input.clientesParticularesPct * 100)}
                 onChange={e => set({ clientesParticularesPct: pctInput(e.target.value) / 100 })} className={inputCls} />
@@ -203,6 +214,7 @@ export default function EnquadramentoCompleto({ value, onChange, onVoltar, saftP
             <Bool label="Operações intracomunitárias / exportações" k="temOperacoesIntracomunitarias" />
             <Bool label="Retalho: compras ≥90% para venda sem transformação" k="atividadeRetalho" />
             <Bool label="Produtor agrícola (anexos F/G do CIVA)" k="atividadeAgricola" />
+            <Bool label="Acumula trabalho dependente (SS só sobre excesso de 4×IAS)" k="acumulaTrabalhoDependente" />
           </div>
         </div>
 

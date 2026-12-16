@@ -55,10 +55,22 @@ function is(label: string, got: unknown, exp: unknown) {
   is('E: isento = true', r.isento, true);
 }
 
-// ── F: sem rendimento → sem contribuição (o mínimo de 20 € não se aplica) ──
+// ── F: sem rendimento → mínimo €20 (CRC art. 163.º n.º 2: inexistência de rendimentos) ──
 {
   const r = calcSelfSSContribution(0, 'servicos');
-  approx('F: mensal = 0 sem rendimento', r.mensal, 0);
+  approx('F: mensal = 20 € sem rendimento', r.mensal, 20);
+}
+
+// ── G: ajuste de base −25% (CRC art. 164.º): 2000 serv. base 1400 → 1050 → 224,70 ──
+{
+  const r = calcSelfSSContribution(2000, 'servicos', false, { ajustePct: -25 });
+  approx('G: ajuste −25% mensal', r.mensal, 1050 * 0.214);
+}
+
+// ── H: acumulação dependente (CRC art. 163.º n.º 4): base 7000 − 4×IAS ──
+{
+  const r = calcSelfSSContribution(10000, 'servicos', false, { acumulaDependente: true });
+  approx('H: acumulação base = excesso sobre 4 IAS', r.mensal, (7000 - 4 * 537.13) * 0.214);
 }
 
 if (fails) { console.error(`\n${fails} caso(s) FALHARAM`); process.exit(1); }
