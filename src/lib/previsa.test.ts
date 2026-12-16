@@ -175,7 +175,7 @@ import { reavaliar3PPC } from './previsaCalc';
   const s2021off = base(); s2021off.prej_2021 = 100000; s2021off.prej_2021_elegivel = true; s2021off.limiteMaisPP = false;
   approx('L: prejuízo 2021 sem limiteMaisPP → teto 65% (matéria 35k)', calculate(s2021off).materiaColetavel, 35000);
   const sMisto = base(); sMisto.prej_2021 = 50000; sMisto.prej_2021_elegivel = true; sMisto.prej_2023 = 50000; sMisto.prej_2023_elegivel = true; sMisto.limiteMaisPP = true;
-  approx('L: misto 2021+2023 → deduz 50k (75%) + 50k restantes, matéria 0', calculate(sMisto).materiaColetavel, 0);
+  approx('L: misto 2021+2023 → teto total 75% (50k PP + 25k outros), matéria 25k', calculate(sMisto).materiaColetavel, 25000);
 }
 
 // ── TA elétrico ≤62 500 €: sem taxa, o agravamento não cria imposto ──

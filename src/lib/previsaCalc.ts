@@ -33,6 +33,22 @@ const RATES_BY_YEAR: Record<number, Record<Regime, { main: number; pme: number }
     interioridade: { main: 0.19,   pme: 0.125  },
     startup:       { main: 0.125,  pme: 0.125  },
   },
+  // Lei n.º 64/2025, art. 3.º: taxa geral 19% em 2026, 18% em 2027, 17% de 2028.
+  // Madeira = 70% da geral; Açores = 80% da geral (PME 8,75% especial, mantida).
+  2027: {
+    geral:         { main: 0.18,   pme: 0.15   },
+    madeira:       { main: 0.126,  pme: 0.105  },
+    acores:        { main: 0.144,  pme: 0.0875 },
+    interioridade: { main: 0.18,   pme: 0.125  },
+    startup:       { main: 0.125,  pme: 0.125  },
+  },
+  2028: {
+    geral:         { main: 0.17,   pme: 0.15   },
+    madeira:       { main: 0.119,  pme: 0.105  },
+    acores:        { main: 0.136,  pme: 0.0875 },
+    interioridade: { main: 0.17,   pme: 0.125  },
+    startup:       { main: 0.125,  pme: 0.125  },
+  },
 };
 
 /** Taxas de IRC para o ano `periodo`. Fallback para 2026 se o ano não estiver definido. */
@@ -299,18 +315,17 @@ export function calculate(s: PreviSaState): CalcResult {
   // porque não caducam pela janela de 5 anos (CIRC art. 15.º).
   const totalPrejuziosDisp = totalSaldoElegivel(s) + s.c397;
   const limite = s.limiteMaisPP ? 0.75 : 0.65;
-  // Limites POR ORIGEM: os 75% só valem para prejuízos de 2020/2021
-  // (Lei 27-A/2020); os restantes ficam nos 65% gerais. Antes o interruptor
-  // aplicava 75% ao saldo TOTAL, incluindo prejuízos de outros anos.
-  // Cada teto é uma % do lucro tributável ANTES da dedução; a dedução total
-  // nunca excede o próprio lucro. ⚠ confirmar a interação dos tetos com a
-  // contabilista (docs/AUDITORIA-FISCAL-PENDENTE.md).
+  // Limites POR ORIGEM (art. 52.º n.º 2 CIRC + norma transitória OE2023):
+  // teto geral de 65% do lucro tributável; a parte da dedução acima dos 65%
+  // (até 75% no total) só pode vir de prejuízos de 2020/2021. Ou seja:
+  // dedOutros ≤ 65% e dedPP + dedOutros ≤ limite (75% com o interruptor, senão 65%).
   const saldoPP = saldosPorAno(s)
     .filter(r => r.elegivel && (r.ano === 2020 || r.ano === 2021))
     .reduce((acc, r) => acc + r.saldo, 0);
   const saldoOutros = Math.max(0, totalSaldoElegivel(s) - saldoPP) + s.c397;
-  const dedPP = Math.min(saldoPP, lucroTributavel * limite);
-  const dedOutros = Math.min(saldoOutros, lucroTributavel * 0.65, Math.max(0, lucroTributavel - dedPP));
+  const capTotal = lucroTributavel * limite;
+  const dedPP = Math.min(saldoPP, capTotal);
+  const dedOutros = Math.min(saldoOutros, lucroTributavel * 0.65, Math.max(0, capTotal - dedPP));
   const prejuziosEfetivos = dedPP + dedOutros;
   const materiaColetavel  = Math.max(0, lucroTributavel - prejuziosEfetivos - s.beneficiosFiscais);
 

@@ -4,7 +4,8 @@
  *
  * Continente: Despacho SEAF de 05/01/2026 — extraído diretamente de
  *   https://info.portaldasfinancas.gov.pt/pt/apoio_contribuinte/tabela_ret_doclib/Documents/Tabelas_RF_Continente_2026.xlsx
- * Madeira: Despacho n.º 19/2026, de 20 de janeiro (JORAM, II Série, n.º 13, 4.º Supl.) — AT-RAM,
+ * Madeira: Despacho n.º 19/2026, de 20 de janeiro (JORAM, II Série, n.º 13, 4.º Supl.),
+ *  retificado pela Declaração de Retificação n.º 10/2026 (tabelas I/II acima de 3 203 €) — AT-RAM,
  *   verificado contra o PDF oficial (76 amostras).
  * Açores: Despacho n.º 1179/2026, de 27 de janeiro (DR 2.ª série n.º 23, 03/02/2026),
  *   via Circular AT n.º 3/2026 — Tabelas I–VII extraídas do PDF oficial e validadas
@@ -130,11 +131,11 @@ export const TABELAS_RF_MADEIRA_2026: TabelaRetencao[] = [
     { ate: 1623, taxa: 0.1763, parcela: 164.31, parcelaDep: 21.43 },
     { ate: 2332, taxa: 0.223, parcela: 240.11, parcelaDep: 21.43 },
     { ate: 3203, taxa: 0.2242, parcela: 242.91, parcelaDep: 21.43 },
-    { ate: 3614, taxa: 0.237, parcela: 283.91, parcelaDep: 21.43 },
-    { ate: 6585, taxa: 0.3028, parcela: 521.72, parcelaDep: 21.43 },
-    { ate: 6954, taxa: 0.2802, parcela: 372.9, parcelaDep: 21.43 },
-    { ate: 21411, taxa: 0.2924, parcela: 457.74, parcelaDep: 21.43 },
-    { ate: null, taxa: 0.3278, parcela: 1215.69, parcelaDep: 21.43 },
+    { ate: 3614, taxa: 0.2727, parcela: 398.26, parcelaDep: 21.43 },
+    { ate: 6585, taxa: 0.2778, parcela: 416.7, parcelaDep: 21.43 },
+    { ate: 6954, taxa: 0.2802, parcela: 432.51, parcelaDep: 21.43 },
+    { ate: 21411, taxa: 0.2924, parcela: 517.35, parcelaDep: 21.43 },
+    { ate: null, taxa: 0.3278, parcela: 1275.3, parcelaDep: 21.43 },
   ] },
   { id: 'II', descricao: 'Não casado com um ou mais dependentes', linhas: [
     { ate: 980, taxa: 0, parcela: 0.0, parcelaDep: 0 },
@@ -144,11 +145,11 @@ export const TABELAS_RF_MADEIRA_2026: TabelaRetencao[] = [
     { ate: 1623, taxa: 0.1763, parcela: 164.31, parcelaDep: 34.29 },
     { ate: 2332, taxa: 0.223, parcela: 240.11, parcelaDep: 34.29 },
     { ate: 3203, taxa: 0.2242, parcela: 242.91, parcelaDep: 34.29 },
-    { ate: 3614, taxa: 0.237, parcela: 283.91, parcelaDep: 34.29 },
-    { ate: 6585, taxa: 0.3028, parcela: 521.72, parcelaDep: 34.29 },
-    { ate: 6954, taxa: 0.2802, parcela: 372.9, parcelaDep: 34.29 },
-    { ate: 21411, taxa: 0.2924, parcela: 457.74, parcelaDep: 34.29 },
-    { ate: null, taxa: 0.3278, parcela: 1215.69, parcelaDep: 34.29 },
+    { ate: 3614, taxa: 0.2727, parcela: 398.26, parcelaDep: 34.29 },
+    { ate: 6585, taxa: 0.2778, parcela: 416.7, parcelaDep: 34.29 },
+    { ate: 6954, taxa: 0.2802, parcela: 432.51, parcelaDep: 34.29 },
+    { ate: 21411, taxa: 0.2924, parcela: 517.35, parcelaDep: 34.29 },
+    { ate: null, taxa: 0.3278, parcela: 1275.3, parcelaDep: 34.29 },
   ] },
   { id: 'III', descricao: 'Casado, único titular', linhas: [
     { ate: 997, taxa: 0, parcela: 0.0, parcelaDep: 0 },

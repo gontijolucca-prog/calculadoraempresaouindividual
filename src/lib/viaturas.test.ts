@@ -141,5 +141,12 @@ const base: ViaturaInput = {
   approx('N: hybrid limite 25k', r.limit, 25000);
 }
 
+// ── O: comercial ligeiro diesel → combustível 50% (CIVA art.21 b); manutenção 100% ──
+{
+  const r = calcViatura({ ...base, category: 'comercial', engineType: 'diesel', price: 30000, activity: 'goods' });
+  approx('O: comercial diesel fuel IVA 50% (art.21 b)', r.ivaRecupCombustivel, (1230 - 1230 / 1.23) * 0.5);
+  approx('O: comercial manutenção IVA 100% (não é turismo)', r.ivaRecupManutencao, 1230 - 1230 / 1.23);
+}
+
 if (fails) { console.error(`\\n${fails} caso(s) FALHARAM`); process.exit(1); }
 else console.log('\\nTodos os casos golden de Viaturas passaram.');

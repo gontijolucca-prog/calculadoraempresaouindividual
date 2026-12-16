@@ -105,7 +105,11 @@ export function calcViatura(s: ViaturaInput): ViaturaResult {
   const ivaRecupManutencao = maintIva * maintIvaDedRate;
 
   let fuelIvaDedRate = 0;
-  const isExemptFuel = ['public_transport'].includes(activity) || (activity === 'goods' && isComercialIsento);
+  // CIVA art. 21.º n.º 1 b): combustível 100% só nos veículos listados
+  // (pesados de passageiros, transportes públicos exceto rent-a-car, máquinas
+  // não matriculadas, tractores, mercadorias >3 500 kg). Comercial ligeiro:
+  // gasóleo/GPL/GNV 50%, gasolina 0% (regra geral abaixo).
+  const isExemptFuel = ['public_transport'].includes(activity);
   if (isExemptFuel) {
     fuelIvaDedRate = 1;
   } else if (isTvde) {
