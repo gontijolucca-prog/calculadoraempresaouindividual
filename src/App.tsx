@@ -54,7 +54,11 @@ import { defaultIRSState, type IRSState } from './lib/irs';
 import type { TicketSimulatorState } from './TicketSimulator';
 import {
   getInitialTaxState, getInitialVehicleState, getInitialTicketState, getInitialSSState, taxaDerramaAuto,
+  getInitialDiagnosticoState, getInitialImoveisState, getInitialIMTState,
+  getInitialSalarioState, getInitialIRSState, previsaComIdentidade,
 } from './lib/simDefaults';
+import { SaftSection } from './components/SaftSection';
+import { normalizeProfile, loadProfileWithFichaMerge } from './lib/profileNormalize';
 import type { ClientProfile as ClientProfileType } from './ClientProfile';
 import { ThemeProvider } from './ThemeContext';
 import { MotionProvider, PageTransition } from './AnimatedPage';
@@ -182,64 +186,6 @@ const VIEW_TITLES: Record<ViewType, string> = {
  * vista de Perfil rebentava com "Cannot read properties of undefined" ao ler, p.
  * ex., `profile.custos.mercadorias`. Preenche o que faltar a partir do default.
  */
-export function normalizeProfile(p?: Partial<ClientProfileType> | null): ClientProfileType {
-  const b = (p ?? {}) as ClientProfileType;
-  const vd = (b.viaturasDiag ?? {}) as ClientProfileType['viaturasDiag'];
-  return {
-    ...defaultProfile,
-    ...b,
-    custos:         { ...defaultProfile.custos,         ...(b.custos ?? {}) },
-    investimento:   { ...defaultProfile.investimento,   ...(b.investimento ?? {}) },
-    viaturasDiag:   { ...defaultProfile.viaturasDiag,   ...vd, tipo: { ...defaultProfile.viaturasDiag.tipo, ...(vd?.tipo ?? {}) } },
-    societaria:     { ...defaultProfile.societaria,     ...(b.societaria ?? {}) },
-    contabilidade:  { ...defaultProfile.contabilidade,  ...(b.contabilidade ?? {}) },
-    distribuicao:   { ...defaultProfile.distribuicao,   ...(b.distribuicao ?? {}) },
-    fiscalAtual:    { ...defaultProfile.fiscalAtual,    ...(b.fiscalAtual ?? {}) },
-    objetivos:      { ...defaultProfile.objetivos,      ...(b.objetivos ?? {}) },
-    intencoes:      { ...defaultProfile.intencoes,      ...(b.intencoes ?? {}) },
-    documentos:     { ...defaultProfile.documentos,     ...(b.documentos ?? {}) },
-    analiseInterna: { ...defaultProfile.analiseInterna, ...(b.analiseInterna ?? {}) },
-  };
-}
-
-function loadProfileWithFichaMerge(): ClientProfileType {
-  const loaded = normalizeProfile(loadFromStorage('clientProfile', defaultProfile));
-  if (typeof window === 'undefined' || !window.localStorage) return loaded;
-  try {
-    // Lê a ficha; se a chave nova estiver vazia, recupera da antiga (pré-rebrand)
-    // para o utilizador não perder a ficha guardada.
-    const raw = window.localStorage.getItem('estudo360:v1:fichaState')
-      || window.localStorage.getItem('recofatima:v1:fichaState');
-    if (!raw) return loaded;
-    const parsed = JSON.parse(raw);
-    const f = parsed?.data;
-    if (!f) {
-      window.localStorage.removeItem('estudo360:v1:fichaState');
-      window.localStorage.removeItem('recofatima:v1:fichaState');
-      return loaded;
-    }
-    const merged: ClientProfileType = {
-      ...loaded,
-      custos:          f.custos          ?? loaded.custos,
-      investimento:    f.investimento    ?? loaded.investimento,
-      viaturasDiag:    f.viaturas        ?? loaded.viaturasDiag,
-      societaria:      f.societaria      ?? loaded.societaria,
-      distribuicao:    f.distribuicao    ?? loaded.distribuicao,
-      fiscalAtual:     f.fiscalAtual     ?? loaded.fiscalAtual,
-      objetivos:       f.objetivos       ?? loaded.objetivos,
-      intencoes:       f.intencoes       ?? loaded.intencoes,
-      documentos:      f.documentos      ?? loaded.documentos,
-      analiseInterna:  f.analiseInterna  ?? loaded.analiseInterna,
-    };
-    saveToStorage('clientProfile', merged);
-    window.localStorage.removeItem('estudo360:v1:fichaState');
-    window.localStorage.removeItem('recofatima:v1:fichaState');
-    return merged;
-  } catch {
-    return loaded;
-  }
-}
-
 interface TaxSimulatorState {
   profSit: string; currentInc: number; age: number; isMainAct: boolean;
   monthlyNeed: number; isServices: boolean; b2b: boolean; rev: number;
@@ -266,109 +212,7 @@ interface SSState {
 // src/lib/simDefaults.ts — partilhados com a vista "Exportar documentos" para
 // não divergirem. Os restantes (Diagnóstico/Imóveis/IMT/Salário) ficam aqui.
 
-/** Semeia a identidade da Previsão a partir da ficha — só preenche campos
- *  VAZIOS (NIF, designação, VN, concelho), nunca sobrescreve o editado à mão. */
-const previsaComIdentidade = (baseSt: PreviSaState, p: ClientProfileType): PreviSaState => ({
-  ...baseSt,
-  nif: baseSt.nif || p.nif || '',
-  designacao: baseSt.designacao || p.nomeCliente || '',
-  volumeNegocios: baseSt.volumeNegocios > 0 ? baseSt.volumeNegocios : p.faturaçaoAnualPrevista || 0,
-  concelho: baseSt.concelho || p.localidade || '',
-});
-
-const getInitialDiagnosticoState = (p: ClientProfileType, tax: TaxSimulatorState): DiagnosticoState => {
-  // Balanço da contabilidade (SAF-T/perfil) preenche os pilares financeiros —
-  // não voltar a pedir o que a app já sabe. Pilar 5 (operacional) fica manual.
-  const k = (p.contabilidade ?? {}) as Partial<ClientProfileType['contabilidade']>;
-  const n = (v: number | undefined) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-  const ativoCorrente = n(k.inventarios) + n(k.clientes) + n(k.estadoOutrosAtivo) + n(k.outrosAtivosCorrentes) + n(k.caixaDepositos);
-  const ativoTotal = ativoCorrente + n(k.ativoFixoTangivel) + n(k.ativoIntangivel) + n(k.investimentosFinanceiros);
-  const passivoCorrente = n(k.fornecedores) + n(k.estadoOutrosPassivo) + n(k.outrosPassivos);
-  const passivoTotal = passivoCorrente + n(k.financiamentosObtidos) + n(k.provisoes);
-  const capitaisProprios = n(k.capitalRealizado) + n(k.reservasResultadosTransitados) + n(k.resultadoLiquido) + n(k.outrasVariacoesCapital);
-  const rl = n(k.resultadoLiquido);
-  return {
-    capitaisProprios, ativoTotal, passivoTotal,
-    ativoCorrente, passivoCorrente, disponibilidades: n(k.caixaDepositos),
-    custoFixoMensal: tax.fixedMo || 0, resultadoLiquido: rl,
-    volumeNegocios: p.faturaçaoAnualPrevista || 0,
-    ebitda: rl < 0 ? 'negativo' : 'positivo',
-    faturacaoMaiorCliente: n(k.vendasMaiorCliente),
-    financiamentoExterno: n(k.financiamentosObtidos),
-    // "Total de fontes de financiamento" inclui externos + capital dos sócios.
-    totalFinanciamento: n(k.financiamentosObtidos) + n(k.capitalRealizado),
-    processosDefinidos: false, softwareGestao: false, equipaAutonoma: false,
-    baixaDependenciaGerente: false, controlFinanceiro: false,
-  };
-};
-
-const getInitialImoveisState = (_p: ClientProfileType): ImoveisState => ({
-  valorImovel: 0, tipoUso: 'comercial', temApoiosPT2030: false,
-  horizonteInvestimento: 'longo', precisaLiquidezMensal: false,
-  precisaReforcoCE: false, tipoAtividade: 'geral',
-});
-
-const getInitialIMTState = (p: ClientProfileType): IMTState => ({
-  valor: 0, tipo: 'hpp', localizacao: 'continente',
-  primeiraHabitacao: true, idadeComprador: p.idade || 0,
-});
-
-const getInitialSalarioState = (p: ClientProfileType): SalarioState => ({
-  salarioBruto: 0,
-  estadoCivil: p.estadoCivil === 'casado' ? 'casado_1titular' : 'solteiro',
-  nrDependentes: p.nrDependentes || 0, localizacao: 'continente',
-  duodecimos: false, subsidioAlimentacaoDiario: p.valorTicket || 0,
-  tipoSubsidio: p.valorTicket && p.valorTicket > 0 ? 'cartao' : 'dinheiro', diasSubsidio: 22,
-  irsJovem: p.beneficioJovem && (p.idade || 0) <= 35,
-  anosAtividade: p.inicioAtividade > 0 ? Math.max(0, new Date().getFullYear() - p.inicioAtividade) : 0,
-  idade: p.idade || 0,
-  taxaSeguroTrabalho: 1.0,
-  deficiente: false,
-});
-
-// IRS (Modelo 3) — pré-preenche o que o Perfil já sabe, sem inventar rendimentos.
-// Casado / união de facto → tributação conjunta com 2 sujeitos passivos (o
-// quociente familiar só fica correto com os dois no agregado). Rendimentos a 0.
-const getInitialIRSState = (p: ClientProfileType): IRSState => {
-  const base = defaultIRSState();
-  const conjunto = p.estadoCivil === 'casado' || p.estadoCivil === 'uniao_facto';
-  // Anos completos de atividade para o escalonamento do IRS Jovem (0 = sem benefício).
-  const irsJovemAno = p.beneficioJovem && (p.idade || 0) <= 35 && p.inicioAtividade > 0
-    ? Math.max(0, new Date().getFullYear() - p.inicioAtividade) : 0;
-  const spA = { ...base.agregado[0], irsJovemAno };
-  return {
-    ...base,
-    cenario: conjunto ? 'conjunto' : 'individual',
-    dependentes: p.nrDependentes || 0,
-    agregado: conjunto
-      ? [
-          spA,
-          { relacao: 'Sujeito Passivo B', nome: '', rendTrabalho: 0, contribuicoes: 0, retencao: 0, atividade: 0, coefAtividade: 0.75, irsJovemAno: 0, pagamentosConta: 0 },
-        ]
-      : [spA],
-  };
-};
-
 // Collapsible section for the Ver SAFT modal
-function SaftSection({ title, count, children }: { title: string; count: number; children: React.ReactNode }) {
-  const [open, setOpen] = React.useState(true);
-  return (
-    <div className="border border-slate-200 rounded-[10px] overflow-hidden">
-      <button
-        type="button"
-        onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center justify-between px-3 py-2.5 bg-slate-50 hover:bg-slate-100 transition-colors text-left gap-2"
-      >
-        <span className="text-[11px] font-[700] text-[#0F172A] uppercase tracking-[0.5px]">{title}</span>
-        <span className="text-[10px] font-[600] text-slate-400 ml-auto mr-2">{count}</span>
-        <svg viewBox="0 0 16 16" className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform ${open ? '' : '-rotate-90'}`} fill="none">
-          <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-        </svg>
-      </button>
-      {open && <div className="px-3 py-1">{children}</div>}
-    </div>
-  );
-}
 
 // Inline fallback while a lazy chunk loads
 function ViewLoading() {

@@ -10,6 +10,12 @@
 import type { ClientProfile } from '../ClientProfile';
 import type { TicketSimulatorState } from '../TicketSimulator';
 import { derramaDoConcelho } from './derramaMunicipal2025';
+import type { DiagnosticoState } from '../DiagnosticoAutonomia';
+import type { ImoveisState } from '../ImoveisEmpresa';
+import type { IMTState } from '../IMTSimulator';
+import type { SalarioState } from '../SalarioLiquidoSimulator';
+import { defaultIRSState, type IRSState } from './irs';
+import type { PreviSaState } from '../previSaState';
 
 export interface TaxSimulatorState {
   profSit: string; currentInc: number; age: number; isMainAct: boolean;
@@ -98,3 +104,87 @@ export const getInitialSSState = (p: ClientProfile): SSState => ({
   tipoRendimento: p.tipoRendimentoSs,
   primeiroAno: p.inicioAtividade > 0 && p.inicioAtividade >= new Date().getFullYear(),
 });
+
+// ─── Sementes restantes (Diagnóstico/Imóveis/IMT/Salário/IRS) + identidade da Previsão ───
+/** Semeia a identidade da Previsão a partir da ficha — só preenche campos
+ *  VAZIOS (NIF, designação, VN, concelho), nunca sobrescreve o editado à mão. */
+export const previsaComIdentidade = (baseSt: PreviSaState, p: ClientProfile): PreviSaState => ({
+  ...baseSt,
+  nif: baseSt.nif || p.nif || '',
+  designacao: baseSt.designacao || p.nomeCliente || '',
+  volumeNegocios: baseSt.volumeNegocios > 0 ? baseSt.volumeNegocios : p.faturaçaoAnualPrevista || 0,
+  concelho: baseSt.concelho || p.localidade || '',
+});
+
+export const getInitialDiagnosticoState = (p: ClientProfile, tax: TaxSimulatorState): DiagnosticoState => {
+  // Balanço da contabilidade (SAF-T/perfil) preenche os pilares financeiros —
+  // não voltar a pedir o que a app já sabe. Pilar 5 (operacional) fica manual.
+  const k = (p.contabilidade ?? {}) as Partial<ClientProfile['contabilidade']>;
+  const n = (v: number | undefined) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+  const ativoCorrente = n(k.inventarios) + n(k.clientes) + n(k.estadoOutrosAtivo) + n(k.outrosAtivosCorrentes) + n(k.caixaDepositos);
+  const ativoTotal = ativoCorrente + n(k.ativoFixoTangivel) + n(k.ativoIntangivel) + n(k.investimentosFinanceiros);
+  const passivoCorrente = n(k.fornecedores) + n(k.estadoOutrosPassivo) + n(k.outrosPassivos);
+  const passivoTotal = passivoCorrente + n(k.financiamentosObtidos) + n(k.provisoes);
+  const capitaisProprios = n(k.capitalRealizado) + n(k.reservasResultadosTransitados) + n(k.resultadoLiquido) + n(k.outrasVariacoesCapital);
+  const rl = n(k.resultadoLiquido);
+  return {
+    capitaisProprios, ativoTotal, passivoTotal,
+    ativoCorrente, passivoCorrente, disponibilidades: n(k.caixaDepositos),
+    custoFixoMensal: tax.fixedMo || 0, resultadoLiquido: rl,
+    volumeNegocios: p.faturaçaoAnualPrevista || 0,
+    ebitda: rl < 0 ? 'negativo' : 'positivo',
+    faturacaoMaiorCliente: n(k.vendasMaiorCliente),
+    financiamentoExterno: n(k.financiamentosObtidos),
+    // "Total de fontes de financiamento" inclui externos + capital dos sócios.
+    totalFinanciamento: n(k.financiamentosObtidos) + n(k.capitalRealizado),
+    processosDefinidos: false, softwareGestao: false, equipaAutonoma: false,
+    baixaDependenciaGerente: false, controlFinanceiro: false,
+  };
+};
+
+export const getInitialImoveisState = (_p: ClientProfile): ImoveisState => ({
+  valorImovel: 0, tipoUso: 'comercial', temApoiosPT2030: false,
+  horizonteInvestimento: 'longo', precisaLiquidezMensal: false,
+  precisaReforcoCE: false, tipoAtividade: 'geral',
+});
+
+export const getInitialIMTState = (p: ClientProfile): IMTState => ({
+  valor: 0, tipo: 'hpp', localizacao: 'continente',
+  primeiraHabitacao: true, idadeComprador: p.idade || 0,
+});
+
+export const getInitialSalarioState = (p: ClientProfile): SalarioState => ({
+  salarioBruto: 0,
+  estadoCivil: p.estadoCivil === 'casado' ? 'casado_1titular' : 'solteiro',
+  nrDependentes: p.nrDependentes || 0, localizacao: 'continente',
+  duodecimos: false, subsidioAlimentacaoDiario: p.valorTicket || 0,
+  tipoSubsidio: p.valorTicket && p.valorTicket > 0 ? 'cartao' : 'dinheiro', diasSubsidio: 22,
+  irsJovem: p.beneficioJovem && (p.idade || 0) <= 35,
+  anosAtividade: p.inicioAtividade > 0 ? Math.max(0, new Date().getFullYear() - p.inicioAtividade) : 0,
+  idade: p.idade || 0,
+  taxaSeguroTrabalho: 1.0,
+  deficiente: false,
+});
+
+// IRS (Modelo 3) — pré-preenche o que o Perfil já sabe, sem inventar rendimentos.
+// Casado / união de facto → tributação conjunta com 2 sujeitos passivos (o
+// quociente familiar só fica correto com os dois no agregado). Rendimentos a 0.
+export const getInitialIRSState = (p: ClientProfile): IRSState => {
+  const base = defaultIRSState();
+  const conjunto = p.estadoCivil === 'casado' || p.estadoCivil === 'uniao_facto';
+  // Anos completos de atividade para o escalonamento do IRS Jovem (0 = sem benefício).
+  const irsJovemAno = p.beneficioJovem && (p.idade || 0) <= 35 && p.inicioAtividade > 0
+    ? Math.max(0, new Date().getFullYear() - p.inicioAtividade) : 0;
+  const spA = { ...base.agregado[0], irsJovemAno };
+  return {
+    ...base,
+    cenario: conjunto ? 'conjunto' : 'individual',
+    dependentes: p.nrDependentes || 0,
+    agregado: conjunto
+      ? [
+          spA,
+          { relacao: 'Sujeito Passivo B', nome: '', rendTrabalho: 0, contribuicoes: 0, retencao: 0, atividade: 0, coefAtividade: 0.75, irsJovemAno: 0, pagamentosConta: 0 },
+        ]
+      : [spA],
+  };
+};
