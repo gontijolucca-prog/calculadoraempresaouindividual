@@ -45,7 +45,26 @@ describe('derramaMunicipal2025', () => {
     assert.equal(taxaDerramaAuto(undefined, 100000), 0);
   });
 
-  it('cobertura mínima da tabela gerada', () => {
-    assert.ok(Object.keys(DERRAMA_MUNICIPAL_2025).length >= 200);
+  it('cobertura completa dos 308 municípios (Ofício 20293 republicado)', () => {
+    assert.ok(Object.keys(DERRAMA_MUNICIPAL_2025).length >= 305);
+  });
+
+  it('sem derrama lançada → taxa 0 presente (não null)', () => {
+    assert.equal(derramaDoConcelho('Lagos')?.taxa, 0);
+    assert.equal(derramaDoConcelho('Castelo de Paiva')?.taxa, 0);
+    assert.equal(derramaDoConcelho('Albufeira')?.taxa, 0);
+  });
+
+  it('correção do Ofício 20293: Castanheira de Pêra sem derrama', () => {
+    assert.equal(derramaDoConcelho('Castanheira de Pêra')?.taxa, 0);
+  });
+
+  it('grafias oficiais com São/Santa encontram a tabela', () => {
+    assert.equal(derramaDoConcelho('São João da Pesqueira')?.taxa, 1.5);
+    assert.equal(derramaDoConcelho('São João da Madeira')?.taxa, 1.45);
+    assert.equal(derramaDoConcelho('Póvoa de Lanhoso')?.taxa, 1.2);
+    assert.equal(derramaDoConcelho('Freixo de Espada à Cinta')?.taxa, 1.5);
+    assert.equal(derramaDoConcelho('Vila da Praia da Vitória')?.taxa, 1.5);
+    assert.equal(derramaDoConcelho('Vila Real de Santo António')?.taxa, 1.5);
   });
 });

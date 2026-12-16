@@ -1,7 +1,10 @@
-/** Taxas gerais de derrama municipal — Ofício Circulado AT n.º 20288/2026
- *  (lucro tributável de 2025; a lista de 2026 sai no início de 2027).
- *  Gerado do PDF oficial por coordenadas; estão só os municípios cuja taxa
- *  foi extraída com confiança — os restantes usam o preenchimento manual.
+/** Taxas gerais de derrama municipal — Ofícios Circulados AT n.º 20288/2026
+ *  e n.º 20293/2026 (republicação com correções; lucro tributável de 2025 —
+ *  a lista de 2026 sai no início de 2027).
+ *  Cobertura completa dos 308 municípios: 216 com taxa lançada e 92 sem
+ *  derrama (linha em branco na tabela oficial → taxa 0). As isenções por VN
+ *  (isencaoVN) vêm da extração por coordenadas do 20288; onde não foram
+ *  extraídas ficam null e vale a taxa geral.
  *  `isencaoVN`: volume de negócios (ano anterior) até ao qual há isenção
  *  declarada no âmbito; null = sem isenção por VN indicada na tabela.
  */
@@ -105,7 +108,7 @@ export const DERRAMA_MUNICIPAL_2025: Record<string, DerramaConcelho> = {
   'ALCOBACA': { taxa: 1.3, isencaoVN: null },
   'BATALHA': { taxa: 1.2, isencaoVN: null },
   'CALDAS DA RAINHA': { taxa: 0.33, isencaoVN: 1 },
-  'CASTANHEIRA DE PERA': { taxa: 1.5, isencaoVN: null },
+  'CASTANHEIRA DE PERA': { taxa: 0, isencaoVN: null }, // Ofício 20293/2026: correção removeu a taxa
   'LEIRIA': { taxa: 1.5, isencaoVN: 150000 },
   'MARINHA GRANDE': { taxa: 1.5, isencaoVN: null },
   'NAZARE': { taxa: 1.5, isencaoVN: null },
@@ -227,11 +230,112 @@ export const DERRAMA_MUNICIPAL_2025: Record<string, DerramaConcelho> = {
   'VILA FRANCA DO CAMPO': { taxa: 1.5, isencaoVN: null },
   'PORTO SANTO': { taxa: 1.5, isencaoVN: 150000 },
   'SANTA CRUZ': { taxa: 1.5, isencaoVN: 150000 },
+
+  // ── Completude pelo Ofício Circulado n.º 20293/2026 (republicação):
+  //    municípios sem derrama lançada para 2025 (taxa 0) e os que a
+  //    extração original do 20288 tinha deixado de fora. isencaoVN fica
+  //    null (não extraído aqui) — a taxa geral é a da tabela oficial.
+  'CALHETA': { taxa: 0, isencaoVN: null },
+  'SANTA CRUZ DA GRACIOSA': { taxa: 0, isencaoVN: null },
+  'VELAS': { taxa: 0, isencaoVN: null },
+  'CASTELO DE PAIVA': { taxa: 0, isencaoVN: null },
+  'BARRANCOS': { taxa: 0, isencaoVN: null },
+  'MERTOLA': { taxa: 0, isencaoVN: null },
+  'AMARES': { taxa: 0, isencaoVN: null },
+  'CELORICO DE BASTO': { taxa: 0, isencaoVN: null },
+  'ESPOSENDE': { taxa: 0, isencaoVN: null },
+  'BRAGANCA': { taxa: 0, isencaoVN: null },
+  'MACEDO DE CAVALEIROS': { taxa: 0, isencaoVN: null },
+  'VILA FLOR': { taxa: 0, isencaoVN: null },
+  'VIMIOSO': { taxa: 0, isencaoVN: null },
+  'VINHAIS': { taxa: 0, isencaoVN: null },
+  'BELMONTE': { taxa: 0, isencaoVN: null },
+  'CASTELO BRANCO': { taxa: 0, isencaoVN: null },
+  'OLEIROS': { taxa: 0, isencaoVN: null },
+  'PENAMACOR': { taxa: 0, isencaoVN: null },
+  'PROENCA-A-NOVA': { taxa: 0, isencaoVN: null },
+  'ARGANIL': { taxa: 0, isencaoVN: null },
+  'GOIS': { taxa: 0, isencaoVN: null },
+  'OLIVEIRA DO HOSPITAL': { taxa: 0, isencaoVN: null },
+  'PAMPILHOSA DA SERRA': { taxa: 0, isencaoVN: null },
+  'PENACOVA': { taxa: 0, isencaoVN: null },
+  'PENELA': { taxa: 0, isencaoVN: null },
+  'ALANDROAL': { taxa: 0, isencaoVN: null },
+  'REDONDO': { taxa: 0, isencaoVN: null },
+  'VIANA DO ALENTEJO': { taxa: 0, isencaoVN: null },
+  'ALBUFEIRA': { taxa: 0, isencaoVN: null },
+  'LAGOS': { taxa: 0, isencaoVN: null },
+  'LOULE': { taxa: 0, isencaoVN: null },
+  'MONCHIQUE': { taxa: 0, isencaoVN: null },
+  'OLHAO': { taxa: 0, isencaoVN: null },
+  'S. BRAS DE ALPORTEL': { taxa: 0, isencaoVN: null },
+  'SILVES': { taxa: 0, isencaoVN: null },
+  'VILA DO BISPO': { taxa: 0, isencaoVN: null },
+  'CAMARA DE LOBOS': { taxa: 0, isencaoVN: null },
+  'MACHICO': { taxa: 0, isencaoVN: null },
+  'PONTA DO SOL': { taxa: 0, isencaoVN: null },
+  'PORTO MONIZ': { taxa: 0, isencaoVN: null },
+  'RIBEIRA BRAVA': { taxa: 0, isencaoVN: null },
+  'SANTANA': { taxa: 0, isencaoVN: null },
+  'S. VICENTE': { taxa: 0, isencaoVN: null },
+  'AGUIAR DA BEIRA': { taxa: 0, isencaoVN: null },
+  'ALMEIDA': { taxa: 0, isencaoVN: null },
+  'MANTEIGAS': { taxa: 0, isencaoVN: null },
+  'MEDA': { taxa: 0, isencaoVN: null },
+  'SABUGAL': { taxa: 0, isencaoVN: null },
+  'TRANCOSO': { taxa: 0, isencaoVN: null },
+  'CORVO': { taxa: 0, isencaoVN: null },
+  'LAJES DAS FLORES': { taxa: 0, isencaoVN: null },
+  'LAJES DO PICO': { taxa: 0, isencaoVN: null },
+  'MADALENA': { taxa: 0, isencaoVN: null },
+  'SANTA CRUZ DAS FLORES': { taxa: 0, isencaoVN: null },
+  'S. ROQUE DO PICO': { taxa: 0, isencaoVN: null },
+  'ALVAIAZERE': { taxa: 0, isencaoVN: null },
+  'ANSIAO': { taxa: 0, isencaoVN: null },
+  'BOMBARRAL': { taxa: 0, isencaoVN: null },
+  'FIGUEIRO DOS VINHOS': { taxa: 0, isencaoVN: null },
+  'OBIDOS': { taxa: 0, isencaoVN: null },
+  'CADAVAL': { taxa: 0, isencaoVN: null },
+  'VILA DO PORTO': { taxa: 0, isencaoVN: null },
+  'ARRONCHES': { taxa: 0, isencaoVN: null },
+  'FRONTEIRA': { taxa: 0, isencaoVN: null },
+  'GAVIAO': { taxa: 0, isencaoVN: null },
+  'MONFORTE': { taxa: 0, isencaoVN: null },
+  'PORTALEGRE': { taxa: 0, isencaoVN: null },
+  'BAIAO': { taxa: 0, isencaoVN: null },
+  'LOUSADA': { taxa: 0, isencaoVN: null },
+  'POVOA DE VARZIM': { taxa: 0, isencaoVN: null },
+  'CARTAXO': { taxa: 0, isencaoVN: null },
+  'ARCOS DE VALDEVEZ': { taxa: 0, isencaoVN: null },
+  'MELGACO': { taxa: 0, isencaoVN: null },
+  'BOTICAS': { taxa: 0, isencaoVN: null },
+  'MESAO FRIO': { taxa: 0, isencaoVN: null },
+  'MONDIM DE BASTO': { taxa: 0, isencaoVN: null },
+  'MURCA': { taxa: 0, isencaoVN: null },
+  'SABROSA': { taxa: 0, isencaoVN: null },
+  'SANTA MARTA DE PENAGUIAO': { taxa: 0, isencaoVN: null },
+  'VALPACOS': { taxa: 0, isencaoVN: null },
+  'CASTRO DAIRE': { taxa: 0, isencaoVN: null },
+  'CINFAES': { taxa: 0, isencaoVN: null },
+  'PENALVA DO CASTELO': { taxa: 0, isencaoVN: null },
+  'PENEDONO': { taxa: 0, isencaoVN: null },
+  'SANTA COMBA DAO': { taxa: 0, isencaoVN: null },
+  'SATAO': { taxa: 0, isencaoVN: null },
+  'SERNANCELHE': { taxa: 0, isencaoVN: null },
+  'TAROUCA': { taxa: 0, isencaoVN: null },
+  'VILA NOVA DE PAIVA': { taxa: 0, isencaoVN: null },
+  'VILA DA PRAIA DA VITORIA': { taxa: 1.5, isencaoVN: null },
+  'POVOA DE LANHOSO': { taxa: 1.2, isencaoVN: null },
+  'FREIXO DE ESPADA A CINTA': { taxa: 1.5, isencaoVN: null },
+  'VILA REAL DE SANTO ANTONIO': { taxa: 1.5, isencaoVN: null },
+  'FIGUEIRA DE CASTELO RODRIGO': { taxa: 1.5, isencaoVN: null },
 };
 
 /** Normaliza nome de concelho para procurar na tabela (sem acentos/caixa). */
 export function normalizarConcelho(nome: string): string {
-  return nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+  const baseNorm = nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+  // "São João" → "S. JOAO"; "Sta. Maria" → "SANTA MARIA" (como estão as chaves)
+  return baseNorm.replace(/\bSAO /g, 'S. ').replace(/\bSTA\. /g, 'SANTA ').replace(/\bSTA /g, 'SANTA ');
 }
 
 export function derramaDoConcelho(nome: string): DerramaConcelho | null {

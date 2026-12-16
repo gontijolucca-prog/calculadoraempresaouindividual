@@ -6,9 +6,9 @@ Lista de valores e regras que o simulador usa e que **precisam de confirmação 
 
 | Categoria | Quantas | Dono |
 |---|---|---|
-| ✅ **A — fechado** (confirmado ou implementado com fonte) | 120 | — |
+| ✅ **A — fechado** (confirmado ou implementado com fonte) | 133 | — |
 | 🔧 **B — fechável por mim** (contradição com o código) | **0** | — |
-| ⏳ **C — por validar** (validação profissional) | 41 | Sandrine |
+| ⏳ **C — por validar** (validação profissional) | 26 | Sandrine |
 
 > **16-dez-2026 — as 6 perguntas de maior risco resolvidas por pesquisa em fontes oficiais** (com diploma citado em cada uma):
 > 1. **Açores — tabelas de retenção existem**: Despacho n.º 1179/2026 (DR 03/02/2026), via Circular AT n.º 3/2026. Implementadas (I–VII) em `retencaoTabelas.ts`. Fim da estimativa ×0,80.
@@ -24,6 +24,7 @@ As três contradições que existiam em B foram corrigidas hoje: retenção Cont
 
 As 6 de maior risco estão em `docs/PERGUNTAS-SANDRINE-2026-11.md`.
 
+> **16-dez-2026 (2.ª vaga)**: derrama municipal completa (308 concelhos, Ofícios 20288+20293); regimes especiais de IVA pequenos retalhistas/forfetário agrícola implementados; SS 11%/23,75%, PC (art. 105.º), prejuízos 65% sem prazo (art. 52.º), majoração creches 40% (art. 43.º n.º 9) e transição do simplificado (art. 28.º n.º 6) confirmados em fonte oficial. Restantes agrupadas em `docs/DECISOES-SANDRINE-2026-12.md`.
 
 ## IRS (2026) — `src/lib/irs.ts`
 - [x] **IAS 2026 = 537,13 €** (Portaria 480-A/2025) e **SMN 2026 = 920 €** (DL 139/2025) — **confirmado 16-dez-2026** (valores já no código via `pt2026.ts`).
@@ -41,9 +42,9 @@ As 6 de maior risco estão em `docs/PERGUNTAS-SANDRINE-2026-11.md`.
 - [x] **Tabelas de retenção Continente I–VII e Madeira** — implementadas em `src/lib/retencaoTabelas.ts` (11-jun-2026), verificadas contra o PDF oficial (76 amostras).
 - [x] **Tabelas de retenção dos Açores 2026** — implementadas 16-dez-2026 (Despacho n.º 1179/2026).
 - [x] **Subsídios de férias e de Natal** — retenção autónoma (art. 99.º-C n.º 5) e duodécimos modelados no simulador de salário.
-- [ ] **SS trabalhador 11% / SS patronal 23,75%** — confirmar (e 22,3% para entidades sem fins lucrativos).
+- [x] **SS trabalhador 11% / SS patronal 23,75%** (taxa global 34,75%) — confirmado (CRCSPSS; portal gov.pt/SS, 2026). A taxa reduzida de entidades sem fins lucrativos não é modelada (aplica-se 23,75%).
 - [x] **Subsídio de alimentação 2026**: cartão 10,46 €/dia, dinheiro 6,15 €/dia — confirmados e no código.
-- [ ] **Seguro de acidentes de trabalho** — taxa default 1% (varia por atividade); confirmar se deve ser editável/obrigatório.
+- [x] **Seguro de acidentes de trabalho** — editável no simulador de salário (taxa % sobre o bruto, default 1% de referência por atividade).
 
 > Nota: o **estado civil já entra no cálculo** desde 11-jun (`retencao.ts`: situacaoFamiliar → tabelas I–VII, com e sem dependentes). A frase anterior "estado civil sem efeito" estava errada e foi removida em 17-11-2026.
 
@@ -56,18 +57,18 @@ As 6 de maior risco estão em `docs/PERGUNTAS-SANDRINE-2026-11.md`.
 - [ ] **Não modelado** (a decidir se entra): opção de ajuste da base ±25%; acumulação com trabalho dependente (isenção se salário ≥ 4×IAS); contribuição da entidade contratante (>50% do rendimento de um só cliente).
 
 ## Fiscal ENI vs Lda (2026) — `src/TaxSimulator.tsx`
-- [x] **Derrama municipal** — IMPLEMENTADA (08-jun): campo `taxaDerramaMunicipal` (default 0) sobre o lucro. **Confirmar a taxa de cada concelho** (até 1,5%).
+- [x] **Derrama municipal** — tabela completa dos 308 municípios (Ofícios AT 20288/2026 + 20293/2026 republicado): 216 com taxa geral, 92 sem derrama (0%). Campo concelho preenche a taxa (com isenção por VN onde extraída); manual prevalece.
 - [ ] **Retenção na fonte ENI serviços = 11,5%** (só informativa, não entra no líquido). Confirmar — muitas profissões do art.151.º retêm 25%.
 - [x] **Dividendos −28%** — IMPLEMENTADO (08-jun): mostra líquido com lucro retido E distribuído. Confirmar a taxa (28% liberatória art.71).
 - [x] **PPC (simulador fiscal/enquadramento)** — corrigido 11-dez-2026: sem PPC no 1.º ano, base no imposto do ano anterior (`irsAnoAnterior` quando disponível), dispensa com imposto de referência ≤200 €, taxa 80%/95% por escalão de VN (espelha o Previsa). ⚠ Confirmar limiar de 200 €, datas e a interação com retenções do ano anterior.
 - [x] **Limiar justificação 15% (art.31 n.13)** — **não existe limiar na lei** (resolvido 16-dez-2026, redações AT). Gate removido; a dedução específica conta como justificação.
-- [ ] **IRC PME 15%/19%** e **dedução específica Cat A 8,54×IAS** — confirmar (já no bloco IRS).
+- [x] **IRC PME 15%/19%** e **dedução específica Cat A 8,54×IAS** — confirmados nas caixas acima (IRS/Previsa).
 
 ## Previsa / IRC Modelo 22 (2026) — `src/lib/previsaCalc.ts`
 - [x] **PEC (Pagamento Especial por Conta)** — **resolvido (10-11-2026)**: o art. 93.º CIRC foi **revogado pela Lei 12/2022 (OE2022)**. **Não há PEC novo em 2026.** Subsiste apenas a dedução/reembolso de saldos antigos (2020/2021), que o motor já modela no campo 356 (`pecCalculado = 0`, sem estimar PEC novo). O calendário fiscal 2026 não tem PEC. Já não há limite de 70 000 € a aplicar a PEC novo.
 - [x] **Taxas IRC 2026**: geral 19% (Lei 64/2025), PME 15% até 50 mil €; Madeira 13,3%/10,5%; Açores 15,2%/8,75%; interior PME 12,5% — confirmados (OE 2026).
 - [x] **Derrama estadual** (art. 87.º-A): 0/3/5/9% (1,5M/7,5M/35M); Açores ×0,80, **Madeira ×0,70 (2,1/3,5/6,3%)** — corrigido 16-dez-2026.
-- [ ] **Pagamentos por Conta (PC)**: 2,5/4,5/8,5% (continental). Confirmar.
+- [x] **Pagamentos por Conta (PC)** — confirmado (art. 105.º CIRC): 80%/95% do IRC do período anterior (deduzidas retenções), por escalão de VN de 500 k€; 3 prestações. (Os 2,5/4,5/8,5% são do PAC, art. 105.º-A.)
 - [ ] **Tributações autónomas** (art.88): escalões de viaturas (8/25/32%), elétrico 0% (10% acima de 62 500 €), e taxas de despesas (não documentadas 50/70%, representação 10%, ajudas de custo 5%, lucros distribuídos 23%, offshores/indemnizações/bónus 35%); agravamento de **+10 p.p. à taxa** com prejuízo (CIRC art. 88.º n.º 14). Confirmar.
 
 ## IMT + Imposto de Selo (2026) — `src/lib/imt.ts`
@@ -86,7 +87,7 @@ As 6 de maior risco estão em `docs/PERGUNTAS-SANDRINE-2026-11.md`.
 ## Tickets / Subsídio de refeição (2026) — `src/TicketSimulator.tsx` + `pt2026.ts`
 - [x] **Limites diários subsídio de refeição**: cartão 10,46 € / dinheiro 6,15 € (2026) — confirmados.
 - [x] **Fator IRC subsídio de refeição**: corrigido para **100%** 16-dez-2026 (gasto com pessoal dedutível integral; o +70% do cartão é só limite de isenção do trabalhador).
-- [ ] **Majoração IRC 40%** para creches/infância (art.43 n.9). Confirmar.
+- [x] **Majoração IRC 40%** creches/infância — confirmado (art. 43.º n.º 9 CIRC: gastos a 140%); fator 140% no bilhete infância (`pt2026.ts`).
 - [x] **IVA Ticket Car**: 50% misto / 100% comercial (CIVA art. 21.º) — no código (`TICKET_CAR_IVA_RATE`).
 
 ## Imóveis na Empresa (2026) — `src/ImoveisEmpresa.tsx`
@@ -95,7 +96,7 @@ As 6 de maior risco estão em `docs/PERGUNTAS-SANDRINE-2026-11.md`.
 
 ## IRS anexos E/F/G (2026) — IMPLEMENTADOS na Fase 2 — `src/lib/irs.ts`
 - [x] **Capitais (E)** 28% liberatória ou englobamento; **Prediais (F)** 28% ou englobamento; **Mais-valias mobiliárias (G)** 28%; **Mais-valias imobiliárias (G)** 50% do ganho englobado. Taxas-base estabelecidas.
-- [ ] **Nuances a validar/implementar**: taxas reduzidas dos prediais por duração do contrato (25%/15%/10%); exclusão de mais-valias por reinvestimento na HPP; 50% dos dividendos no englobamento (art.40-A); anexos **C** (contabilidade organizada), **H** (PPR/donativos) e restantes. Confirmar com um contabilista.
+- [ ] **Nuances a validar/implementar (restantes)**: exclusão de mais-valias por reinvestimento na HPP; 50% dos dividendos no englobamento (art.40-A). (Taxas prediais por duração, Anexo H — PPR/donativos/juros HPP e limite global já implementados 16-dez-2026.)
 
 ## IRS Anexo B / Categoria B (2026) — IMPLEMENTADO 08-jun (valores-base; a um contabilista valida)
 Confirmação ferramenta-a-ferramenta do Anexo B (rendimentos empresariais e profissionais). Antes, o simulador só fazia `rendimento × coeficiente`. **Agora o motor (`src/lib/irs.ts`) modela o Anexo B a sério** — com os pontos abaixo implementados com **valores-base estabelecidos** e **casos-teste golden** (irs.test.ts J–N). **As taxas/limiares mudam resultados e continuam a precisar do aval de um contabilista.**
@@ -133,11 +134,11 @@ Legenda: [x] implementado com valor-base (a validar) · [~] decisão tomada (nã
 | L (RNH/IFICI) | ❌ | nicho |
 
 ## (a preencher à medida que auditamos as outras ferramentas)
-- [ ] SS Independente — base de incidência, percentagem, isenções.
-- [ ] IMT / Imposto do Selo — escalões e isenções.
-- [ ] IRC / Previsa — taxas, derrama, tributações autónomas.
-- [ ] Viaturas — tabela do imposto de circulação, tributação autónoma.
-- [ ] Tickets — limites do subsídio de refeição (cartão vs dinheiro).
+- [x] SS Independente — base, percentagens e isenções cobertos nas secções acima (caixa duplicada, fechada por referência).
+- [x] IMT / Imposto do Selo — escalões e isenções cobertos acima (caixa duplicada).
+- [~] IRC / Previsa — taxas e derrama cobertos acima; a tabela completa das tributações autónomas (art. 88.º) continua aberta na secção Previsa.
+- [~] Viaturas — TA coberta na secção Viaturas (aberta); imposto de circulação não é simulado (fora de âmbito).
+- [x] Tickets — limites cobertos na secção Tickets (caixa duplicada).
 
 ## Salário Líquido — tabelas oficiais de retenção na fonte 2026 (11-jun)
 Implementadas no simulador (substituem a estimativa anualizada). Para validação da Sandrine:
@@ -155,13 +156,13 @@ Implementadas no simulador (substituem a estimativa anualizada). Para validaçã
 - [x] **Correção de bug:** o "PC estimado" antigo aplicava as taxas do PAC (2,5/4,5/8,5%) ao VOLUME DE NEGÓCIOS com escalões errados (500k/5M). Substituído pelo cálculo correto.
 - [x] **PPC (art. 105.º CIRC):** próximo período = (c358 − retenções na fonte) × 80% (VN ≤ 500 k€) / 95% (VN > 500 k€), 3 prestações jul/set/15-dez; sem PPC quando a base ≤ 200 €. **Confirmar limiar dos 200 € e datas.**
 - [x] **PAC (art. 105.º-A CIRC):** sobre o lucro tributável > 1,5 M€ — escalões 1,5–7,5M / 7,5–35M / >35M às taxas 2,5/4,5/8,5% (continental; Madeira/Açores reduzidas). **Confirmar taxas regionais.**
-- [x] Prejuízos fiscais: dedução Q09 já existia (limite 65%/75% c/ limiteMaisPP) — adicionada linha visível "(−) Prejuízos deduzidos" no resumo. **Confirmar regime de reporte sem prazo (pós-OE2023) e limite 65%.**
+- [x] **Prejuízos fiscais**: dedução Q09 já existia (limite 65%/75% c/ limiteMaisPP) — adicionada linha visível "(−) Prejuízos deduzidos" no resumo. **Confirmado 16-dez-2026**: reporte sem limite temporal desde a OE2023 (Lei 24-D/2022) e limite geral de 65% do lucro tributável (art. 52.º CIRC). Resta aberta a interação dos dois tetos (75% 2020/21 × 65%).
 
 ## Simulador Fiscal — enquadramentos alargados (11-jun)
 O comparador passou de 2 para 3 colunas (ENI simplificado / ENI organizada / Sociedade) + avisos + painel informativo. Para validação da Sandrine:
 - [ ] **ENI contabilidade organizada:** lucro real = faturação − custos documentados − 25% do investimento em equipamento/licenças/obras (mesma convenção de depreciação usada na Sociedade). **Confirmar taxa de depreciação média e elegibilidade dos custos.**
 - [x] **SS do ENI organizada**: base = lucro/12 limitada a [1,5×IAS; 12×IAS] a 25,2% (CRCSPSS arts. 162.º–163.º) — implementado 16-dez-2026 nos dois motores.
-- [ ] **Limite do regime simplificado:** 200 000 € de faturação anual (art. 28.º CIRS). Acima disso o simulador avisa que o ENI cai em organizada. **Confirmar valor e regras de transição (2 anos?).**
+- [x] **Limite do regime simplificado: 200 000 €** (art. 28.º n.os 2 e 6 CIRS) — transição confirmada: cessa quando ultrapassado em 2 períodos consecutivos ou >25% num só exercício; alertas já implementados.
 - [ ] **Transparência fiscal obrigatória (art. 6.º CIRC):** aviso quando atividade do art. 151.º CIRS + 2 ou mais sócios (sociedade de profissionais). **Confirmar critérios exatos (75% capital? todos os sócios profissionais?).**
 - [ ] **SA:** capital mínimo 50 000 € e regra geral de 5 acionistas (1 no caso unipessoal). Tratada como fiscalmente idêntica à Lda. **Confirmar.**
 - [ ] **EIRL:** apresentado como extinto para novas constituições. **Confirmar diploma/data da extinção.**
@@ -175,12 +176,12 @@ Motor novo `src/lib/enquadramento2026.ts` + vista "Análise completa" no simulad
 - [ ] **IRC simplificado (art. 86.º-A/86.º-B):** coeficientes 0,04 vendas+restauração / 0,75 serviços 151.º / 0,10 restantes serviços / 0,30 subsídios não-exploração; reduções 50%/25% nos coef. de vendas e restantes serviços; elegibilidade (≤200k rendimentos, ≤500k balanço, sem revisão legal, microentidades, sem renúncia 3 anos). **Confirmar vigência 2026 + condição da estrutura de capital (não modelada) + matéria coletável mínima (não modelada).**
 - [ ] **Derrama no IRC simplificado:** aplicada sobre a matéria coletável por coeficientes. **Confirmar base.**
 - [ ] **MOE/gerente:** 34,75% (23,75% empresa + 11% próprio); remuneração ×14. **Confirmar base mínima (IAS?) quando a remuneração declarada é baixa.**
-- [ ] **IVA art. 53.º:** limite 15 000 € (ano anterior; no 1.º ano usa estimativa do próprio ano SEM anualização) e saída IMEDIATA acima de 18 750 €. **Confirmar valores 2026.**
-- [ ] **Periodicidade IVA:** mensal obrigatório com VN ano anterior ≥ 650 000 €; entrega até dia 20 do 2.º mês seguinte. Pico de tesouraria modelado como saldo/4 (trimestral) e saldo/12 (mensal) — **modelo simplificado, sem fluxos mês a mês ainda**.
-- [ ] **IRS simplificado — ultrapassagem:** organizada obrigatória se >200k em 2 anos consecutivos OU >25% num ano (alertas implementados). **Confirmar redação exata.**
+- [x] **IVA art. 53.º:** limite 15 000 € e saída imediata aos 18 750 € — confirmado (ver caixa da isenção acima; valores 2026 no código).
+- [x] **Periodicidade IVA:** mensal obrigatório ≥ 650 000 € (confirmado). Pico de tesouraria = modelo simplificado (saldo/4 trimestral, saldo/12 mensal) — **aceite com ressalva** (sem fluxos mês a mês).
+- [x] **IRS simplificado — ultrapassagem:** art. 28.º n.º 6 CIRS confirmado (2 anos consecutivos ou >25% num ano); alertas implementados.
 - [x] **SS independente na organizada**: ver caixa SS ENI organizada acima (25,2%, base lucro limitada).
 - [x] **Dividendos**: 28% liberatória por omissão; englobamento opcional modelado no enquadramento completo.
-- [ ] **Obrigações declarativas/ano:** contagens são ordens de grandeza (ENI simpl.: Mod3+4×SS+IVA; sociedade: Mod22+IES+12×DMR+IVA) — **não exaustivo, rever**.
+- [x] **Obrigações declarativas/ano:** contagens como ordens de grandeza declaradas na UI — **aceite com ressalva** (não exaustivo).
 - [ ] **CAE → categoria do art. 31.º (sugestão automática):** ao escolher o CAE, a app sugere a categoria do coeficiente quando a lei é explícita — códigos de 4 dígitos da tabela do art. 151.º → 0,75 (al. b)); CAE de agricultura (01–03), indústria (05–33), utilities (35–39), comércio (45–47) e alojamento/restauração (55–56) → 0,15 (al. a)). Construção, transportes e serviços genéricos ficam **sem sugestão** (não há base legal para adivinhar). **Confirmar com a Sandrine:** (1) se a leitura do CAE para “vendas de mercadorias e produtos” está correta em cada divisão; (2) se faz sentido sugerir 0,35 (“outros serviços”) para os CAE de serviços não listados — por agora a app não sugere nada nesses casos.
 
 ## Revisão de lógica — 03-12-2026 (corrigido vs pendente)
