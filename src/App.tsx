@@ -53,7 +53,7 @@ import type { SalarioState } from './SalarioLiquidoSimulator';
 import { defaultIRSState, type IRSState } from './lib/irs';
 import type { TicketSimulatorState } from './TicketSimulator';
 import {
-  getInitialTaxState, getInitialVehicleState, getInitialTicketState, getInitialSSState,
+  getInitialTaxState, getInitialVehicleState, getInitialTicketState, getInitialSSState, taxaDerramaAuto,
 } from './lib/simDefaults';
 import type { ClientProfile as ClientProfileType } from './ClientProfile';
 import { ThemeProvider } from './ThemeContext';
@@ -91,7 +91,7 @@ const SalarioLiquidoSimulator = lazy(() => import('./SalarioLiquidoSimulator'));
 const IRSSimulator = lazy(() => import('./IRSSimulator'));
 const PreviSaSimulator = lazy(() => import('./PreviSaSimulator'));
 const AquisicaoSimulator = lazy(() => import('./AquisicaoSimulator'));
-import { defaultAquisicaoState, type AquisicaoState } from './lib/aquisicaoState';
+import { defaultAquisicaoState, seedAquisicaoFromProfile, type AquisicaoState } from './lib/aquisicaoState';
 import { defaultCustosState, type CustosState } from './lib/custosState';
 const OfficeSettingsView = lazy(() => import('./OfficeSettingsView'));
 const Gabinete = lazy(() => import('./Gabinete'));
@@ -266,6 +266,16 @@ interface SSState {
 // src/lib/simDefaults.ts — partilhados com a vista "Exportar documentos" para
 // não divergirem. Os restantes (Diagnóstico/Imóveis/IMT/Salário) ficam aqui.
 
+/** Semeia a identidade da Previsão a partir da ficha — só preenche campos
+ *  VAZIOS (NIF, designação, VN, concelho), nunca sobrescreve o editado à mão. */
+const previsaComIdentidade = (baseSt: PreviSaState, p: ClientProfileType): PreviSaState => ({
+  ...baseSt,
+  nif: baseSt.nif || p.nif || '',
+  designacao: baseSt.designacao || p.nomeCliente || '',
+  volumeNegocios: baseSt.volumeNegocios > 0 ? baseSt.volumeNegocios : p.faturaçaoAnualPrevista || 0,
+  concelho: baseSt.concelho || p.localidade || '',
+});
+
 const getInitialDiagnosticoState = (p: ClientProfileType, tax: TaxSimulatorState): DiagnosticoState => {
   // Balanço da contabilidade (SAF-T/perfil) preenche os pilares financeiros —
   // não voltar a pedir o que a app já sabe. Pilar 5 (operacional) fica manual.
@@ -307,8 +317,8 @@ const getInitialSalarioState = (p: ClientProfileType): SalarioState => ({
   salarioBruto: 0,
   estadoCivil: p.estadoCivil === 'casado' ? 'casado_1titular' : 'solteiro',
   nrDependentes: p.nrDependentes || 0, localizacao: 'continente',
-  duodecimos: false, subsidioAlimentacaoDiario: 0,
-  tipoSubsidio: 'dinheiro', diasSubsidio: 22,
+  duodecimos: false, subsidioAlimentacaoDiario: p.valorTicket || 0,
+  tipoSubsidio: p.valorTicket && p.valorTicket > 0 ? 'cartao' : 'dinheiro', diasSubsidio: 22,
   irsJovem: p.beneficioJovem && (p.idade || 0) <= 35,
   anosAtividade: p.inicioAtividade > 0 ? Math.max(0, new Date().getFullYear() - p.inicioAtividade) : 0,
   idade: p.idade || 0,
@@ -322,16 +332,20 @@ const getInitialSalarioState = (p: ClientProfileType): SalarioState => ({
 const getInitialIRSState = (p: ClientProfileType): IRSState => {
   const base = defaultIRSState();
   const conjunto = p.estadoCivil === 'casado' || p.estadoCivil === 'uniao_facto';
+  // Anos completos de atividade para o escalonamento do IRS Jovem (0 = sem benefício).
+  const irsJovemAno = p.beneficioJovem && (p.idade || 0) <= 35 && p.inicioAtividade > 0
+    ? Math.max(0, new Date().getFullYear() - p.inicioAtividade) : 0;
+  const spA = { ...base.agregado[0], irsJovemAno };
   return {
     ...base,
     cenario: conjunto ? 'conjunto' : 'individual',
     dependentes: p.nrDependentes || 0,
     agregado: conjunto
       ? [
-          base.agregado[0],
+          spA,
           { relacao: 'Sujeito Passivo B', nome: '', rendTrabalho: 0, contribuicoes: 0, retencao: 0, atividade: 0, coefAtividade: 0.75, irsJovemAno: 0, pagamentosConta: 0 },
         ]
-      : base.agregado,
+      : [spA],
   };
 };
 
@@ -640,7 +654,8 @@ function AppContent() {
     // Arranca com o Previsão da empresa ativa (se houver) — senão, limpo.
     const empId = getCurrentEmpresaId();
     const emp = empId ? getEmpresa(empId) : null;
-    return { ...defaultPreviSaState(), ...(emp?.previsa ?? {}) };
+    const bruto = { ...defaultPreviSaState(), ...(emp?.previsa ?? {}) };
+    return emp ? previsaComIdentidade(bruto, normalizeProfile(emp.profile)) : bruto;
   });
   // Carrega o perfil persistido. O perfil é o único estado de longa duração — guarda
   // o trabalho do consultor entre sessões. A antiga `fichaState` foi fundida aqui
@@ -667,7 +682,7 @@ function AppContent() {
   })();
   const [taxState, setTaxState] = useState<TaxSimulatorState>(() => (initSims.tax as TaxSimulatorState) ?? getInitialTaxState(clientProfile));
   const [vehicleState, setVehicleState] = useState<VehicleSimulatorState>(() => (initSims.vehicle as VehicleSimulatorState) ?? getInitialVehicleState(clientProfile));
-  const [aquisicaoState, setAquisicaoState] = useState<AquisicaoState>(() => ({ ...defaultAquisicaoState, ...((initSims.aquisicao as Partial<AquisicaoState>) || {}) }));
+  const [aquisicaoState, setAquisicaoState] = useState<AquisicaoState>(() => ({ ...defaultAquisicaoState, ...seedAquisicaoFromProfile(clientProfile), ...((initSims.aquisicao as Partial<AquisicaoState>) || {}) }));
   const [custosState, setCustosState] = useState<CustosState>(() => ({ ...defaultCustosState(), ...((initSims.custos as Partial<CustosState>) || {}) }));
   const [ticketState, setTicketState] = useState<TicketSimulatorState>(() => (initSims.ticket as TicketSimulatorState) ?? getInitialTicketState(clientProfile));
   const [ssState, setSSState] = useState<SSState>(() => (initSims.selfss as SSState) ?? getInitialSSState(clientProfile));
@@ -1589,9 +1604,19 @@ function AppContent() {
       isSeasonal: newProfile.isSazonal,
       anosAtividade: Math.max(0, new Date().getFullYear() - newProfile.inicioAtividade),
       transparenciaFiscal: newProfile.regimeContabilidade === 'transparencia_fiscal',
+      nrSocios: newProfile.societaria?.numeroSocios && newProfile.societaria.numeroSocios > 0 ? newProfile.societaria.numeroSocios : 1,
+      atividadeArt151: newProfile.atividadePrincipal === 'servicos_listados',
+      taxaDerramaMunicipal: prev.taxaDerramaMunicipal && prev.taxaDerramaMunicipal > 0
+        ? prev.taxaDerramaMunicipal
+        : taxaDerramaAuto(newProfile.localidade, newProfile.faturaçaoAnualPrevista || 0),
     }));
     setTicketState(prev => ({ ...prev, employees: newProfile.nrFuncionarios, ticketValue: newProfile.valorTicket }));
-    setSSState(prev => ({ ...prev, income: newProfile.rendimentoMensalEni, regime: 'simplified', tipoRendimento: newProfile.tipoRendimentoSs }));
+    setSSState(prev => ({
+      ...prev, income: newProfile.rendimentoMensalEni,
+      regime: newProfile.regimeSs === 'general' ? 'general' : 'simplified',
+      tipoRendimento: newProfile.tipoRendimentoSs,
+      primeiroAno: newProfile.inicioAtividade > 0 && newProfile.inicioAtividade >= new Date().getFullYear(),
+    }));
     setDiagnosticoState(prev => ({ ...prev, volumeNegocios: newProfile.faturaçaoAnualPrevista }));
     setSalarioState(prev => ({
       ...prev,
@@ -1600,8 +1625,24 @@ function AppContent() {
       irsJovem: newProfile.beneficioJovem && newProfile.idade <= 35,
       idade: newProfile.idade,
       anosAtividade: Math.max(0, new Date().getFullYear() - newProfile.inicioAtividade),
+      subsidioAlimentacaoDiario: prev.subsidioAlimentacaoDiario > 0 ? prev.subsidioAlimentacaoDiario : newProfile.valorTicket || 0,
     }));
+    // IRS (Modelo 3): agregado familiar e IRS Jovem vêm da ficha — preencher uma
+    // vez no perfil chega para os dois lados (dependentes, 2.º titular, anos jovem).
+    setIrsState(prev => {
+      const conjunto = newProfile.estadoCivil === 'casado' || newProfile.estadoCivil === 'uniao_facto';
+      const irsJovemAno = newProfile.beneficioJovem && newProfile.idade <= 35 && newProfile.inicioAtividade > 0
+        ? Math.max(0, new Date().getFullYear() - newProfile.inicioAtividade) : 0;
+      let agregado = prev.agregado.map((sp, i) => (i === 0 ? { ...sp, irsJovemAno } : sp));
+      if (conjunto && agregado.length < 2) {
+        agregado = [...agregado, { relacao: 'Sujeito Passivo B', nome: '', rendTrabalho: 0, contribuicoes: 0, retencao: 0, atividade: 0, coefAtividade: 0.75, irsJovemAno: 0, pagamentosConta: 0 }];
+      }
+      return { ...prev, cenario: conjunto ? 'conjunto' : 'individual', dependentes: newProfile.nrDependentes, agregado };
+    });
+    // Previsão: identidade em falta (NIF/designação/VN/concelho) preenche da ficha.
+    setPreviSaState(prev => previsaComIdentidade(prev, newProfile));
     setImtState(prev => ({ ...prev, idadeComprador: newProfile.idade }));
+    setAquisicaoState(prev => ({ ...prev, regimeTributario: newProfile.tipoEntidade === 'eni' ? 'irs' : 'irc' }));
   };
 
   // Carrega o estado COMPLETO de uma empresa (perfil + todos os simuladores +
@@ -1616,7 +1657,7 @@ function AppContent() {
     // os objetos aninhados (custos, contabilidade, …) e a vista de Perfil rebenta.
     const profile = normalizeProfile(emp.profile);
     const tax = (sims.tax as TaxSimulatorState) ?? getInitialTaxState(profile);
-    const previsaForInit = { ...defaultPreviSaState(), ...(emp.previsa ?? {}) };
+    const previsaForInit = previsaComIdentidade({ ...defaultPreviSaState(), ...(emp.previsa ?? {}) }, profile);
     setClientProfile(profile);
     setTaxState(tax);
     setVehicleState((sims.vehicle as VehicleSimulatorState) ?? getInitialVehicleState(profile));
@@ -1643,7 +1684,7 @@ function AppContent() {
     setIrsState((sims.irs as IRSState) ?? getInitialIRSState(profile));
     // A aquisição também é por cliente: sem isto, ao trocar de empresa ficava
     // o estado da anterior (e era gravado na empresa nova pelo efeito de sync).
-    setAquisicaoState({ ...defaultAquisicaoState, ...((sims.aquisicao as Partial<AquisicaoState>) || {}) });
+    setAquisicaoState({ ...defaultAquisicaoState, ...seedAquisicaoFromProfile(profile), ...((sims.aquisicao as Partial<AquisicaoState>) || {}) });
     setCustosState({ ...defaultCustosState(), ...((sims.custos as Partial<CustosState>) || {}) });
     setPreviSaState(previsaForInit);
     // Reconstrói os dados do SAF-T deste cliente a partir do XML guardado, para
@@ -1673,9 +1714,9 @@ function AppContent() {
     setSalarioState(getInitialSalarioState(profile));
     setIrsState(getInitialIRSState(profile));
     // Cliente novo parte sem a aquisição do cliente anterior.
-    setAquisicaoState({ ...defaultAquisicaoState });
+    setAquisicaoState({ ...defaultAquisicaoState, ...seedAquisicaoFromProfile(profile) });
     setCustosState({ ...defaultCustosState() });
-    setPreviSaState(defaultPreviSaState());
+    setPreviSaState(previsaComIdentidade(defaultPreviSaState(), profile));
     setSaftData(null); // cliente novo / sem SAF-T ainda (o import define-o a seguir)
   };
 

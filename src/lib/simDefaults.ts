@@ -9,6 +9,7 @@
  */
 import type { ClientProfile } from '../ClientProfile';
 import type { TicketSimulatorState } from '../TicketSimulator';
+import { derramaDoConcelho } from './derramaMunicipal2025';
 
 export interface TaxSimulatorState {
   profSit: string; currentInc: number; age: number; isMainAct: boolean;
@@ -55,15 +56,26 @@ export const getInitialTaxState = (p: ClientProfile): TaxSimulatorState => ({
   accMoLda: 0, accMoEni: 0,
   anosAtividade: p.inicioAtividade > 0 ? Math.max(0, new Date().getFullYear() - p.inicioAtividade) : 0,
   transparenciaFiscal: p.regimeContabilidade === 'transparencia_fiscal',
-  taxaDerramaMunicipal: 0,
+  nrSocios: p.societaria?.numeroSocios && p.societaria.numeroSocios > 0 ? p.societaria.numeroSocios : 1,
+  atividadeArt151: p.atividadePrincipal === 'servicos_listados',
+  taxaDerramaMunicipal: taxaDerramaAuto(p.localidade, p.faturaçaoAnualPrevista || 0),
 });
+
+/** Derrama municipal automática do concelho da ficha (tabela 2025); 0 se não
+ *  houver correspondência ou se o VN estiver dentro da isenção declarada. */
+export function taxaDerramaAuto(localidade: string | undefined, volumeNegocios: number): number {
+  const d = derramaDoConcelho(localidade ?? '');
+  if (!d) return 0;
+  if (d.isencaoVN != null && volumeNegocios > 0 && volumeNegocios <= d.isencaoVN) return 0;
+  return d.taxa / 100;
+}
 
 export const getInitialVehicleState = (p?: ClientProfile): VehicleSimulatorState => ({
   // Categoria/motor derivados do diagnóstico de viaturas da ficha, quando existe.
   category: p?.viaturasDiag?.tipo?.comercial && !p?.viaturasDiag?.tipo?.passageiros ? 'comercial' : 'passageiros',
   engineType: p?.viaturasDiag?.tipo?.eletrico ? 'electric' : p?.viaturasDiag?.tipo?.hibrido ? 'hybrid' : 'diesel',
-  price: 0,
-  ivaRegime: 'normal', activity: 'other', maintenanceCost: 0,
+  price: p?.viaturasDiag?.valor && p.viaturasDiag.valor > 0 ? p.viaturasDiag.valor : 0,
+  ivaRegime: 'normal', activity: p?.atividadePrincipal === 'bens' ? 'goods' : 'other', maintenanceCost: 0,
   insuranceCost: 0, fuelCost: 0, exemptTA: false, phevCompliant: true,
   agravamentoTA: false,
 });

@@ -660,7 +660,7 @@ const taxInputs = (
       municipio: profile?.localidade ?? '',
       // Regimes especiais de IVA da ficha: retalho (atividade de bens) e volume
       // de compras (custos.mercadorias) — sem voltar a pedir o que a ficha sabe.
-      atividadeRetalho: profile?.atividadePrincipal === 'bens' || profile?.atividadePrincipal === 'vendas_restauracao',
+      atividadeRetalho: profile?.atividadePrincipal === 'bens',
       volumeComprasAnoAnterior: profile?.custos?.mercadorias && profile.custos.mercadorias > 0 ? profile.custos.mercadorias : undefined,
       ...saft.seed,
       ...(enq2026 as Partial<InputEnq2026> | undefined ?? {}),

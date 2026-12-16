@@ -2,6 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { derramaDoConcelho, normalizarConcelho, DERRAMA_MUNICIPAL_2025 } from './derramaMunicipal2025';
+import { taxaDerramaAuto } from './simDefaults';
 
 describe('derramaMunicipal2025', () => {
   it('capitais do continente com taxa geral extraída do PDF', () => {
@@ -32,6 +33,16 @@ describe('derramaMunicipal2025', () => {
     assert.equal(derramaDoConcelho('Concelho Inventado XYZ'), null);
     assert.equal(derramaDoConcelho(''), null);
     assert.equal(derramaDoConcelho('   '), null);
+  });
+
+  it('taxaDerramaAuto: concelho da ficha → taxa; isenção por VN respeitada', () => {
+    assert.equal(taxaDerramaAuto('Lisboa', 2000000), 0.015);
+    assert.equal(taxaDerramaAuto('Lisboa', 100000), 0); // isenção até 1,2M€ de VN na tabela
+    assert.equal(taxaDerramaAuto('Águeda', 100000), 0); // isenção até 150k de VN
+    assert.equal(taxaDerramaAuto('Águeda', 200000), 0.015);
+    assert.equal(taxaDerramaAuto('Funchal', 500000), 0);
+    assert.equal(taxaDerramaAuto('Concelho Inventado', 100000), 0);
+    assert.equal(taxaDerramaAuto(undefined, 100000), 0);
   });
 
   it('cobertura mínima da tabela gerada', () => {

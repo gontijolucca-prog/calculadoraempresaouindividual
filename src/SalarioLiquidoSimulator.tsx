@@ -226,7 +226,7 @@ export default function SalarioLiquidoSimulator({ initialState, onStateChange }:
             "flex items-center gap-3 p-[14px] rounded-[12px] border-2 cursor-pointer transition-colors",
             state.irsJovem && state.idade <= 35 ? "bg-emerald-50 border-emerald-300" : "bg-[#F5F7FA] border-[#E2E8F0] hover:border-[#94A3B8]"
           )}>
-            <input type="checkbox" checked={state.irsJovem} onChange={e => setSt({ irsJovem: e.target.checked })} className="hidden" />
+            <input type="checkbox" checked={state.irsJovem} disabled={state.idade > 35 || state.anosAtividade > 10} onChange={e => setSt({ irsJovem: e.target.checked })} className="hidden" />
             <div className={cn("w-5 h-5 rounded-[4px] border-2 flex items-center justify-center shrink-0",
               state.irsJovem ? "bg-emerald-600 border-emerald-600" : "border-[#E2E8F0]")}>
               {state.irsJovem && <span className="text-white text-[10px] font-[900]">✓</span>}

@@ -11,7 +11,7 @@ import { paletaRgb } from './lib/pdfTheme';
 import ExportPackageModal from './ExportPackageModal';
 import { consumeOpenPackage, consumeFlowToggle } from './lib/profileIntent';
 import {
-  ivaForFat as ivaRegimeForFat, regimeContabForFat, allowedIvaRegimes,
+  ivaForFat as ivaRegimeForFat, regimeContabForFat, allowedIvaRegimesForProfile,
   LIMIAR_ISENCAO_IVA, LIMIAR_IVA_MENSAL, LIMIAR_ENI_ORGANIZADA, SOCIEDADE_TYPES,
 } from './lib/profileRules';
 import type { OfficeSettings } from './lib/officeSettings';
@@ -818,7 +818,7 @@ export default function ClientProfile({
             <label className={labelClass}>Regime IVA <Tip>IVA é o Imposto sobre o Valor Acrescentado. O regime trimestral entrega declarações de 3 em 3 meses; o mensal, todos os meses. Isentos não cobram IVA. As opções impossíveis para a faturação ficam bloqueadas.</Tip></label>
             <select value={st.regimeIva} onChange={e => setSt({ regimeIva: ivaRegimeForFat(e.target.value as ClientProfile['regimeIva'], st.faturaçaoAnualPrevista) })} className={inputClass}>
               {(['isento','normal_trimestral','normal_mensal','pequenos_retalhistas'] as const).map(r => (
-                <option key={r} value={r} disabled={!allowedIvaRegimes(st.faturaçaoAnualPrevista).includes(r)}>
+                <option key={r} value={r} disabled={!allowedIvaRegimesForProfile(st).includes(r)}>
                   {{ isento: 'Isento (Art. 53.º CIVA)', normal_trimestral: 'Normal Trimestral', normal_mensal: 'Normal Mensal', pequenos_retalhistas: 'Pequenos Retalhistas' }[r]}
                 </option>
               ))}
@@ -1510,7 +1510,7 @@ export default function ClientProfile({
                 <label className={labelClass}>Regime IVA <Tip>IVA é o Imposto sobre o Valor Acrescentado. O regime trimestral entrega declarações de 3 em 3 meses; o mensal, todos os meses. Isentos não cobram IVA. As opções impossíveis para a faturação ficam bloqueadas.</Tip></label>
                 <select value={profile.regimeIva} onChange={e => updateProfile('regimeIva', ivaRegimeForFat(e.target.value as ClientProfile['regimeIva'], profile.faturaçaoAnualPrevista))} className={inputClass}>
                   {(['isento','normal_trimestral','normal_mensal','pequenos_retalhistas'] as const).map(r => (
-                    <option key={r} value={r} disabled={!allowedIvaRegimes(profile.faturaçaoAnualPrevista).includes(r)}>
+                    <option key={r} value={r} disabled={!allowedIvaRegimesForProfile(profile).includes(r)}>
                       {{ isento: 'Isento (Art. 53.º CIVA)', normal_trimestral: 'Normal Trimestral', normal_mensal: 'Normal Mensal', pequenos_retalhistas: 'Pequenos Retalhistas' }[r]}
                     </option>
                   ))}

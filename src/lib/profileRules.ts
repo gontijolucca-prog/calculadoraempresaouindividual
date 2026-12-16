@@ -11,6 +11,7 @@ export type RegimeIva = ClientProfile['regimeIva'];
 export const LIMIAR_ISENCAO_IVA = 15000;      // Art. 53.º CIVA — até este valor pode ser isento
 export const LIMIAR_IVA_MENSAL = 650000;      // Art. 41.º n.º 1 al. a) CIVA — acima disto, IVA mensal obrigatório
 export const LIMIAR_ENI_ORGANIZADA = 200000;  // Art. 28.º/31.º CIRS / Art. 86.º-A CIRC — acima disto, contab. organizada obrigatória
+export const LIMIAR_PEQUENOS_COMPRAS = 50000;  // Art. 60.º CIVA — compras ano anterior até este valor (sem IVA)
 
 /** Tipos de entidade que são sociedades comerciais (precisam de contab. organizada >200k). */
 export const SOCIEDADE_TYPES = ['lda', 'unipessoal', 'sa', 'socio_unico'];
@@ -22,6 +23,20 @@ export function allowedIvaRegimes(fat: number): RegimeIva[] {
   if (fat > LIMIAR_IVA_MENSAL) return ['normal_mensal'];
   // Faixa intermédia: isento já não é permitido; mensal é opção voluntária.
   return ['normal_trimestral', 'normal_mensal', 'pequenos_retalhistas'];
+}
+
+/** Regimes de IVA permitidos para um PERFIL completo: além da faturação, os
+ *  pequenos retalhistas (art. 60.º CIVA) exigem pessoa singular (ENI) sem
+ *  contabilidade organizada, atividade de venda de bens e compras ≤ 50 000 €. */
+export function allowedIvaRegimesForProfile(p: ClientProfile): RegimeIva[] {
+  const base = allowedIvaRegimes(p.faturaçaoAnualPrevista || 0);
+  const compras = p.custos?.mercadorias || 0;
+  const pequenosOk = p.tipoEntidade === 'eni'
+    && p.regimeContabilidade !== 'organizada'
+    && p.regimeContabilidade !== 'transparencia_fiscal'
+    && p.atividadePrincipal === 'bens'
+    && compras <= LIMIAR_PEQUENOS_COMPRAS;
+  return pequenosOk ? base : base.filter(r => r !== 'pequenos_retalhistas');
 }
 
 /** Corrige o regime de IVA para um valor legal sem desfazer escolhas válidas. */
@@ -57,8 +72,12 @@ export function regimeContabForFat(
  */
 export function enforceProfileRules(p: ClientProfile): ClientProfile {
   const fat = p.faturaçaoAnualPrevista || 0;
-  const regimeIva = ivaForFat(p.regimeIva, fat);
   const regimeContabilidade = regimeContabForFat(p.tipoEntidade, p.regimeContabilidade, fat);
+  let regimeIva = ivaForFat(p.regimeIva, fat);
+  if (regimeIva === 'pequenos_retalhistas'
+    && !allowedIvaRegimesForProfile({ ...p, regimeContabilidade }).includes('pequenos_retalhistas')) {
+    regimeIva = fat > LIMIAR_IVA_MENSAL ? 'normal_mensal' : 'normal_trimestral';
+  }
   if (regimeIva === p.regimeIva && regimeContabilidade === p.regimeContabilidade) return p;
   return { ...p, regimeIva, regimeContabilidade };
 }

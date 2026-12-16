@@ -1,7 +1,7 @@
 // Testes das regras fiscais duras do perfil. Correr com: npx tsx src/lib/profileRules.test.ts
 // Garantem que o utilizador (ou o AI Contabilista) nunca consegue gravar uma
 // combinação ilegal (ex.: regime isento a faturar > 15.000€).
-import { ivaForFat, allowedIvaRegimes, regimeContabForFat, enforceProfileRules } from './profileRules';
+import { ivaForFat, allowedIvaRegimes, allowedIvaRegimesForProfile, regimeContabForFat, enforceProfileRules } from './profileRules';
 import { defaultProfile } from '../ClientProfile';
 
 let fails = 0;
@@ -37,6 +37,17 @@ const once = enforceProfileRules(big);
 eq('enforce idempotente', enforceProfileRules(once), once);
 eq('enforce > 650k → mensal', once.regimeIva, 'normal_mensal');
 eq('enforce ENI grande → organizada', once.regimeContabilidade, 'organizada');
+
+// Pequenos retalhistas (art. 60.º): só ENI sem organizada, venda de bens, compras ≤50k
+{
+  const retalhista = { ...defaultProfile, tipoEntidade: 'eni' as const, atividadePrincipal: 'bens' as const, regimeContabilidade: 'simplificado' as const, custos: { ...defaultProfile.custos, mercadorias: 20000 } };
+  eq('ENI bens compras 20k → pequenos permitido', allowedIvaRegimesForProfile(retalhista).includes('pequenos_retalhistas'), true);
+  eq('compras >50k → pequenos bloqueado na UI', allowedIvaRegimesForProfile({ ...retalhista, custos: { ...defaultProfile.custos, mercadorias: 60000 } }).includes('pequenos_retalhistas'), false);
+  eq('sociedade → pequenos bloqueado', allowedIvaRegimesForProfile({ ...retalhista, tipoEntidade: 'lda' as const }).includes('pequenos_retalhistas'), false);
+  eq('serviços → pequenos bloqueado', allowedIvaRegimesForProfile({ ...retalhista, atividadePrincipal: 'servicos' as const }).includes('pequenos_retalhistas'), false);
+  eq('enforce corrige pequenos ilegal (compras >50k)', enforceProfileRules({ ...retalhista, regimeIva: 'pequenos_retalhistas' as const, custos: { ...defaultProfile.custos, mercadorias: 80000 } }).regimeIva, 'normal_trimestral');
+  eq('enforce mantém pequenos legal', enforceProfileRules({ ...retalhista, regimeIva: 'pequenos_retalhistas' as const }).regimeIva, 'pequenos_retalhistas');
+}
 
 if (fails > 0) { console.error(`\n${fails} teste(s) falhou(aram).`); process.exit(1); }
 else console.log('\nTodos os testes passaram.');
