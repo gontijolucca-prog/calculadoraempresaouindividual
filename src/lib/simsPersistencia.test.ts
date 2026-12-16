@@ -60,8 +60,8 @@ describe('simuladores — persistência por cliente', () => {
     }
   });
 
-  it('a aquisição é reposta com os defaults, não com o estado anterior', () => {
+  it('a aquisição é reposta com os defaults (semeada da ficha), não com o estado anterior', () => {
     assert.ok(/setAquisicaoState\(\{\s*\.\.\.defaultAquisicaoState/.test(load));
-    assert.ok(/setAquisicaoState\(\{\s*\.\.\.defaultAquisicaoState\s*\}\)/.test(seed));
+    assert.ok(/setAquisicaoState\(\{\s*\.\.\.defaultAquisicaoState,\s*\.\.\.seedAquisicaoFromProfile/.test(seed));
   });
 });
