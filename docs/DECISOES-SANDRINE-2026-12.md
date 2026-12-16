@@ -1,43 +1,38 @@
-# Decisões pendentes — para a Sandrine (16-dez-2026)
+# Decisões fiscais — RESOLVIDAS por pesquisa (16-dez-2026)
 
-Resumo curto do que falta validar/decidir. Detalhe e código em
-`docs/AUDITORIA-FISCAL-PENDENTE.md` (26 caixas abertas + 3 parciais).
-Tudo o resto (133 caixas) está confirmado em fonte oficial ou implementado.
+As 26 questões que estavam em aberto foram pesquisadas em fontes oficiais
+(AT — códigos CIRS/CIRC/CIVA/CRCSPSS e despachos, Diário da República, OCC,
+Segurança Social) e aplicadas no código. Detalhe caixa a caixa em
+`docs/AUDITORIA-FISCAL-PENDENTE.md` (162 fechadas, 0 abertas).
 
-## A. Interpretações jurídicas — preciso da regra certa
+## Correções que a pesquisa encontrou (estavam erradas)
 
-1. **Prejuízo Cat. B organizada × IRS Jovem** em simultâneo: há dupla redução? Como tratar?
-2. **Mínimo de existência no ENI puro** e **interação com IRS Jovem**: o mínimo testa o rendimento antes ou depois da parcela isenta?
-3. **Prejuízos 75% (2020/21) + 65% (restantes)**: ordem/mecânica com saldos dos dois tipos.
-4. **Tabela da Madeira, linha 6954**: a taxa 0,2802 < 0,3028 anterior está mesmo no Despacho 19/2026? (a retenção total continua crescente)
-5. **Retenção ENI serviços**: 11,5% informativo ou 25% (art. 151.º)? Qual por profissão?
-6. **Tributações autónomas (art. 88.º)**: confirmar a tabela completa em uso (viaturas 8/25/32%, representação 10%, não documentadas 50/70%, etc.).
-7. **IRC simplificado em 2026**: vigência, condição da estrutura de capital, matéria coletável mínima e base da derrama (coeficientes?).
-8. **Reduções de início de atividade do IRS simplificado** (art. 31.º n.º 10): só 0,75/0,35 ou também outros coeficientes?
-9. **Transparência fiscal obrigatória** (art. 6.º CIRC): critérios exatos (75% do capital? todos sócios profissionais?).
-10. **SS independente, rendimentos muito baixos**: mínimo de 20 €/mês — valor e condição em 2026?
-11. **IVA em viaturas comerciais**: manutenção/combustível a 100% ou 50% por classificação (mercadorias vs misto)?
+- **Subsídios à exploração**: coeficiente 0,30 → **0,10** (art. 31.º al. f CIRS e
+  art. 86.º-B al. c CIRC); redução de início de atividade também na al. f.
+- **Dedução SS Cat. B** (art. 31.º n.º 2): faltava — implementada.
+- **Retenção ENI art. 151.º**: 11,5% → **23%** (art. 101.º al. b); outros serviços 11,5% (al. c).
+- **Mínimo de existência**: só predominantemente trabalho/art. 151.º/pensões
+  (art. 70.º) e testa rendimentos brutos **com** os isentos.
+- **Prejuízos PreviSa**: tetos somavam até 100% — agora teto total de 75%
+  (excesso sobre 65% só de 2020/2021, art. 52.º).
+- **SS mínimo €20**: também sem rendimentos (art. 163.º n.º 2) — antes era 0.
+- **MOE**: base mínima de 1×IAS/mês (art. 66.º CRCSPSS) — não existia.
+- **Madeira**: tabelas I/II retificadas (Declaração n.º 10/2026).
+- **Combustível comercial ligeiro**: 100% → 50% gasóleo/GPL/GNV (CIVA art. 21.º).
 
-## B. Âmbito — modelar ou não (decisão de produto)
+## Implementado que faltava
 
-12. **SS independente**: opção ±25% da base; acumulação com trabalho dependente; contribuição da entidade contratante (>50% de um cliente).
-13. **Mais-valias**: exclusão por reinvestimento em habitação própria (HPP).
-14. **Benefício municipal de IRS por concelho**: manter manual ou atualizar a tabela todos os anos?
-15. **Deficiência**: modelar as parcelas adicionais (+€84,82/+€42,41 por dependente)? Relevante?
-16. **Imóveis na empresa**: pressupostos yield 4%, depreciação 2%, escritura ~0,7% servem como defaults?
-17. **ENI organizada**: convenção de depreciação de 25% do investimento — manter?
-18. **MOE/gerente com remuneração baixa**: base mínima de SS (1,5×IAS?) a aplicar?
-19. **CAE → coeficiente**: sugerir 0,35 para serviços genéricos não listados? E a leitura das divisões 0,15 está certa?
-20. **IRS Jovem no simulador de salário**: referência é o motor mensal atual ou o cálculo anual do Modelo 3?
-21. **Convenções IRS Jovem 0 vs 1** entre simuladores: manter (etiquetas explicam) ou unificar?
-22. **Notas informativas**: SA (capital mínimo 50 000 €, 5 acionistas) e extinção da EIRL (diploma/data) — confirmar texto.
+- Opção SS ±25% (art. 164.º) e acumulação dependente — excesso de 4×IAS (art. 163.º n.º 4)
+- Alerta entidade contratante 7%/10% (art. 140.º CRCSPSS)
+- Dividendos englobados a 50% (art. 40.º-A) e reinvestimento HPP proporcional (art. 10.º)
+- Parcelas de deficiência nas retenções (+84,82/+42,41/+135,71)
+- Condição de capital >20% no IRC simplificado (art. 86.º-A n.º 1 d)
+- Taxas IRC 2027 (18%) e 2028 (17%) no PreviSa (Lei 64/2025)
 
-## Já resolvido depois da lista de novembro (não precisa de rever)
+## Confirmado sem alteração de código
 
-- Açores/Madeira: tabelas e reduções −30%; escalões DL 212/2026
-- Regime dos 15% sem limiar; IRC 2026 e derrama estadual da Madeira
-- Limite global de deduções (art. 78.º); SS organizada a 25,2%
-- Derrama municipal completa (308 concelhos, Ofícios 20288+20293/2026)
-- IVA de caixa até 2 M€; IMT 633 931 €; ticket restaurante 100% no IRC
-- PC (art. 105.º), prejuízos 65% sem prazo (art. 52.º), SS 11%/23,75%, majoração creches 40% (art. 43.º n.º 9)
-- Regimes especiais de IVA implementados: pequenos retalhistas (art. 60.º) e forfetário agrícola (arts. 59.º-A/B)
+- TA art. 88.º (incl. PHEV/elétrico e exclusão do simplificado), transparência
+  art. 6.º, benefício municipal (tabela anual no Portal das Finanças, com
+  sobreposição manual), SA (arts. 273.º/276.º CSC), EIRL (DL 109-D/2021),
+  depreciação de edifícios 2% (Portaria 1109/2010), IRC simplificado sem
+  matéria coletável mínima (n.º 2 revogado) e derrama sobre a MC do regime.

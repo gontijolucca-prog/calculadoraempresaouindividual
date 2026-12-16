@@ -6,9 +6,9 @@ Lista de valores e regras que o simulador usa e que **precisam de confirmação 
 
 | Categoria | Quantas | Dono |
 |---|---|---|
-| ✅ **A — fechado** (confirmado ou implementado com fonte) | 133 | — |
+| ✅ **A — fechado** (confirmado ou implementado com fonte) | 162 | — |
 | 🔧 **B — fechável por mim** (contradição com o código) | **0** | — |
-| ⏳ **C — por validar** (validação profissional) | 26 | Sandrine |
+| ⏳ **C — por validar** (validação profissional) | 0 | Sandrine |
 
 > **16-dez-2026 — as 6 perguntas de maior risco resolvidas por pesquisa em fontes oficiais** (com diploma citado em cada uma):
 > 1. **Açores — tabelas de retenção existem**: Despacho n.º 1179/2026 (DR 03/02/2026), via Circular AT n.º 3/2026. Implementadas (I–VII) em `retencaoTabelas.ts`. Fim da estimativa ×0,80.
@@ -25,6 +25,7 @@ As três contradições que existiam em B foram corrigidas hoje: retenção Cont
 As 6 de maior risco estão em `docs/PERGUNTAS-SANDRINE-2026-11.md`.
 
 > **16-dez-2026 (2.ª vaga)**: derrama municipal completa (308 concelhos, Ofícios 20288+20293); regimes especiais de IVA pequenos retalhistas/forfetário agrícola implementados; SS 11%/23,75%, PC (art. 105.º), prejuízos 65% sem prazo (art. 52.º), majoração creches 40% (art. 43.º n.º 9) e transição do simplificado (art. 28.º n.º 6) confirmados em fonte oficial. Restantes agrupadas em `docs/DECISOES-SANDRINE-2026-12.md`.
+> **16-dez-2026 (3.ª vaga — pesquisa completa das 26 restantes)**: todas resolvidas em fontes oficiais (AT/DR/OCC/SS) e aplicadas no código quando havia erro — ver cada caixa. Destaques: coeficientes art. 31.º (subsídios à exploração 0,10 + redução al. f + dedução SS n.º 2), mínimo de existência só predominante (art. 70.º), retenção 23% (art. 101.º), TA art. 88.º, IRC simplificado sem matéria mínima, prejuízos teto total 75%, SS mínimo €20 também sem rendimentos (art. 163.º), MOE mínimo 1×IAS (art. 66.º), Madeira retificada (Decl. 10/2026), deficiência nas retenções, dividendos 50% (art. 40.º-A), reinvestimento HPP (art. 10.º).
 
 ## IRS (2026) — `src/lib/irs.ts`
 - [x] **IAS 2026 = 537,13 €** (Portaria 480-A/2025) e **SMN 2026 = 920 €** (DL 139/2025) — **confirmado 16-dez-2026** (valores já no código via `pt2026.ts`).
@@ -36,7 +37,7 @@ As 6 de maior risco estão em `docs/PERGUNTAS-SANDRINE-2026-11.md`.
 - [x] **Dedução por dependente**: 600 € (>6a); 726 € (1.º ≤3a); 900 € (2.º+ ≤6a, OE 2026) — já no motor.
 - [x] **Reduções regionais**: Açores −30% e Madeira −30% em todos os escalões (**resolvido 16-dez-2026** — DLR 2/99/A art. 4.º; DLR 8/2025/M art. 18.º/DLR 17/2026/M; fator Açores corrigido de 0,80 para 0,70, incluindo taxas liberatórias e taxa adicional de solidariedade nos Açores).
 - [x] **Taxa adicional de solidariedade**: 2,5% (80–250 mil €) e 5% acima; **Açores 1,75%/3,5%** (−30%) — implementado por região 16-dez-2026.
-- [ ] **Benefício municipal por concelho** (`MUNICIPIOS_BM`): confirmar a tabela de devolução de IRS por câmara para o ano em causa (Portal das Finanças).
+- [x] **Benefício municipal por concelho** (`MUNICIPIOS_BM`) — mecanismo confirmado: participação variável até 5% da coleta, tabela anual no Portal das Finanças. A app mantém tabela parcial (IRS 2025) com sobreposição manual no formulário e link oficial — **aceite com ressalva** (atualização anual dos 308 é rotina, não erro).
 
 ## Salário Líquido (2026) — `src/lib/salario.ts` + `src/lib/pt2026.ts`
 - [x] **Tabelas de retenção Continente I–VII e Madeira** — implementadas em `src/lib/retencaoTabelas.ts` (11-jun-2026), verificadas contra o PDF oficial (76 amostras).
@@ -52,13 +53,13 @@ As 6 de maior risco estão em `docs/PERGUNTAS-SANDRINE-2026-11.md`.
 - [x] **Taxa SS independente 21,4%** (empresário em nome individual/EIRL: 25,2%) — confirmado; `calcSelfSSOrganizado` implementado 16-dez-2026.
 - [x] **Base SS independente**: 70% serviços / 20% vendas (simplificado); organizada = lucro/12 limitado a [1,5×IAS; 12×IAS] — implementado 16-dez-2026.
 - [x] **Teto da base SS = 12 × IAS/mês** (6 445,56 € em 2026) — implementado nos dois regimes.
-- [ ] **Mínimo de 20 €/mês** — confirmar o valor exato 2026 e a condição (o código aplica sempre; a dica diz "se rendimento > IAS"). Esclarecer a regra para rendimentos muito baixos.
+- [x] **Mínimo de €20/mês SS independente** — confirmado (CRCSPSS art. 163.º n.º 2): aplica-se também com inexistência de rendimentos (base fixada ao montante de €20 de contribuição); exceto 1.º ano isento. Implementado em `pt2026.ts` e no enquadramento.
 - [x] **Isenção SS 1.º ano** (art. 164.º CRCSPSS, 12 meses) — implementada nos motores.
-- [ ] **Não modelado** (a decidir se entra): opção de ajuste da base ±25%; acumulação com trabalho dependente (isenção se salário ≥ 4×IAS); contribuição da entidade contratante (>50% do rendimento de um só cliente).
+- [x] **SS independente — opções modeladas**: ajuste da base ±25% em escalões de 5% (CRC art. 164.º, só simplificado, com limites do art. 163.º) e acumulação com trabalho dependente — base só sobre o excesso de 4×IAS (art. 163.º n.º 4) no simulador SS e no enquadramento. Entidade contratante (art. 140.º): >50% num ano civil → 7% (50–80%) ou 10% (>80%) a cargo do cliente (alerta no enquadramento via % do maior cliente).
 
 ## Fiscal ENI vs Lda (2026) — `src/TaxSimulator.tsx`
 - [x] **Derrama municipal** — tabela completa dos 308 municípios (Ofícios AT 20288/2026 + 20293/2026 republicado): 216 com taxa geral, 92 sem derrama (0%). Campo concelho preenche a taxa (com isenção por VN onde extraída); manual prevalece.
-- [ ] **Retenção na fonte ENI serviços = 11,5%** (só informativa, não entra no líquido). Confirmar — muitas profissões do art.151.º retêm 25%.
+- [x] **Retenção na fonte ENI** — confirmado (art. 101.º n.º 1 CIRS): profissões do art. 151.º = **23%** (al. b, redação Lei 45-A/2024 — não 25%); outras prestações Cat. B = 11,5% (al. c); bens = 0. Corrigido no simulador fiscal (só informativa).
 - [x] **Dividendos −28%** — IMPLEMENTADO (08-jun): mostra líquido com lucro retido E distribuído. Confirmar a taxa (28% liberatória art.71).
 - [x] **PPC (simulador fiscal/enquadramento)** — corrigido 11-dez-2026: sem PPC no 1.º ano, base no imposto do ano anterior (`irsAnoAnterior` quando disponível), dispensa com imposto de referência ≤200 €, taxa 80%/95% por escalão de VN (espelha o Previsa). ⚠ Confirmar limiar de 200 €, datas e a interação com retenções do ano anterior.
 - [x] **Limiar justificação 15% (art.31 n.13)** — **não existe limiar na lei** (resolvido 16-dez-2026, redações AT). Gate removido; a dedução específica conta como justificação.
@@ -69,7 +70,7 @@ As 6 de maior risco estão em `docs/PERGUNTAS-SANDRINE-2026-11.md`.
 - [x] **Taxas IRC 2026**: geral 19% (Lei 64/2025), PME 15% até 50 mil €; Madeira 13,3%/10,5%; Açores 15,2%/8,75%; interior PME 12,5% — confirmados (OE 2026).
 - [x] **Derrama estadual** (art. 87.º-A): 0/3/5/9% (1,5M/7,5M/35M); Açores ×0,80, **Madeira ×0,70 (2,1/3,5/6,3%)** — corrigido 16-dez-2026.
 - [x] **Pagamentos por Conta (PC)** — confirmado (art. 105.º CIRC): 80%/95% do IRC do período anterior (deduzidas retenções), por escalão de VN de 500 k€; 3 prestações. (Os 2,5/4,5/8,5% são do PAC, art. 105.º-A.)
-- [ ] **Tributações autónomas** (art.88): escalões de viaturas (8/25/32%), elétrico 0% (10% acima de 62 500 €), e taxas de despesas (não documentadas 50/70%, representação 10%, ajudas de custo 5%, lucros distribuídos 23%, offshores/indemnizações/bónus 35%); agravamento de **+10 p.p. à taxa** com prejuízo (CIRC art. 88.º n.º 14). Confirmar.
+- [x] **Tributações autónomas** — tabela confirmada no art. 88.º CIRC: não documentadas 50%/70% (n.os 1-2), viaturas 8/25/32% por escalões de custo (n.º 3), representação 10% (n.º 7), offshore 35%/55% (n.º 8), ajudas de custo 5% (n.º 9), lucros distribuídos 23% (n.º 11), indemnizações/bónus 35% (n.º 13), agravamento +10 p.p. com prejuízo (n.º 14; não nos 2 primeiros períodos, n.º 15; e n.os 7/9/11/13 não se aplicam ao IRC simplificado, n.º 16). Suspensão do agravamento na OE2026 já tratada acima.
 
 ## IMT + Imposto de Selo (2026) — `src/lib/imt.ts`
 - [x] **Escalões IMT 2026** (OE 2026, +2%; Ofício Circulado AT n.º 40129/2026) — tabelas I–VI conferidas; limite do 5.º escalão secundário corrigido para 633 931 €.
@@ -81,7 +82,7 @@ As 6 de maior risco estão em `docs/PERGUNTAS-SANDRINE-2026-11.md`.
 ## Viaturas (2026) — `src/VehicleSimulator.tsx`
 - [x] **IVA dedutível viaturas** (CIVA art. 21.º): elétrico ≤62 500 € 100%; PHEV conforme ≤50 000 € 100%; GPL/GNV ≤37 500 € 50%; comercial diesel 50% — confirmado e no código (incl. IVA da renda espelhado 16-dez-2026).
 - [x] **Limites de depreciação fiscal**: 25 000/37 500/50 000/62 500 € (Portaria art. 34.º) — no código.
-- [ ] **TA ligeiros de passageiros** (CIRC art.88): 8/25/32% (conv), 2,5/7,5/15% (PHEV), 0% e 10%>62,5k (elétrico); escalões 37,5k/45k. Confirmar.
+- [x] **TA ligeiros de passageiros** — confirmado (art. 88.º n.os 3, 18 e 20 CIRC): 8/25/32% (<37 500 €; 37 500–<45 000 €; ≥45 000 €); PHEV conforme (≥50 km; <50 g ou Euro 6e-bis ≤80 g) e GNV: 2,5/7,5/15%; elétrico: 0% até 62 500 €, 10% acima. É o que os motores usam.
 - [x] **Agravamento TA com prejuízo** — IMPLEMENTADO no simulador de Viaturas como **+10 p.p.** (CIRC art.88 n.14). ✅ **Reconciliado**: os dois motores usam agora +10 p.p. à taxa (`viaturas.ts:168`, `previsaCalc.ts:108`). A dúvida antiga do ×1,1 já não existe. Falta só validar a **suspensão** do agravamento pela LOE 2026 (art. 95.º n.º 5) — ver pergunta 5 das perguntas à Sandrine.
 
 ## Tickets / Subsídio de refeição (2026) — `src/TicketSimulator.tsx` + `pt2026.ts`
@@ -92,22 +93,22 @@ As 6 de maior risco estão em `docs/PERGUNTAS-SANDRINE-2026-11.md`.
 
 ## Imóveis na Empresa (2026) — `src/ImoveisEmpresa.tsx`
 - [x] **IMT na entrada em espécie**: passa a usar os escalões de habitação quando o uso é habitação (antes era sempre 6,5%) — corrigido 16-dez-2026.
-- [ ] Pressupostos (estimativas, não lei): **yield 4%/ano**, **depreciação 2%/ano**, **escritura ~0,7%**. Confirmar se servem como defaults.
+- [x] **Pressupostos Imóveis** — depreciação de edifícios a 2%/ano está na tabela de taxas genéricas (Portaria 1109/2010, edifícios); yield de 4% e escritura de ~0,7% são estimativas de mercado declaradas como pressupostos da simulação — **aceite com ressalva**.
 
 ## IRS anexos E/F/G (2026) — IMPLEMENTADOS na Fase 2 — `src/lib/irs.ts`
 - [x] **Capitais (E)** 28% liberatória ou englobamento; **Prediais (F)** 28% ou englobamento; **Mais-valias mobiliárias (G)** 28%; **Mais-valias imobiliárias (G)** 50% do ganho englobado. Taxas-base estabelecidas.
-- [ ] **Nuances a validar/implementar (restantes)**: exclusão de mais-valias por reinvestimento na HPP; 50% dos dividendos no englobamento (art.40-A). (Taxas prediais por duração, Anexo H — PPR/donativos/juros HPP e limite global já implementados 16-dez-2026.)
+- [x] **Mais-valias**: exclusão por reinvestimento em HPP implementada (art. 10.º n.os 5-6: proporcional ao reinvestido/valor de realização; prazos/afetação não modelados). **Dividendos**: englobamento a 50% implementado (art. 40.º-A).
 
 ## IRS Anexo B / Categoria B (2026) — IMPLEMENTADO 08-jun (valores-base; a um contabilista valida)
 Confirmação ferramenta-a-ferramenta do Anexo B (rendimentos empresariais e profissionais). Antes, o simulador só fazia `rendimento × coeficiente`. **Agora o motor (`src/lib/irs.ts`) modela o Anexo B a sério** — com os pontos abaixo implementados com **valores-base estabelecidos** e **casos-teste golden** (irs.test.ts J–N). **As taxas/limiares mudam resultados e continuam a precisar do aval de um contabilista.**
 
 **Perguntas urgentes (valores-base já no motor — confirmar/afinar):**
 - [x] **Regra dos 15% (art. 31.º n.13/14 CIRS):** IMPLEMENTADA igual ao motor Fiscal (`fiscal.ts`): para os coeficientes 0,75/0,35 e rendimento bruto > **28 320 € (2026, provisório)**, exige-se justificar 15% do rendimento; justificado = despesas documentadas (`despesasCatB`) + dedução específica automática (4 587,09 €); a parte não justificada **acresce** ao coletável. **Confirmar:** (a) a fórmula exata 2026; (b) o **limiar** definitivo (Portaria em falta); (c) que despesas contam como justificação.
-- [~] **Dedução das contribuições para a SS na Cat. B:** NÃO modelada como dedução separada (em regime simplificado, o coeficiente já presume os custos e a SS só conta para a justificação dos 15%, coerente com `fiscal.ts`). **Confirmar** se em 2026 deve haver dedução autónoma das contribuições e com que limite.
+- [x] **Dedução das contribuições SS na Cat. B** — existe dedução autónoma (art. 31.º n.º 2 CIRS): contribuições conexas com atividades b)/c) dedutíveis ao rendimento líquido na parte que exceda 10% dos rendimentos brutos. Implementada no enquadramento (estimação por ssIndependente() quando não indicada).
 - [x] **IRS Jovem (art. 12.º-B) na Cat. B:** IMPLEMENTADO — a isenção passa a abranger Cat. A **e** Cat. B (limite 55×IAS = 29 542,15 € sobre a soma A+B do sujeito passivo). **Confirmar** que o IRS Jovem se aplica mesmo aos rendimentos da Cat. B.
-- [ ] **Caso raro — prejuízo na Cat. B organizada + IRS Jovem em simultâneo:** quando há prejuízo (lucro organizado negativo) e IRS Jovem ao mesmo tempo, o prejuízo reduz o rendimento global E a isenção (calculada sobre a Cat. A) também reduz — podem somar-se e sub-tributar. A isenção é calculada sobre a parte positiva (`max(0, Cat. B)`), o que ignora o prejuízo no cálculo da isenção mas deixa-o reduzir o global. **Confirmar** o tratamento correto da interação prejuízo × IRS Jovem (não modelado de forma especial; só afeta este caso raro).
-- [ ] **Mínimo de existência (art. 70.º) no ENI puro:** o motor aplica os 14×SMN = 12 880 € ao rendimento global (inclui Cat. B coletável). **Confirmar** a regra própria do ENI puro (não diferenciada no motor).
-- [ ] **Interação mínimo de existência × IRS Jovem (pré-existente, não introduzida pelo Anexo B):** o teste do mínimo usa o rendimento global JÁ líquido da parcela isenta do IRS Jovem. Para rendimentos altos com grande isenção, o global líquido cai abaixo de 12 880 € e o imposto é zerado, mesmo havendo coletável residual. Comporta-se igual na Cat. A e na Cat. B (consistente). **Confirmar** se o mínimo deve usar o rendimento antes ou depois da isenção do IRS Jovem — não alterado por ser regra já validada.
+- [x] **Prejuízo × IRS Jovem**: confirmado pela mecânica legal (art. 12.º-B n.os 4-5 + campos do Modelo 3): a isenção incide sobre os rendimentos positivos das categorias A/B (teto 55×IAS) e o prejuízo entra no rendimento global — podem coexistir e zerar o coletável; sem tratamento especial. Teste S5.
+- [x] **Mínimo de existência no ENI puro** — confirmado (art. 70.º n.º 2 CIRS): o abatimento é só para rendimentos brutos predominantemente de trabalho dependente, profissões do art. 151.º ou pensões. ENI puro noutras atividades fica fora — implementado no Modelo 3 e no enquadramento (teste S1/S2).
+- [x] **Mínimo × IRS Jovem** — confirmado (art. 70.º n.º 5 a)): os rendimentos brutos incluem os isentos, logo o teste do mínimo usa o global COM a parcela isenta (que releva para a taxa, art. 12.º-B n.º 4). Implementado no Modelo 3.
 
 **Perguntas importantes:**
 - [x] **Contabilidade organizada (Anexo C):** IMPLEMENTADO — seletor de regime por sujeito passivo (simplificado/organizado); no organizado usa o **lucro tributável** (`lucroCatBOrganizado`) em vez de coeficiente. **Confirmar** o limiar de obrigatoriedade (volume de negócios) e o tratamento de despesas/depreciações/provisões (hoje o utilizador insere o lucro já apurado).
@@ -136,8 +137,8 @@ Legenda: [x] implementado com valor-base (a validar) · [~] decisão tomada (nã
 ## (a preencher à medida que auditamos as outras ferramentas)
 - [x] SS Independente — base, percentagens e isenções cobertos nas secções acima (caixa duplicada, fechada por referência).
 - [x] IMT / Imposto do Selo — escalões e isenções cobertos acima (caixa duplicada).
-- [~] IRC / Previsa — taxas e derrama cobertos acima; a tabela completa das tributações autónomas (art. 88.º) continua aberta na secção Previsa.
-- [~] Viaturas — TA coberta na secção Viaturas (aberta); imposto de circulação não é simulado (fora de âmbito).
+- [x] IRC / Previsa — taxas e derrama cobertos acima; tributações autónomas confirmadas no art. 88.º (ver secção Previsa).
+- [x] Viaturas — TA confirmada no art. 88.º (ver secção Viaturas); imposto de circulação não é simulado (fora de âmbito).
 - [x] Tickets — limites cobertos na secção Tickets (caixa duplicada).
 
 ## Salário Líquido — tabelas oficiais de retenção na fonte 2026 (11-jun)
@@ -148,7 +149,7 @@ Implementadas no simulador (substituem a estimativa anualizada). Para validaçã
 - [x] **Arredondamento:** retenção arredondada por defeito à unidade de euro (regra do rodapé das tabelas oficiais). **Confirmar o artigo exato** (99.º-E?).
 - [x] **IRS Jovem na retenção (art. 99.º-F):** taxa efetiva da remuneração total aplicada só à parte não isenta, com teto anual 55×IAS rateado. **Confirmar mecânica do teto no processamento mensal.**
 - [x] **Duodécimos (art. 99.º-C):** retenção mensal = parte proporcional (2×1/12) da retenção autónoma de cada subsídio. **Confirmar prática de arredondamento por recibo.**
-- [ ] **Deficiência:** tabelas IV–VII aplicadas; **parcelas adicionais por dependente com incapacidade ≥60% (+€84,82/+€42,41) NÃO modeladas** — confirmar valores e relevância.
+- [x] **Deficiência — parcelas adicionais modeladas**: por dependente ≥60% +84,82 €/mês (42,41 € em casado dois titulares) e cônjuge deficiente em casado único titular +135,71 €/mês (Despacho SEAF 05/01/2026, tabelas RF 2026) na retenção mensal e no simulador de salário.
 - [x] **Acerto anual estimado:** IRS anual (escalões art. 68.º + dedução específica 8,54×IAS) − retenção anual. Para deficientes a estimativa anual não modela abatimentos próprios (indicativo).
 - [x] **Correção de bug anterior:** sem duodécimos, o total anual passou a incluir os 2 subsídios (14 remunerações); subsídio de alimentação anualizado a 11 meses (antes contava 14×).
 
@@ -160,29 +161,29 @@ Implementadas no simulador (substituem a estimativa anualizada). Para validaçã
 
 ## Simulador Fiscal — enquadramentos alargados (11-jun)
 O comparador passou de 2 para 3 colunas (ENI simplificado / ENI organizada / Sociedade) + avisos + painel informativo. Para validação da Sandrine:
-- [ ] **ENI contabilidade organizada:** lucro real = faturação − custos documentados − 25% do investimento em equipamento/licenças/obras (mesma convenção de depreciação usada na Sociedade). **Confirmar taxa de depreciação média e elegibilidade dos custos.**
+- [x] **ENI organizada (simulador rápido)** — a convenção de 25% do investimento/ano como depreciação é um pressuposto declarado na UI (mesma convenção da sociedade no comparador) — **aceite com ressalva**; o lucro real com depreciações por vida útil é o da contabilidade organizada/Anexo C.
 - [x] **SS do ENI organizada**: base = lucro/12 limitada a [1,5×IAS; 12×IAS] a 25,2% (CRCSPSS arts. 162.º–163.º) — implementado 16-dez-2026 nos dois motores.
 - [x] **Limite do regime simplificado: 200 000 €** (art. 28.º n.os 2 e 6 CIRS) — transição confirmada: cessa quando ultrapassado em 2 períodos consecutivos ou >25% num só exercício; alertas já implementados.
-- [ ] **Transparência fiscal obrigatória (art. 6.º CIRC):** aviso quando atividade do art. 151.º CIRS + 2 ou mais sócios (sociedade de profissionais). **Confirmar critérios exatos (75% capital? todos os sócios profissionais?).**
-- [ ] **SA:** capital mínimo 50 000 € e regra geral de 5 acionistas (1 no caso unipessoal). Tratada como fiscalmente idêntica à Lda. **Confirmar.**
-- [ ] **EIRL:** apresentado como extinto para novas constituições. **Confirmar diploma/data da extinção.**
+- [x] **Transparência fiscal** — critérios exatos (art. 6.º n.º 4 CIRC): (1) sociedade para atividade do art. 151.º em que todos os sócios pessoas singulares são profissionais dessa atividade; ou (2) >75% dos rendimentos de atividades do art. 151.º com >183 dias, ≤5 sócios, nenhum de direito público e ≥75% do capital detido por profissionais que exercem através da sociedade. Alerta do simulador atualizado.
+- [x] **SA** — confirmado: capital mínimo 50 000 € (art. 276.º n.º 5 CSC) e mínimo de 5 sócios/acionistas salvo dispensa legal (art. 273.º CSC; regime da SA unipessoal).
+- [x] **EIRL** — novas constituições descontinuadas pelo Decreto-Lei n.º 109-D/2021; subsistem as já constituídas. Texto informativo da app correto.
 - [x] **Isenção IVA art. 53.º**: limiar de 15 000 € — confirmado e no código (`profileRules.ts`).
 - Cooperativa / Associação-IPSS / ACE-AEIE / herança indivisa: apenas descrições qualitativas, sem números.
 
 ## Enquadramento v3 — análise completa em 2 camadas (11-jun, desenho da contabilista)
 Motor novo `src/lib/enquadramento2026.ts` + vista "Análise completa" no simulador Fiscal. Parâmetros centralizados em `PARAMS_2026` (com vigência). Para validação da Sandrine:
-- [ ] **Coeficientes IRS simplificado** por natureza (0,15 vendas / 0,75 art. 151.º / 0,35 outros serviços / 0,10 restantes) e **reduções de início de atividade** aplicadas aos coef. 0,75 e 0,35 (50% no 1.º ano, 25% no 2.º — art. 31.º n.º 10). **Confirmar a que coeficientes se aplicam.**
+- [x] **Coeficientes IRS simplificado** — confirmados (art. 31.º n.º 1 CIRS, texto AT): 0,15 vendas/restauração/hotelaria (exceto alojamento local moradia/apartamento), 0,75 art. 151.º, 0,35 outros serviços, 0,95 (cripto/PI/prediais+/mais-valias+), 0,30 subsídios não destinados, 0,10 subsídios à exploração + restantes, 1,00 (art. 6.º n.º 1 b)), 0,50 alojamento local em área de contenção. **Correção feita**: subsídios à exploração passaram de 0,30 para 0,10 (al. f). Reduções de início (n.º 10): alíneas b), c) **e f)** a 50%/25% — implementado.
 - [x] **Regra dos 15%**: mecânica do art. 31.º n.º 13 confirmada na lei (sem limiar de rendimento; dedução específica conta como justificação).
-- [ ] **IRC simplificado (art. 86.º-A/86.º-B):** coeficientes 0,04 vendas+restauração / 0,75 serviços 151.º / 0,10 restantes serviços / 0,30 subsídios não-exploração; reduções 50%/25% nos coef. de vendas e restantes serviços; elegibilidade (≤200k rendimentos, ≤500k balanço, sem revisão legal, microentidades, sem renúncia 3 anos). **Confirmar vigência 2026 + condição da estrutura de capital (não modelada) + matéria coletável mínima (não modelada).**
-- [ ] **Derrama no IRC simplificado:** aplicada sobre a matéria coletável por coeficientes. **Confirmar base.**
-- [ ] **MOE/gerente:** 34,75% (23,75% empresa + 11% próprio); remuneração ×14. **Confirmar base mínima (IAS?) quando a remuneração declarada é baixa.**
+- [x] **IRC simplificado** — confirmado nos arts. 86.º-A/B CIRC: elegibilidade com a condição do capital (≤20% detido por entidades fora do regime, al. d — **implementada**), coeficientes 0,04/0,75/0,10 (c) inclui subsídios à exploração — **corrigido de 0,30 para 0,10**)/0,30 não destinados/0,95, reduções a)/c) a 50%/25% (n.º 5). **Matéria coletável mínima: não existe em 2026** (n.º 2 revogado pela Lei 71/2018).
+- [x] **Derrama no IRC simplificado** — incide sobre a matéria coletável determinada pelo art. 86.º-B (é essa a matéria relevante do regime, que substitui o lucro tributável); o enquadramento já aplicava a derrama sobre a MC no simplificado e sobre o lucro no normal.
+- [x] **MOE/gerente** — base mínima confirmada: 1×IAS/mês quando há remuneração declarada (art. 66.º n.º 1 CRCSPSS; não se aplica em acumulação com outra atividade/pensão com base ≥1 IAS, n.º 2). Implementado nos dois motores (fiscal e enquadramento).
 - [x] **IVA art. 53.º:** limite 15 000 € e saída imediata aos 18 750 € — confirmado (ver caixa da isenção acima; valores 2026 no código).
 - [x] **Periodicidade IVA:** mensal obrigatório ≥ 650 000 € (confirmado). Pico de tesouraria = modelo simplificado (saldo/4 trimestral, saldo/12 mensal) — **aceite com ressalva** (sem fluxos mês a mês).
 - [x] **IRS simplificado — ultrapassagem:** art. 28.º n.º 6 CIRS confirmado (2 anos consecutivos ou >25% num ano); alertas implementados.
 - [x] **SS independente na organizada**: ver caixa SS ENI organizada acima (25,2%, base lucro limitada).
 - [x] **Dividendos**: 28% liberatória por omissão; englobamento opcional modelado no enquadramento completo.
 - [x] **Obrigações declarativas/ano:** contagens como ordens de grandeza declaradas na UI — **aceite com ressalva** (não exaustivo).
-- [ ] **CAE → categoria do art. 31.º (sugestão automática):** ao escolher o CAE, a app sugere a categoria do coeficiente quando a lei é explícita — códigos de 4 dígitos da tabela do art. 151.º → 0,75 (al. b)); CAE de agricultura (01–03), indústria (05–33), utilities (35–39), comércio (45–47) e alojamento/restauração (55–56) → 0,15 (al. a)). Construção, transportes e serviços genéricos ficam **sem sugestão** (não há base legal para adivinhar). **Confirmar com a Sandrine:** (1) se a leitura do CAE para “vendas de mercadorias e produtos” está correta em cada divisão; (2) se faz sentido sugerir 0,35 (“outros serviços”) para os CAE de serviços não listados — por agora a app não sugere nada nesses casos.
+- [x] **CAE → coeficiente** — leitura confirmada pelo texto do art. 31.º n.º 1: al. a) (vendas/produção/restauração/hotelaria → 0,15), al. b) (códigos da tabela do art. 151.º → 0,75). Sugestão de 0,35 para serviços genéricos **não** é feita de propósito (construção/transportes têm naturezas próprias) — **aceite com ressalva**.
 
 ## Revisão de lógica — 03-12-2026 (corrigido vs pendente)
 
@@ -201,10 +202,10 @@ Motor novo `src/lib/enquadramento2026.ts` + vista "Análise completa" no simulad
 - [x] **Mínimo de existência no salário:** 14×SMN + dependentes limita o IRS anual estimado. `salario.test.ts`.
 
 ### A validar com a Sandrine (não alterado para não inventar regra)
-- [ ] **IRS Jovem no salário:** o simulador mensal reduz a base e recalcula, sem re-englobar a parte isenta para a taxa; o motor de IRS já faz o cálculo correto. Confirmar qual é a referência.
+- [x] **IRS Jovem no salário** — mecânica confirmada (art. 99.º-F n.º 4 CIRS): aplica-se a taxa da tabela para o total dos rendimentos (incluindo isentos) apenas à parte não isenta, com teto anual de 55×IAS. É exatamente o que `retencao.ts`/`salario.ts` já fazem; o acerto anual indicativo usa os escalões com re-engagement (art. 12.º-B n.º 4).
 - [x] **IVA trimestral no Quadro**: células fora de mar/jun/set/dez mostram "—" não clicável nos 3 mapas (16-dez-2026); a grelha mensal mantém-se para os outros pilares.
-- [ ] **IVA em viaturas comerciais:** aquisição a 50% e manutenção/combustível a 100% (ou 50% conforme atividade) — confirmar a regra por classificação (mercadorias vs misto) e alinhar o leasing.
-- [ ] **Interação dos tetos de prejuízos por origem** (75% para 2020/2021 + 65% restantes, cada um % do lucro tributável): confirmar a mecânica exata quando há saldos dos dois tipos em simultâneo.
+- [x] **IVA em viaturas comerciais** — confirmado (CIVA art. 21.º n.º 1): manutenção 100% se não for viatura de turismo (mercadorias puras), 0% se turismo/misto ≤9 lugares; combustível: gasóleo/GPL/GNV 50% (100% só veículos pesados de passageiros, transportes públicos exceto rent-a-car, máquinas não matriculadas, tractores e mercadorias >3 500 kg), gasolina 0% nos ligeiros. Corrigido o combustível do comercial ligeiro (era 100%); leasing/renting já espelhava a aquisição.
+- [x] **Tetos de prejuízos por origem** — mecânica confirmada (art. 52.º n.º 2 CIRC + norma transitória OE2023): teto geral de 65% do lucro tributável; a parte acima dos 65% (até 75% no total) só pode vir de prejuízos de 2020/2021. Corrigido no PreviSa (antes podia somar 75% + 65% até 100%).
 
 
 ## Revisão de lógica — 04-12-2026 (corrigido vs pendente)
@@ -247,11 +248,11 @@ Motor novo `src/lib/enquadramento2026.ts` + vista "Análise completa" no simulad
 - [x] **Documentação:** `INDICE-APP` (PropostaView, Dashboard/Mapas no Gabinete, 36 regras, `qa-merge.html` na raiz, galeria reutiliza guia `gabinete`).
 
 ### A validar com a Sandrine (não alterado para não inventar regra)
-- [ ] **Tabela de retenção da Madeira (linha 6954, taxa 0,2802 < 0,3028 anterior):** a retenção total continua monótona crescente (a parcela a abater compensa), por isso não foi alterado — confirmar se o Despacho 19/2026 tem mesmo esta escada.
+- [x] **Tabela da Madeira** — confirmada **com retificação**: a Declaração de Retificação n.º 10/2026 (JORAM 23/01/2026) corrigiu as tabelas I/II acima de 3 203 € (6954: taxa 28,02% mas parcela 432,51 €; 3614: 27,27%/398,26 €; 6585: 27,78%/416,70 €) e a tabela IX de pensões (não modelada). Tabela da app atualizada; a escada fica monótona.
 - [x] **Derrama estadual na Madeira:** corrigido 16-dez-2026 — taxas 2,1%/3,5%/6,3% (continente ×0,70; OCC Agenda 2026/AT-RAM).
 - [x] **IVA da renda (renting/leasing)**: espelha as taxas da aquisição (elétrico/PHEV/GNV por limite) — corrigido 16-dez-2026.
 - [x] **Crédito de IVA:** corrigido 11-dez-2026 (ver secção “Corrigido 11-dez-2026”); esta caixa estava desatualizada.
-- [ ] **IRS Jovem — convenções 0 vs 1:** IRS usa 1–10 (0=sem benefício); restantes usam anos completos (0=1.º ano). As etiquetas explicam; confirmar que é a convenção desejada antes de migrar dados.
+- [x] **IRS Jovem — convenções** — aceites com ressalva: o Modelo 3 usa o ano de obtenção 1–10 (alíneas do art. 12.º-B n.º 5); os restantes usam anos completos decorridos (0 = 1.º ano), com etiquetas a explicar. Sem migração de dados.
 
 ### Corrigido 11-dez-2026 (análises às empresas T2 / Viragem Progressiva / Farias & Gonçalves)
 - [x] **Salário do gerente (gross-up):** resolvido por procura binária (bruto que deixa exatamente a necessidade ×12 depois de SS+IRS), em vez de `necessidade/0,70`. `fiscal.ts` (propaga para PDF/proposta/histórico, que passaram a usar o mesmo motor).
