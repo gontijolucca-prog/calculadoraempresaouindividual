@@ -7,6 +7,7 @@ import type { HonorariosConfig, TipoEntidadeCliente } from './lib/honorarios';
 import { criarBackupGabinete, descarregarBackup, validarBackup, restaurarBackupGabinete, resumoBackup } from './lib/backupGabinete';
 import { loadOfficeSettings } from './lib/officeSettings';
 import { downloadHonorariosExcel } from './lib/honorariosExcel';
+import { toast } from './lib/toast';
 
 interface Props {
   office: OfficeSettings;
@@ -136,7 +137,7 @@ function EscritorioForm({ office, onChange }: { office: OfficeSettings; onChange
       const dataUrl = await downscaleImageToDataURL(file, 1024 * 1024);
       set('logoDataUrl', dataUrl);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Não foi possível carregar a imagem.');
+      toast(err instanceof Error ? err.message : 'Não foi possível carregar a imagem.', 'erro');
     } finally {
       setLogoBusy(false);
     }

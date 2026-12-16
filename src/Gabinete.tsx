@@ -30,7 +30,6 @@ import { listEmpresas } from './lib/empresas';
 import { getActiveGabineteId, getGabineteMeta, clearActiveGabineteAndReload } from './lib/gabinetes';
 import { logAudit } from './lib/audit';
 import { toast as notificar } from './lib/toast';
-import { ToastHost } from './components/ToastHost';
 import PilaresEditor from './components/PilaresEditor';
 import { obterObrigacaoCelula, obterObrigacoesCelula, estadoCelula, construirObrigacaoDaCelula, chaveCelula, resolverPilarLegado, type CellKey } from './lib/mapaCelulas';
 import { RelatorioPdf } from './lib/reportPdf';
@@ -381,7 +380,6 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
           </>
         )}
       </div>
-      <ToastHost />
     </div>
   );
 }

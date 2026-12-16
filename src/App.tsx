@@ -9,6 +9,8 @@ import { ultimaNovidade, foiOculta } from './data/novidades';
 import { useUnsavedEdits } from './hooks/useUnsavedEdits';
 import { initVersionChecker, stopVersionChecker } from './lib/version-checker';
 import { logAudit, flushAuditQueue } from './lib/audit';
+import { toast } from './lib/toast';
+import { ToastHost } from './components/ToastHost';
 const LegalInfo = lazy(() => import('./LegalInfo'));
 import PropostaView from './PropostaView';
 import CustosDiferidosSimulator from './CustosDiferidosSimulator';
@@ -1932,7 +1934,7 @@ function AppContent() {
               const emp = getEmpresa(empId);
               if (!emp?.saftXml) return;
               try { setSaftData(parseSAFT(emp.saftXml)); setShowSaftViewer(true); }
-              catch { alert('Não consegui ler o SAF-T guardado deste cliente.'); }
+              catch { toast('Não consegui ler o SAF-T guardado deste cliente.', 'erro'); }
             }}
             onDeleteEmpresa={handleDeleteEmpresa}
             canDelete={can(gabRole, 'apagar') || can(gabRole, 'purgar')}
@@ -2423,6 +2425,8 @@ function AppContent() {
         onAbrirGabinete={(tab) => { setView('gabinete'); setGabineteTab(tab); }}
         onMudarVista={(v) => setView(v as ViewType)}
       />
+
+      <ToastHost />
 
       {/* Disclaimer legal — sempre visível enquanto logged in */}
       <div className="border-t border-slate-200 bg-slate-50/80 px-4 py-1.5 text-[10px] text-slate-500 text-center leading-tight flex-shrink-0">

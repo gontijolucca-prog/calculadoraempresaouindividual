@@ -6,6 +6,7 @@ import {
 import { empresasUnicas } from './lib/empresasDedupe';
 import { listEmpresas, upsertEmpresa, SAFT_REPARSE_REV, type EmpresaRecord } from './lib/empresas';
 import { parseSAFT } from './lib/saft';
+import { toast } from './lib/toast';
 import { loadFromStorage, saveToStorage } from './lib/storage';
 import { officeSettingsAreComplete, type OfficeSettings } from './lib/officeSettings';
 import type { HonorariosConfig } from './lib/honorarios';
@@ -335,7 +336,7 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
       await downloadPrevisãoPdf(previsaState, emp.nome || emp.profile?.nomeCliente || '', office);
     } catch (e) {
       console.error('Falha ao gerar o PDF do Previsão:', e);
-      alert('Não foi possível gerar o PDF do Previsão. Tente novamente.');
+      toast('Não foi possível gerar o PDF do Previsão. Tente novamente.', 'erro');
     } finally {
       setDownloadingPrevisão(false);
     }
@@ -406,14 +407,14 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
     const html = doc ? serializeEditedDoc(doc) : docHtml;
     // Evita descarregar um .doc vazio se a folha ainda não renderizou.
     if (!html || !html.trim()) {
-      alert('O documento ainda está a carregar — tenta de novo dentro de instantes.');
+      toast('O documento ainda está a carregar — tenta de novo dentro de instantes.', 'erro');
       return;
     }
     try {
       downloadAsWord(html, def.filename(emp));
     } catch (e) {
       console.error('Falha ao gerar o documento:', e);
-      alert('Não foi possível gerar o documento. Tente novamente.');
+      toast('Não foi possível gerar o documento. Tente novamente.', 'erro');
     }
   };
 
