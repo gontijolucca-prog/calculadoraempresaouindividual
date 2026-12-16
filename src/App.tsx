@@ -2412,7 +2412,15 @@ function AppContent() {
       <GuiaSistema
         view={view as ViewKey}
         iniciar={tourRequest}
-        onEnd={(_v) => { /* sem follow-up do bot — fica quieto */ }}
+        onEnd={(_v) => {
+          // Pergunta suave (1×/sessão): se o guia falhou em algum sítio, há onde reportar.
+          try {
+            if (!sessionStorage.getItem('estudo360:ajuda:pos-guia')) {
+              sessionStorage.setItem('estudo360:ajuda:pos-guia', '1');
+              toast('O guia ajudou? Se algo não funcionou como esperado, pode reportar o problema no AI Contabilista.', 'info');
+            }
+          } catch { /* noop */ }
+        }}
       />
 
       <CommandPalette

@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback, useImperativeHandle } from 'react';
-import { X, Trash2, ChevronLeft, Home, PlayCircle, FileUp, Download, Lightbulb, Check } from 'lucide-react';
+import { X, Trash2, ChevronLeft, Home, PlayCircle, FileUp, Download, Lightbulb, Check, Bug } from 'lucide-react';
 import { ARVORE, NO_RAIZ, type NoAjuda } from './arvoreAjuda';
-import { registerSuggestion } from './suggestions';
+import { registerSuggestion, registerTicketReport } from './suggestions';
 import type { FillField } from './actions';
 import { useHideOnScroll } from '../lib/useHideOnScroll';
 import { useAuth } from '../lib/auth';
@@ -41,10 +41,19 @@ interface Passo {
 const ABRIU_KEY = 'estudo360:ajuda:abriu-sessao';
 
 /** Uma folha pode ter várias ações; a UI mostra só as que fazem sentido. */
-function Folha({ no, bridge, onFechar }: { no: NoAjuda; bridge: BotBridge; onFechar: () => void }) {
+const PEDIU_PROBLEMA_KEY = 'estudo360:ajuda:pediu-problema-sessao';
+
+function Folha({ no, bridge, onFechar, onReportProblem }: {
+  no: NoAjuda; bridge: BotBridge; onFechar: () => void; onReportProblem?: () => void;
+}) {
   const [estado, setEstado] = useState<string | null>(null);
   const [sugestao, setSugestao] = useState('');
   const [enviada, setEnviada] = useState<'cloud' | 'local' | null>(null);
+  const [problema, setProblema] = useState('');
+  const [problemaEnviado, setProblemaEnviado] = useState<'cloud' | 'local' | null>(null);
+  const [pediuProblema, setPediuProblema] = useState<boolean>(() => {
+    try { return !!sessionStorage.getItem(PEDIU_PROBLEMA_KEY); } catch { return false; }
+  });
   const docs = no.docs ? (bridge.listDownloadableDocs?.() ?? []) : [];
 
   const verNoEcra = () => {
@@ -71,6 +80,27 @@ function Folha({ no, bridge, onFechar }: { no: NoAjuda; bridge: BotBridge; onFec
     setEstado('A preparar…');
     const res = await bridge.downloadDoc?.(id);
     setEstado(res?.ok ? `Descarregado: ${res.label ?? label}` : 'Não consegui gerar esse documento.');
+  };
+
+  const enviarProblema = async () => {
+    const texto = problema.trim();
+    if (!texto) return;
+    let contexto = '';
+    try { contexto = bridge.getContext?.() ?? ''; } catch { /* contexto opcional */ }
+    const res = await registerTicketReport({
+      detail: texto,
+      autor: bridge.currentUser,
+      vista: bridge.currentView,
+      contexto,
+    });
+    setProblema('');
+    setProblemaEnviado(res.cloud ? 'cloud' : 'local');
+  };
+
+  const pedirReporte = () => {
+    try { sessionStorage.setItem(PEDIU_PROBLEMA_KEY, '1'); } catch { /* noop */ }
+    setPediuProblema(true);
+    onReportProblem?.();
   };
 
   const enviarSugestao = async () => {
@@ -163,6 +193,57 @@ function Folha({ no, bridge, onFechar }: { no: NoAjuda; bridge: BotBridge; onFec
             </button>
           </div>
         )
+      )}
+
+      {no.problema && (
+        problemaEnviado ? (
+          <p className="flex items-center gap-1.5 text-[12px] font-[700] text-emerald-600">
+            <Check className="w-4 h-4" strokeWidth={3} />
+            {problemaEnviado === 'cloud'
+              ? 'Obrigado — o problema foi registado e vai ser analisado.'
+              : 'Guardado neste dispositivo. Vai seguir assim que houver ligação.'}
+          </p>
+        ) : (
+          <div className="flex flex-col gap-2">
+            <label htmlFor="ajuda-problema" className="text-[11.5px] font-[700] text-[#64748B]">
+              O que aconteceu?
+            </label>
+            <textarea
+              id="ajuda-problema"
+              value={problema}
+              onChange={(e) => setProblema(e.target.value)}
+              rows={4}
+              maxLength={1500}
+              placeholder="Ex.: estava no Mapa RH, cliquei em Salários de março e a página ficou em branco…"
+              className="resize-none px-3 py-2.5 rounded-[10px] bg-white border border-slate-200 text-[13px] font-[500] text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15 transition-all"
+              style={{ fontSize: 16 }}
+            />
+            <button
+              type="button"
+              onClick={() => { void enviarProblema(); }}
+              disabled={!problema.trim()}
+              className="self-start inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] text-[12.5px] font-[800] text-white disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98] transition-all"
+              style={{ background: 'linear-gradient(135deg, var(--accent) 0%, var(--accent-strong) 100%)' }}
+            >
+              <Bug className="w-3.5 h-3.5" strokeWidth={2.6} /> Enviar relatório
+            </button>
+          </div>
+        )
+      )}
+
+      {!no.problema && !no.sugestao && !pediuProblema && onReportProblem && (
+        <div className="flex items-center gap-2 pt-1">
+          <p className="text-[11.5px] font-[600] text-[#64748B] leading-snug">
+            Não resolveu? Se encontrou um problema, pode reportá-lo aqui.
+          </p>
+          <button
+            type="button"
+            onClick={pedirReporte}
+            className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[9px] text-[11.5px] font-[800] bg-white border border-red-200 text-red-600 hover:bg-red-50 active:scale-[0.97] transition-all"
+          >
+            <Bug className="w-3.5 h-3.5" strokeWidth={2.6} /> Reportar
+          </button>
+        </div>
       )}
 
       {estado && <p className="text-[11.5px] font-[600] text-[#64748B]" role="status">{estado}</p>}
@@ -338,7 +419,8 @@ export default function AIContabilista({ ref, bridge, liftBottom = false }: {
 
                     {ultimo && !no.opcoes && (
                       <div className="pl-0.5">
-                        <Folha no={no} bridge={bridge} onFechar={fechar} />
+                        <Folha no={no} bridge={bridge} onFechar={fechar}
+                          onReportProblem={() => escolher('Reportar um problema', 'problema')} />
                       </div>
                     )}
                   </div>
@@ -365,7 +447,15 @@ export default function AIContabilista({ ref, bridge, liftBottom = false }: {
                 >
                   <Home className="w-3.5 h-3.5" strokeWidth={2.4} /> Início
                 </button>
-                <span className="ml-auto text-[10.5px] font-[500] text-[#94A3B8]">escolha uma opção</span>
+                <button
+                  type="button"
+                  onClick={() => escolher('Reportar um problema', 'problema')}
+                  disabled={noAtual.id === 'problema'}
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-[10px] text-[12.5px] font-[800] text-red-600 bg-white border border-red-200 hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  <Bug className="w-3.5 h-3.5" strokeWidth={2.6} /> <span className="hidden sm:inline">Reportar problema</span><span className="sm:hidden">Problema</span>
+                </button>
+                <span className="ml-auto hidden sm:inline text-[10.5px] font-[500] text-[#94A3B8]">escolha uma opção</span>
               </div>
               <div className="flex items-center gap-1.5 mt-1.5 px-1">
                 <Lightbulb className="w-3 h-3 text-[#94A3B8]" strokeWidth={2.2} />

@@ -338,7 +338,7 @@ export const GUIAS: Record<ViewKey, Guia> = {
       { titulo: 'Dados da viatura', corpo: 'Comece pela categoria e pelo motor. É daqui que saem o IVA recuperável e a tributação autónoma.', alvo: { texto: 'Dados da viatura' } },
       { titulo: 'Categoria', corpo: 'Ligeiros de passageiros, comerciais e motas têm regras diferentes de dedução de IVA e de tributação autónoma.', alvo: { texto: 'Categoria' } },
       { titulo: 'Regime da compra', corpo: 'Compra nova com IVA, bens em 2.ª mão ou locação/leasing/renting — cada regime tem tratamento fiscal próprio.', alvo: { texto: 'Regime de IVA' } },
-      { titulo: 'IVA recuperável', corpo: 'O resultado mostra o IVA que a empresa recupera e o custo depois de impostos.', alvo: { texto: 'IVA recuperável' } },
+      { titulo: 'IVA recuperável', corpo: 'O resultado mostra o IVA que a empresa recupera e o custo depois de impostos. (Aparece depois de indicar o preço.)', alvo: { sel: '[data-guia="aquisicao-resultado"]' } },
     ],
   },
 

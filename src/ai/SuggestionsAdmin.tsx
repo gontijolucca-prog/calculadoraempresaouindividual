@@ -114,6 +114,7 @@ export default function SuggestionsAdmin() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap mb-1">
                       <span className={`text-[10.5px] font-[800] uppercase tracking-[0.4px] px-2 py-0.5 rounded-full ${meta.cls}`}>{meta.label}</span>
+                      {s.tipo === 'problema' && <span className="text-[10.5px] font-[800] uppercase tracking-[0.4px] px-2 py-0.5 rounded-full bg-red-100 text-red-700">Problema</span>}
                       {s.area && <span className="text-[11px] font-[700] text-[var(--accent)] bg-[var(--accent)]/8 px-2 py-0.5 rounded-full">{s.area}</span>}
                       <span className="inline-flex items-center gap-1 text-[10.5px] font-[600] text-[#94A3B8]">
                         {s.origem === 'cloud' ? <Cloud className="w-3 h-3" /> : <HardDrive className="w-3 h-3" />}

@@ -72,7 +72,7 @@ export function ComparadorAquisicao({ state, onChange }: { state: SimState; onCh
 
   if (preco <= 0) {
     return (
-      <div className="rounded-[20px] border border-dashed border-[#E2E8F0] bg-white p-5 text-[13px] text-[#64748B]">
+      <div data-guia="aquisicao-resultado" className="rounded-[20px] border border-dashed border-[#E2E8F0] bg-white p-5 text-[13px] text-[#64748B]">
         Indique o custo de aquisição da viatura para comparar compra, crédito, leasing e renting.
       </div>
     );
@@ -92,7 +92,7 @@ export function ComparadorAquisicao({ state, onChange }: { state: SimState; onCh
   const inputCls = 'w-full rounded-[8px] border-2 border-[#E2E8F0] bg-[#F5F7FA] px-3 py-2 text-[13px] font-[600] text-[#0F172A] outline-none focus:border-[#0F172A]';
 
   return (
-    <div className="rounded-[20px] border border-[#E2E8F0] bg-white p-5 shadow-sm">
+    <div data-guia="aquisicao-resultado" className="rounded-[20px] border border-[#E2E8F0] bg-white p-5 shadow-sm">
       <div className="mb-3 flex items-start gap-3">
         <div className="rounded-[12px] bg-[#EEF2FF] p-2.5 text-[#4F46E5]"><Scale className="h-5 w-5" /></div>
         <div>

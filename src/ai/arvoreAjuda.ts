@@ -35,6 +35,8 @@ export interface NoAjuda {
   docs?: boolean;
   /** Folha: formulário de sugestão de melhoria. */
   sugestao?: boolean;
+  /** Folha: formulário de relatório de problema (ticket). */
+  problema?: boolean;
 }
 
 export const NO_RAIZ = 'inicio';
@@ -52,6 +54,7 @@ export const ARVORE: Record<string, NoAjuda> = {
       { rotulo: 'Documentos e propostas', proximo: 'documentos' },
       { rotulo: 'Escritório, honorários e equipa', proximo: 'escritorio' },
       { rotulo: 'Problemas e dúvidas', proximo: 'problemas' },
+      { rotulo: 'Reportar um problema', proximo: 'problema' },
     ],
   },
 
@@ -399,6 +402,7 @@ export const ARVORE: Record<string, NoAjuda> = {
       { rotulo: 'Aparecem empresas repetidas', proximo: 'empresa-duplicadas' },
       { rotulo: 'A sessão expirou ou não consigo entrar', proximo: 'prob-sessao' },
       { rotulo: 'Sugerir uma melhoria', proximo: 'prob-sugerir' },
+      { rotulo: 'Reportar um problema novo', proximo: 'problema' },
     ],
   },
   'prob-cliente': {
@@ -419,6 +423,11 @@ export const ARVORE: Record<string, NoAjuda> = {
     id: 'prob-sugerir',
     texto: 'Escreva aqui a sua sugestão. Ela vai direta para a equipa que desenvolve o Estudo 360.',
     sugestao: true,
+  },
+  problema: {
+    id: 'problema',
+    texto: 'Conte o que aconteceu: o que fez, o que esperava e o que viu acontecer. O relatório chega diretamente à equipa e fica registado para ser corrigido.',
+    problema: true,
   },
 };
 

@@ -1,0 +1,66 @@
+/**
+ * Tickets de problema reportados no AI Contabilista.
+ * Os relatórios são gravados pelo cliente em `ai_suggestions` (tipo='problema');
+ * este endpoint serve para a equipa de dev os ler/atualizar sem abrir a app:
+ *   GET   /api/ai-tickets            → lista (mais recentes primeiro)
+ *   PATCH /api/ai-tickets {id,status} → muda o estado (novo|visto|feito)
+ * Autenticação: header `x-admin-secret` = secret AI_ADMIN_SECRET (Cloudflare).
+ * Sem secret configurado → 503 (fail closed).
+ */
+import { firestoreList, patchFirestoreDoc } from '../_firebaseAdmin';
+
+type Env = Record<string, unknown>;
+
+function autorizado(request: Request, env: Env): 'ok' | 'nao-configurado' | 'nao' {
+  const secret = String(env.AI_ADMIN_SECRET || '');
+  if (!secret) return 'nao-configurado';
+  const given = request.headers.get('x-admin-secret') || '';
+  return given === secret ? 'ok' : 'nao';
+}
+
+const json = (obj: unknown, status = 200) =>
+  new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+
+export async function onRequestGet({ request, env }: { request: Request; env: Env }): Promise<Response> {
+  const a = autorizado(request, env);
+  if (a === 'nao-configurado') return json({ error: 'AI_ADMIN_SECRET não configurado no servidor.' }, 503);
+  if (a === 'nao') return json({ error: 'Não autorizado.' }, 401);
+  try {
+    const docs = await firestoreList(env, 'ai_suggestions');
+    const tickets = docs
+      .filter((d) => d.data.tipo === 'problema')
+      .map((d) => ({
+        id: d.path.split('/').pop() || d.path,
+        title: String(d.data.title ?? ''),
+        detail: String(d.data.detail ?? ''),
+        autor: d.data.autor ? String(d.data.autor) : null,
+        vista: d.data.vista ? String(d.data.vista) : null,
+        createdAt: typeof d.data.createdAt === 'number' ? d.data.createdAt : null,
+        status: String(d.data.status ?? 'novo'),
+      }))
+      .sort((x, y) => (y.createdAt ?? 0) - (x.createdAt ?? 0))
+      .slice(0, 200);
+    return json({ tickets });
+  } catch (e) {
+    return json({ error: 'Falha a ler os tickets: ' + (e instanceof Error ? e.message : String(e)) }, 500);
+  }
+}
+
+const STATUS_VALIDOS = new Set(['novo', 'visto', 'feito']);
+
+export async function onRequestPatch({ request, env }: { request: Request; env: Env }): Promise<Response> {
+  const a = autorizado(request, env);
+  if (a === 'nao-configurado') return json({ error: 'AI_ADMIN_SECRET não configurado no servidor.' }, 503);
+  if (a === 'nao') return json({ error: 'Não autorizado.' }, 401);
+  let body: Record<string, unknown>;
+  try { body = (await request.json()) as Record<string, unknown>; } catch { return json({ error: 'JSON inválido.' }, 400); }
+  const id = String(body.id ?? '').trim();
+  const status = String(body.status ?? '').trim();
+  if (!id || !STATUS_VALIDOS.has(status)) return json({ error: 'Envie {id, status} com status novo|visto|feito.' }, 400);
+  try {
+    await patchFirestoreDoc(env, `ai_suggestions/${id}`, { status });
+    return json({ ok: true, id, status });
+  } catch (e) {
+    return json({ error: 'Falha a atualizar: ' + (e instanceof Error ? e.message : String(e)) }, 500);
+  }
+}

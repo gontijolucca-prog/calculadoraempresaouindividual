@@ -11,6 +11,8 @@ import { db } from '../lib/firebase';
 
 export interface Suggestion {
   id?: string;
+  /** 'problema' = relatório de problema (ticket); 'sugestao' = melhoria pedida. */
+  tipo?: 'sugestao' | 'problema';
   title: string;
   detail: string;
   area?: string;
@@ -42,9 +44,10 @@ function saveLocalQueue(list: Suggestion[]) {
 
 /** Regista uma sugestão. Devolve true se foi para a cloud, false se ficou local. */
 export async function registerSuggestion(input: {
-  title: string; detail: string; area?: string; autor?: string; vista?: string;
+  title: string; detail: string; area?: string; autor?: string; vista?: string; tipo?: 'sugestao' | 'problema';
 }): Promise<{ cloud: boolean }> {
   const base: Suggestion = {
+    tipo: input.tipo ?? 'sugestao',
     title: input.title.slice(0, 200),
     detail: input.detail.slice(0, 1500),
     area: input.area?.slice(0, 120),
@@ -58,7 +61,7 @@ export async function registerSuggestion(input: {
   try {
     // Sem campos `undefined` (o Firestore rejeita-os).
     const doc: Record<string, unknown> = {
-      title: base.title, detail: base.detail, createdAt: base.createdAt, status: base.status,
+      tipo: base.tipo, title: base.title, detail: base.detail, createdAt: base.createdAt, status: base.status,
     };
     if (base.area) doc.area = base.area;
     if (base.autor) doc.autor = base.autor;
@@ -90,6 +93,7 @@ export async function listSuggestions(): Promise<{ items: Suggestion[]; cloudOk:
       const data = d.data() as any;
       return {
         id: d.id,
+        tipo: data.tipo === 'problema' ? 'problema' : 'sugestao',
         title: data.title ?? '',
         detail: data.detail ?? '',
         area: data.area,
@@ -115,4 +119,22 @@ export async function setSuggestionStatus(id: string, status: Suggestion['status
   } catch {
     return false;
   }
+}
+
+/** Regista um relatório de problema (ticket) do chat. Mesmo destino das
+ *  sugestões, com tipo='problema' — a equipa lê via GET /api/ai-tickets. */
+export async function registerTicketReport(input: {
+  detail: string; autor?: string; vista?: string; contexto?: string;
+}): Promise<{ cloud: boolean }> {
+  const detail = input.detail.trim();
+  const primeiraLinha = detail.split('\n').map((l) => l.trim()).find(Boolean) ?? 'Problema reportado';
+  const contexto = (input.contexto ?? '').trim();
+  return registerSuggestion({
+    tipo: 'problema',
+    title: primeiraLinha.slice(0, 90),
+    detail: (contexto ? `[Contexto: ${contexto}]\n` : '') + detail,
+    area: 'problema',
+    autor: input.autor,
+    vista: input.vista,
+  });
 }
