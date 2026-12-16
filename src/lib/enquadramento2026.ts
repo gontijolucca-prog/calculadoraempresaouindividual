@@ -26,7 +26,10 @@ export const PARAMS_2026 = {
   // IRS — regime simplificado (art. 28.º/31.º CIRS)
   irsSimplificadoLimite: 200_000,        // rendimentos cat. B ano anterior
   irsSimplificadoSaltoPct: 0.25,         // ultrapassagem >25% num ano → organizada obrigatória no seguinte
-  coefIRS: { vendas: 0.15, servicosProf: 0.75, outrosServicos: 0.35, subsidiosExploracao: 0.30, restantes: 0.10 },
+  // Art. 31.º n.º 1: f) 0,10 = subsídios destinados à exploração + restantes rendimentos
+  // (o antigo 0,30 da al. d) passou a subsídios NÃO destinados à exploração — al. e),
+  // que este motor não distingue dos restantes.
+  coefIRS: { vendas: 0.15, servicosProf: 0.75, outrosServicos: 0.35, subsidiosExploracao: 0.10, restantes: 0.10 },
   // Reduções no início de atividade (art. 31.º n.º 10 — aplicam-se aos coef. 0,75 e 0,35) ⚠ confirmar
   reducaoCoefIRS: { ano1: 0.50, ano2: 0.25 },
 
@@ -34,7 +37,9 @@ export const PARAMS_2026 = {
   ircSimplificado: {
     limiteRendimentos: 200_000,
     limiteBalanco: 500_000,
-    coef: { vendas: 0.04, restauracaoHotelaria: 0.04, servicosProf: 0.75, restantesServicos: 0.10, subsidiosNaoExploracao: 0.30 },
+    // Art. 86.º-B n.º 1: c) 0,10 = restantes serviços + subsídios destinados à exploração;
+    // d) 0,30 = subsídios não destinados (não distinguidos neste motor).
+    coef: { vendas: 0.04, restauracaoHotelaria: 0.04, servicosProf: 0.75, restantesServicos: 0.10 },
     // Redução nos coef. de vendas e restantes serviços: 50% no 1.º período, 25% no 2.º
     reducao: { ano1: 0.50, ano2: 0.25 },
   },
@@ -111,6 +116,8 @@ export interface InputEnq2026 {
   dividendosEnglobados?: boolean;   // englobamento em vez de taxa liberatória 28%
   temOperacoesIntracomunitarias?: boolean; // afasta isenção art. 53.º
   autoliquidacaoIVA?: boolean;      // construção (CIVA art. 2.º n.º 1 j)) — tesouraria ≈ 0
+  contribuicoesSSCatB?: number;     // contribuições SS do independente (€/ano) p/ dedução do art. 31.º n.º 2; por omissão estima-se ssIndependente()
+  capitalExternoMais20Pct?: boolean; // capital >20% detido por entidades fora do simplificado (art. 86.º-A n.º 1 d)) — exclui IRC simplificado
   atividadeRetalho?: boolean;       // ≥90% das compras são bens p/ venda sem transformação (art. 60.º n.º 6)
   volumeComprasAnoAnterior?: number; // € sem IVA (base do limite de 50 000 € do art. 60.º; no 1.º ano, previsão)
   ivaSuportadoRevenda?: number;     // IVA nas compras p/ revenda sem transformação (+ materiais p/ transformação)
@@ -184,6 +191,10 @@ export function validarRegimes(i: InputEnq2026): ValidacaoRegimes {
   if (i.renunciouSimplificado3Anos) {
     ircSimpl.elegivel = false;
     ircSimpl.motivos.push('Renunciou ao regime nos 3 anos anteriores.');
+  }
+  if (i.capitalExternoMais20Pct) {
+    ircSimpl.elegivel = false;
+    ircSimpl.motivos.push('Capital social detido em mais de 20% por entidades que não reúnem as condições do regime (art. 86.º-A n.º 1 d)).');
   }
 
   const isencao53: Elegibilidade = { elegivel: true, motivos: [] };
@@ -287,22 +298,29 @@ export interface CenarioEnq {
 
 const ANO_RED = (ano: 1 | 2 | 3, r1: number, r2: number) => (ano === 1 ? 1 - r1 : ano === 2 ? 1 - r2 : 1);
 
-/** Coeficientes IRS simplificado com reduções de início de atividade (0,75 e 0,35). */
-export function rendColetavelIrsSimplificado(rend: RendimentosPorNatureza, ano: 1 | 2 | 3, gastosReais: number): { rc: number; acrescimo15: number } {
+/** Coeficientes IRS simplificado com reduções de início de atividade (art. 31.º
+ *  n.º 10: alíneas b), c) e f) — 50%/25% nos dois primeiros períodos) e dedução
+ *  das contribuições SS do n.º 2 (excesso sobre 10% dos rendimentos brutos b/c). */
+export function rendColetavelIrsSimplificado(rend: RendimentosPorNatureza, ano: 1 | 2 | 3, gastosReais: number, contribuicoesSS?: number): { rc: number; acrescimo15: number } {
   const P = PARAMS_2026;
   const f = ANO_RED(ano, P.reducaoCoefIRS.ano1, P.reducaoCoefIRS.ano2);
+  const rcBC = (rend.servicosProf * P.coefIRS.servicosProf + rend.outrosServicos * P.coefIRS.outrosServicos) * f;
   let rc = rend.vendas * P.coefIRS.vendas
-    + rend.servicosProf * P.coefIRS.servicosProf * f
-    + rend.outrosServicos * P.coefIRS.outrosServicos * f
-    + rend.subsidiosExploracao * P.coefIRS.subsidiosExploracao
-    + rend.restantes * P.coefIRS.restantes;
-  // Regra dos 15% (art. 31.º n.º 13): parte da dedução presumida nos serviços
-  // (coef. 0,75/0,35) exige despesas efetivas justificadas. ⚠ confirmar mecânica.
+    + rcBC
+    + (rend.subsidiosExploracao * P.coefIRS.subsidiosExploracao + rend.restantes * P.coefIRS.restantes) * f;
+  // Art. 31.º n.º 2: deduzem-se as contribuições obrigatórias SS conexas com as
+  // atividades b)/c) na parte que exceda 10% dos respetivos rendimentos brutos,
+  // até à concorrência do rendimento líquido dessas atividades.
   const servicos = rend.servicosProf + rend.outrosServicos;
+  const ssContrib = contribuicoesSS ?? ssIndependente(rend, ano);
+  const dedSS = Math.min(rcBC, Math.max(0, ssContrib - servicos * 0.10));
+  rc -= dedSS;
+  // Regra dos 15% (art. 31.º n.º 13): justificado = despesas + o maior entre a
+  // dedução específica e as contribuições SS não deduzidas ao abrigo do n.º 2.
   let acrescimo15 = 0;
   if (servicos > 0) {
     const exigido = servicos * 0.15;
-    const justificado = gastosReais + DED_ESPECIFICA_CAT_A_2026;
+    const justificado = gastosReais + Math.max(DED_ESPECIFICA_CAT_A_2026, ssContrib - dedSS);
     if (justificado < exigido) { acrescimo15 = exigido - justificado; rc += acrescimo15; }
   }
   return { rc, acrescimo15 };
@@ -312,12 +330,12 @@ export function rendColetavelIrsSimplificado(rend: RendimentosPorNatureza, ano: 
 export function materiaColetavelIrcSimplificado(rend: RendimentosPorNatureza, ano: 1 | 2 | 3): number {
   const P = PARAMS_2026.ircSimplificado;
   const f = ANO_RED(ano, P.reducao.ano1, P.reducao.ano2);
+  // Art. 86.º-B n.º 1 c): subsídios destinados à exploração entram nos 0,10
+  // (com redução de início de atividade, n.º 5). Os subsídios não destinados
+  // (al. d), 0,30) não são distinguidos neste motor.
   return rend.vendas * P.coef.vendas * f
     + rend.servicosProf * P.coef.servicosProf
-    + (rend.outrosServicos + rend.restantes) * P.coef.restantesServicos * f
-    // Subsídios à exploração têm coeficiente próprio (0,30) e não entram nas
-    // reduções de início de atividade.
-    + rend.subsidiosExploracao * P.coef.subsidiosNaoExploracao;
+    + (rend.outrosServicos + rend.restantes + rend.subsidiosExploracao) * P.coef.restantesServicos * f;
 }
 
 /** SS de independente: base 70% serviços + 20% vendas × 21,4%, com teto mensal
@@ -336,7 +354,8 @@ export function ssIndependente(rend: RendimentosPorNatureza, anoAtividade: 1 | 2
   // O teto é sobre a BASE TOTAL, não sobre cada parcela em separado (aplicá-lo
   // duas vezes duplicava o máximo em quem tem serviços + vendas).
   const baseAnual = Math.min(servicos * 0.70 + rend.vendas * 0.20, tetoBaseAnual);
-  if (baseAnual <= 0) return 0;
+  // Mínimo €20/mês (CRCSPSS art. 163.º n.º 2) — também com inexistência de
+  // rendimentos (exceto 1.º ano, isento acima).
   return Math.max(20 * 12, baseAnual * PARAMS_2026.ss.independente);
 }
 
@@ -344,10 +363,13 @@ export function ssIndependente(rend: RendimentosPorNatureza, anoAtividade: 1 | 2
  *  A dedução por dependentes e o mínimo de existência aplicam-se ao imposto
  *  TOTAL do agregado (como no Modelo 3) — o marginal é a diferença com/sem
  *  esta atividade já com esses limites aplicados dos dois lados. */
-function irsMarginal(rcAtividade: number, outros: number, nrDep: number): number {
+function irsMarginal(rcAtividade: number, outros: number, nrDep: number, elegivelMinimo = true): number {
   const depDed = calcDependentsDeduction(nrDep);
-  const impostoTotal = aplicarMinimoExistencia2026(outros + rcAtividade, Math.max(0, calculateIRS(outros + rcAtividade) - depDed), nrDep);
-  const impostoBase = aplicarMinimoExistencia2026(outros, Math.max(0, calculateIRS(outros) - depDed), nrDep);
+  const aplicar = (gross: number, imp: number) => elegivelMinimo
+    ? aplicarMinimoExistencia2026(gross, imp, nrDep)
+    : imp;
+  const impostoTotal = aplicar(outros + rcAtividade, Math.max(0, calculateIRS(outros + rcAtividade) - depDed));
+  const impostoBase = aplicar(outros, Math.max(0, calculateIRS(outros) - depDed));
   return Math.max(0, impostoTotal - impostoBase);
 }
 
@@ -400,6 +422,7 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
   type NucleoRend = { ss: number; imposto: number; derramaTA: number; impostoDividendos: number; custosAdmin: number; disponivel: number; lucroRetido: number };
   const nucleos = new Map<RegimeRendimento, NucleoRend>();
 
+  const elegivelMinimoEni = i.rend.servicosProf > 0 || i.outrosRendimentos >= fat;
   // IRS Jovem (cat. B): deduz do coletável antes do IRS marginal.
   // anoAtividade 1|2|3 → anos completos 0|1|2 para o escalonamento da isenção.
   const irsJovemDe = (rc: number): number =>
@@ -407,9 +430,9 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
 
   // A. ENI — IRS simplificado
   if (v.irsSimplificado.elegivel) {
-    const { rc } = rendColetavelIrsSimplificado(i.rend, i.anoAtividade, i.gastosReais);
+    const { rc } = rendColetavelIrsSimplificado(i.rend, i.anoAtividade, i.gastosReais, i.contribuicoesSSCatB);
     const ss = ssIndependente(i.rend, i.anoAtividade);
-    const irs = irsMarginal(Math.max(0, rc - irsJovemDe(rc)), i.outrosRendimentos, i.nrDependentes);
+    const irs = irsMarginal(Math.max(0, rc - irsJovemDe(rc)), i.outrosRendimentos, i.nrDependentes, elegivelMinimoEni);
     nucleos.set('eni-simplificado', {
       ss, imposto: irs, derramaTA: 0, impostoDividendos: 0, custosAdmin: accSimplAno,
       disponivel: fat - i.gastosReais - accSimplAno - ss - irs, lucroRetido: 0,
@@ -420,7 +443,7 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
   {
     const rc = Math.max(0, fat - i.gastosReais - accOrgAno);
     const ss = ssIndependente(i.rend, i.anoAtividade, rc); // organizada: lucro/12 × 25,2% (1,5–12×IAS)
-    const irs = irsMarginal(Math.max(0, rc - irsJovemDe(rc)), i.outrosRendimentos, i.nrDependentes);
+    const irs = irsMarginal(Math.max(0, rc - irsJovemDe(rc)), i.outrosRendimentos, i.nrDependentes, elegivelMinimoEni);
     nucleos.set('eni-organizada', {
       ss, imposto: irs, derramaTA: 0, impostoDividendos: 0, custosAdmin: accOrgAno,
       disponivel: fat - i.gastosReais - accOrgAno - ss - irs, lucroRetido: 0,
@@ -429,8 +452,12 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
 
   // C/D. Sociedade — comum: remuneração do gerente (MOE 34,75%: 23,75 empresa + 11 próprio)
   const remAnual = i.remGerenteMensal * 14;
-  const ssEmpresa = remAnual * P.ss.moeEmpresa;
-  const ssGerente = remAnual * P.ss.moeGerente;
+  // MOE (CRCSPSS art. 66.º n.º 1): base mínima de 1×IAS/mês sobre a remuneração
+  // declarada (só quando há remuneração; sem ela, o sócio-gerente que não exerce
+  // de facto está excluído — art. 63.º al. b)).
+  const remBaseAnual = i.remGerenteMensal > 0 ? Math.max(i.remGerenteMensal, IAS_2026) * 14 : 0;
+  const ssEmpresa = remBaseAnual * P.ss.moeEmpresa;
+  const ssGerente = remBaseAnual * P.ss.moeGerente;
   // Cat. A: dedução específica OU contribuições SS, se superiores (art. 25.º CIRS).
   const dedGerente = Math.max(DED_ESPECIFICA_CAT_A_2026, ssGerente);
   const irsGerente = irsMarginal(Math.max(0, remAnual - dedGerente), i.outrosRendimentos, i.nrDependentes);
@@ -478,7 +505,7 @@ export function compararEnquadramento2026(i: InputEnq2026): ResultadoEnq2026 {
     const quota = lucroContab / nrSocios;
     const colGerente = Math.max(0, remAnual - dedGerente);
     const impostoTranspUm = quota > 0
-      ? irsMarginal(quota, i.outrosRendimentos + colGerente, 0)
+      ? irsMarginal(quota, i.outrosRendimentos + colGerente, 0, elegivelMinimoEni)
       : 0;
     const impostoTransp = impostoTranspUm * nrSocios;
     nucleos.set('soc-transparencia', {

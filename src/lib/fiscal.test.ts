@@ -148,9 +148,9 @@ const base: FiscalInput = {
   const industria = compararEniLda({ ...base, isServices: false, coefArt31: 0.15, atividadeArt151: false, rev: 16657.5 });
   approx('L: indústria sem retenção na fonte', industria.retencaoFonte, 0);
   const prof151 = compararEniLda({ ...base, atividadeArt151: true, rev: 60000 });
-  approx('L: art. 151.º retém 11,5%', prof151.retencaoFonte, 60000 * 0.115);
+  approx('L: art. 151.º retém 23% (art.101 al. b)', prof151.retencaoFonte, 60000 * 0.23);
   const servGeral = compararEniLda({ ...base, atividadeArt151: false, rev: 60000 });
-  approx('L: serviços genéricos (sem art. 151.º) sem retenção por defeito', servGeral.retencaoFonte, 0);
+  approx('L: serviços genéricos retêm 11,5% (art.101 al. c)', servGeral.retencaoFonte, 60000 * 0.115);
 }
 
 // ── M: limites pelo ano anterior + aviso de prejuízo ──

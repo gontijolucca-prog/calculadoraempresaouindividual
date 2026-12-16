@@ -35,13 +35,15 @@ const base: InputEnq2026 = {
 
 // ── A: coeficientes IRS simplificado por natureza ──
 {
-  approx('A: RC simplificado (15/75/35)', rendColetavelIrsSimplificado(base.rend, 3, 40000).rc, 35000);
+  // RC bruto 35 000 − dedução SS art.31 n.º2: SS 8 560 − 10%×40 000 = 4 560
+  approx('A: RC simplificado (15/75/35 − dedSS n.º2)', rendColetavelIrsSimplificado(base.rend, 3, 40000).rc, 30440);
   approx('A: RC 1.º ano (0,75/0,35 reduzidos 50%)', rendColetavelIrsSimplificado(base.rend, 1, 40000).rc, 22000);
-  approx('A: RC 2.º ano (reduzidos 25%)', rendColetavelIrsSimplificado(base.rend, 2, 40000).rc, 28500);
+  approx('A: RC 2.º ano (reduzidos 25% − dedSS)', rendColetavelIrsSimplificado(base.rend, 2, 40000).rc, 23940);
   // Regra dos 15%: serviços 100k sem gastos justificados → acréscimo
   const r15 = rendColetavelIrsSimplificado({ vendas: 0, servicosProf: 100000, outrosServicos: 0, subsidiosExploracao: 0, restantes: 0 }, 3, 0);
-  approx('A: acréscimo regra 15% (sem gastos)', r15.acrescimo15, 15000 - DED_ESPECIFICA_CAT_A_2026);
-  approx('A: RC com acréscimo', r15.rc, 75000 + 15000 - DED_ESPECIFICA_CAT_A_2026);
+  // SS 14 980 → dedSS n.º2 = 4 980; justificado n.º13 = max(4 587,29; 14 980−4 980)=10 000
+  approx('A: acréscimo regra 15% (sem gastos)', r15.acrescimo15, 5000);
+  approx('A: RC com acréscimo (75 000 − 4 980 + 5 000)', r15.rc, 75020);
 }
 
 // ── B: matéria coletável IRC simplificado ──
@@ -85,7 +87,7 @@ approx('C: SS independente (70% serviços + 20% vendas × 21,4%)', ssIndependent
   check('E: recomendação = 1.º cenário', r.recomendacao?.melhor.id === r.cenarios[0].id);
 
   const eniS = r.cenarios.find(c => c.rendimento === 'eni-simplificado' && c.iva === 'trimestral')!;
-  const irsEsp = Math.max(0, calculateIRS(35000));
+  const irsEsp = Math.max(0, calculateIRS(30440));
   approx('E: ENI simplificado — disponível', eniS.disponivel, 100000 - 40000 - 600 - 8560 - irsEsp);
 
   const eniO = r.cenarios.find(c => c.rendimento === 'eni-organizada' && c.iva === 'trimestral')!;
@@ -219,7 +221,8 @@ approx('C: SS independente (70% serviços + 20% vendas × 21,4%)', ssIndependent
 // ── G: subsídios à exploração entram na matéria coletável do IRC simplificado ──
 {
   const soSubsidios = { vendas: 0, servicosProf: 0, outrosServicos: 0, subsidiosExploracao: 10000, restantes: 0 };
-  approx('G: MC = 30% dos subsídios', materiaColetavelIrcSimplificado(soSubsidios as never, 3), 3000);
+  // Art. 86.º-B n.º 1 c): subsídios destinados à exploração = 0,10 (não 0,30)
+  approx('G: MC = 10% dos subsídios à exploração (al. c)', materiaColetavelIrcSimplificado(soSubsidios as never, 3), 1000);
 }
 
 // ── J: crédito de IVA + autoliquidação ──
@@ -320,6 +323,15 @@ approx('C: SS independente (70% serviços + 20% vendas × 21,4%)', ssIndependent
   approx('M: forfetário — IVA das compras vira custo como na isenção', fo.custoIvaNaoDeduzido, 300);
   const foMin = compararEnquadramento2026({ ...agric, vendasAgricolasElegiveis: 100 }).cenarios.find(c => c.iva === 'forfetarioAgricola')!;
   approx('M: compensação < 10 € não é paga (art. 59.º-B n.º 6)', foMin.compensacaoForfetaria, 0);
+}
+
+// ── N: subsídios à exploração 0,10 (art.31 al. f) + redução + SS mínimo €20 ──
+{
+  const soSubs = { vendas: 0, servicosProf: 0, outrosServicos: 0, subsidiosExploracao: 10000, restantes: 0 };
+  approx('N: subsídios exploração = 10% (al. f, não 30%)', rendColetavelIrsSimplificado(soSubs, 3, 0).rc, 1000);
+  approx('N: subsídios exploração ano 1 = 10% × 50% (redução al. f)', rendColetavelIrsSimplificado(soSubs, 1, 0).rc, 500);
+  approx('N: SS mínimo €20/mês sem rendimentos (art.163 n.º2)', ssIndependente({ vendas: 0, servicosProf: 0, outrosServicos: 0, subsidiosExploracao: 0, restantes: 0 }, 3), 240);
+  check('N: capital externo >20% exclui IRC simplificado (art.86-A n.º1 d)', !validarRegimes({ ...base, capitalExternoMais20Pct: true }).ircSimplificado.elegivel);
 }
 
 if (fails) { console.error(`\n${fails} caso(s) FALHARAM`); process.exit(1); }

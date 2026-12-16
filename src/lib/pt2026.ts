@@ -275,11 +275,11 @@ export function calcSelfSSContribution(
   // Base de incidência mensal com teto máximo = 12 × IAS (CRCSPSS). ⚠ IAS a confirmar.
   const TETO_BASE = 12 * IAS_2026; // 2026: 12 × 537,13 = 6 445,56 €
   const baseSemTeto = income * baseRate;
-  const baseCalculo = Math.min(baseSemTeto, TETO_BASE);
   const baseLimitada = baseSemTeto > TETO_BASE;
-  // O mínimo de 20 € só existe quando há rendimento relevante; sem rendimento
-  // não há contribuição devida.
-  const mensal = baseCalculo > 0 ? Math.max(20, baseCalculo * taxRate) : 0;
+  // Mínimo €20/mês (CRCSPSS art. 163.º n.º 2): aplica-se também com inexistência
+  // de rendimentos — a base é fixada no montante que dá €20 de contribuição.
+  const baseCalculo = Math.max(Math.min(baseSemTeto, TETO_BASE), 20 / taxRate);
+  const mensal = baseCalculo * taxRate;
 
   return {
     mensal,

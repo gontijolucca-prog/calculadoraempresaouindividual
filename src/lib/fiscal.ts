@@ -144,7 +144,7 @@ export function compararEnquadramentos(i: FiscalInput): EnquadramentosResult {
     avisos.push('Faturação acima de 200 000 € — o regime simplificado deixa de estar disponível: como ENI terias de passar a contabilidade organizada (compara com a coluna ENI organizada).');
   }
   if (i.atividadeArt151 && nrSocios >= 2) {
-    avisos.push('Sociedade de profissionais (atividade do art. 151.º): pode cair OBRIGATORIAMENTE no regime de transparência fiscal (art. 6.º CIRC) — o lucro é tributado em IRS na esfera dos sócios. Liga a opção "Transparência fiscal" para veres esse cenário e confirma com a contabilista.');
+    avisos.push('Sociedade de profissionais (atividade do art. 151.º): pode cair OBRIGATORIAMENTE no regime de transparência fiscal quando todos os sócios pessoas singulares são profissionais dessa atividade, ou quando >75% dos rendimentos vêm de atividades do art. 151.º com ≤5 sócios e ≥75% do capital detido por profissionais que exercem através da sociedade (art. 6.º n.º 4 CIRC). Liga a opção "Transparência fiscal" para veres esse cenário.');
   }
   if (i.temOperacoesIntracomunitarias) {
     avisos.push('Operações intracomunitárias/exportações: a isenção de IVA do art. 53.º não está disponível e há declarações periódicas/recapitulativas — o IVA entra na análise.');
@@ -236,12 +236,12 @@ export function compararEniLda(i: FiscalInput): FiscalResult {
     aplicarMinimoExistencia2026(i.currentInc + eniRendColetavel, Math.max(0, eniIRS_Total - depsDeduction), i.nrDependentes)
     - aplicarMinimoExistencia2026(i.currentInc, Math.max(0, eniIRS_Current - depsDeduction), i.nrDependentes));
 
-  // Retenção na fonte ENI: só atividades profissionais do art. 151.º têm
-  // retenção por defeito (11,5%). Indústria/comércio/serviços genéricos = 0 —
-  // antes retinha-se 11,5% sobre qualquer "serviço", incluindo uma fábrica.
-  const taxaRetencao = i.taxaRetencaoFonte ?? 0.115;
+  // Retenção na fonte ENI (art. 101.º n.º 1 CIRS, redação Lei 45-A/2024):
+  // profissões do art. 151.º = 23% (al. b); outras prestações de serviços
+  // Cat. B = 11,5% (al. c); venda de bens = 0. Só informativa (não entra no líquido).
   const aplicaRetencao = i.atividadeArt151 !== undefined ? i.atividadeArt151 : coefArt31 === 0.75;
-  const retencaoFonte = aplicaRetencao ? i.rev * taxaRetencao : 0;
+  const taxaRetencao = i.taxaRetencaoFonte ?? (aplicaRetencao ? 0.23 : i.isServices ? 0.115 : 0);
+  const retencaoFonte = i.rev * taxaRetencao;
 
   // PPC (pagamentos por conta): NÃO há no 1.º ano de atividade (a base é o
   // imposto do ano anterior) e há dispensa quando o imposto de referência é
@@ -258,13 +258,15 @@ export function compararEniLda(i: FiscalInput): FiscalResult {
   // Remuneração do gerente resolvida por procura binária: o bruto que, depois
   // de SS (11%) e IRS, deixa exatamente `monthlyNeed × 12` no bolso. Substitui
   // o chute `necessidade / 0,70` (que sobrestimava o custo da sociedade).
+  // MOE: base mínima de 1×IAS/mês quando há remuneração declarada (CRCSPSS art. 66.º).
+  const baseGerenteDe = (gross: number): number => (gross > 0 ? Math.max(gross, IAS_2026 * 14) : 0);
   const irsGerenteDe = (gross: number): number => {
-    const ssEmp = gross * SS_RATE_EMPLOYEE;
+    const ssEmp = baseGerenteDe(gross) * SS_RATE_EMPLOYEE;
     const coletavel = Math.max(0, gross - Math.max(DED_ESPECIFICA_CAT_A_2026, ssEmp));
     return aplicarMinimoExistencia2026(gross, Math.max(0, calculateIRS(coletavel) - depsDeduction), i.nrDependentes);
   };
   const liquidoGerenteDe = (gross: number): number =>
-    gross - gross * SS_RATE_EMPLOYEE - irsGerenteDe(gross);
+    gross - baseGerenteDe(gross) * SS_RATE_EMPLOYEE - irsGerenteDe(gross);
   let grossSalaryYr = 0;
   {
     const alvo = Math.max(0, i.monthlyNeed) * 12;
@@ -278,8 +280,8 @@ export function compararEniLda(i: FiscalInput): FiscalResult {
       grossSalaryYr = (lo + hi) / 2;
     }
   }
-  const ldaSSCompany = grossSalaryYr * SS_RATE_EMPLOYER; // 23,75%
-  const ldaSSManager = grossSalaryYr * SS_RATE_EMPLOYEE; // 11%
+  const ldaSSCompany = baseGerenteDe(grossSalaryYr) * SS_RATE_EMPLOYER; // 23,75% (base mínima 1 IAS)
+  const ldaSSManager = baseGerenteDe(grossSalaryYr) * SS_RATE_EMPLOYEE; // 11%
   // Cat. A: deduz a dedução específica (8,54×IAS) ou as contribuições SS, se superiores.
   // O gerente tem os mesmos dependentes que o ENI no cenário comparado.
   const ldaIRSManager = irsGerenteDe(grossSalaryYr);
