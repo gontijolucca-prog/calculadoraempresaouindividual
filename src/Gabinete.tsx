@@ -510,8 +510,8 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
   const handleAddObr = async () => {
     if (!canEdit) { showToast('O seu cargo não permite gerir obrigações.'); return; }
     const v = novaObrLabel.trim();
-    if (!v) { alert('Escreve o nome da obrigação'); return; }
-    try { const def = await addCatalogoDef(v); setCatalogoState(getCatalogo()); setNovaObrLabel(''); showToast(`✓ “${def.label}” adicionada — gravado`); } catch (e: unknown) { alert((e as Error).message); }
+    if (!v) { notificar('Escreve o nome da obrigação', 'erro'); return; }
+    try { const def = await addCatalogoDef(v); setCatalogoState(getCatalogo()); setNovaObrLabel(''); showToast(`✓ “${def.label}” adicionada — gravado`); } catch (e: unknown) { notificar((e as Error).message, 'erro'); }
   };
   const handleDeleteObr = async (id: string) => {
     if (!canEdit) { showToast('O seu cargo não permite gerir obrigações.'); return; }
@@ -521,14 +521,14 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
       ? `Apagar “${lab}”? ${usos} registo(s) já lançados deixam de aparecer no mapa (continuam em Obrigações).`
       : `Apagar “${lab}”?`;
     if (!confirm(aviso)) return;
-    try { await deleteCatalogoDef(id); setCatalogoState(getCatalogo()); const vis = getQuadroVisiveis(); if (vis && !vis.includes(id)) {} showToast(`✓ “${lab}” apagada — gravado`); } catch (e: unknown) { alert((e as Error).message); }
+    try { await deleteCatalogoDef(id); setCatalogoState(getCatalogo()); const vis = getQuadroVisiveis(); if (vis && !vis.includes(id)) {} showToast(`✓ “${lab}” apagada — gravado`); } catch (e: unknown) { notificar((e as Error).message, 'erro'); }
   };
   const toggleObrigacaoCliente = async (cli: GabineteCliente, defId: string) => {
     if (!canEdit) { showToast('O seu cargo não permite gerir obrigações.'); return; }
     const ativas = getObrigacoesAtivas(cli);
     const next = ativas.includes(defId) ? ativas.filter(id => id !== defId) : [...ativas, defId];
-    if (next.length === 0) { alert('O cliente tem de ter pelo menos uma obrigação.'); return; }
-    try { await setObrigacoesAtivas(cli, next); showToast(`✓ ${cli.nome}: gravado`); } catch (e: unknown) { alert((e as Error).message); }
+    if (next.length === 0) { notificar('O cliente tem de ter pelo menos uma obrigação.', 'erro'); return; }
+    try { await setObrigacoesAtivas(cli, next); showToast(`✓ ${cli.nome}: gravado`); } catch (e: unknown) { notificar((e as Error).message, 'erro'); }
   };
 
   // Auto-expandir no primeiro load quando há clientes. Era um useMemo com
@@ -781,14 +781,14 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
                       <input type="checkbox" checked={active} disabled={!clienteGerir && todasObrigacoes} onChange={()=>{
                         if (clienteGerir) {
                           const next = alternarId(getObrigacoesAtivas(clienteGerir), def.id);
-                          if (next.length === 0) { alert('A empresa tem de ficar com pelo menos uma obrigação.'); return; }
-                          void setObrigacoesAtivas(clienteGerir, next).then(()=> showToast(`✓ ${clienteGerir.nome}: gravado`)).catch(e=> alert((e as Error).message));
+                          if (next.length === 0) { notificar('A empresa tem de ficar com pelo menos uma obrigação.', 'erro'); return; }
+                          void setObrigacoesAtivas(clienteGerir, next).then(()=> showToast(`✓ ${clienteGerir.nome}: gravado`)).catch(e=> notificar((e as Error).message, 'erro'));
                           return;
                         }
                         if (todasObrigacoes) return;
                         const cur = quadroVisiveis ? [...quadroVisiveis] : catalogo.map(c=>c.id);
                         const next = cur.includes(def.id) ? cur.filter(id=>id!==def.id) : [...cur, def.id];
-                        if (next.length===0) { alert('Tem de ficar pelo menos uma visível'); return; }
+                        if (next.length===0) { notificar('Tem de ficar pelo menos uma visível', 'erro'); return; }
                         setQuadroVisiveis(next); setQuadroVisiveisState(next); showToast('✓ Filtro gravado');
                       }} className="w-3.5 h-3.5 accent-emerald-600 disabled:opacity-50" />
                       {def.label}
@@ -857,8 +857,8 @@ function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true 
                             })}
                             </div>
                             <div className="mt-2 flex gap-1.5">
-                              <input value={novaObrCliLabel} onChange={e=>setNovaObrCliLabel(e.target.value)} placeholder="Nova obrigação (ex: Modelo 30)" className="flex-1 min-w-[160px] px-2 py-1.5 rounded-lg border border-zinc-300 bg-white text-[12px]" onKeyDown={e=>{ if(e.key==='Enter'){ if(!canEdit){ showToast('O seu cargo não permite gerir obrigações.'); return; } const v=novaObrCliLabel.trim(); if(v){ void addCatalogoDef(v).then(def=>{ setCatalogoState(getCatalogo()); setNovaObrCliLabel(''); showToast(`✓ “${def.label}” adicionada — gravado`); }).catch(err=> alert((err as Error).message)); } } }} />
-                              <button onClick={()=>{ if(!canEdit){ showToast('O seu cargo não permite gerir obrigações.'); return; } const v=novaObrCliLabel.trim(); if(!v){alert('Escreve o nome da obrigação');return;} void addCatalogoDef(v).then(def=>{ setCatalogoState(getCatalogo()); setNovaObrCliLabel(''); showToast(`✓ “${def.label}” adicionada — gravado`); }).catch(err=> alert((err as Error).message)); }} className="px-2.5 py-1.5 rounded-lg bg-[var(--accent)] text-white text-[12px] font-semibold">Adicionar</button>
+                              <input value={novaObrCliLabel} onChange={e=>setNovaObrCliLabel(e.target.value)} placeholder="Nova obrigação (ex: Modelo 30)" className="flex-1 min-w-[160px] px-2 py-1.5 rounded-lg border border-zinc-300 bg-white text-[12px]" onKeyDown={e=>{ if(e.key==='Enter'){ if(!canEdit){ showToast('O seu cargo não permite gerir obrigações.'); return; } const v=novaObrCliLabel.trim(); if(v){ void addCatalogoDef(v).then(def=>{ setCatalogoState(getCatalogo()); setNovaObrCliLabel(''); showToast(`✓ “${def.label}” adicionada — gravado`); }).catch(err=> notificar((err as Error).message, 'erro')); } } }} />
+                              <button onClick={()=>{ if(!canEdit){ showToast('O seu cargo não permite gerir obrigações.'); return; } const v=novaObrCliLabel.trim(); if(!v){notificar('Escreve o nome da obrigação', 'erro');return;} void addCatalogoDef(v).then(def=>{ setCatalogoState(getCatalogo()); setNovaObrCliLabel(''); showToast(`✓ “${def.label}” adicionada — gravado`); }).catch(err=> notificar((err as Error).message, 'erro')); }} className="px-2.5 py-1.5 rounded-lg bg-[var(--accent)] text-white text-[12px] font-semibold">Adicionar</button>
                             </div>
                             <p className="text-[11px] text-zinc-500 mt-1.5">{ativasCli.length}/{linhasDef.length} ativas · o lixo apaga de todas as empresas</p>
                           </div>
@@ -948,30 +948,30 @@ function MapaControloView({ clientes, obrigacoes, canEdit = true }: { clientes:G
   const [novaMCLabel, setNovaMCLabel] = useState('');
   const [novaMCFull, setNovaMCFull] = useState('');
   const showToastMC = (m:string) => notificar(m);
-  const handleAddMC = async () => { const s=novaMCLabel.trim(); if(!s){alert('Escreve o nome curto');return;} try{ const d=await addMapaControloPilar(s, novaMCFull.trim()||s); setPilaresRaw(getMapaControloPilares()); setNovaMCLabel(''); setNovaMCFull(''); showToastMC(`✓ “${d.labelShort}” adicionado — gravado`);}catch(e:unknown){alert((e as Error).message);} };
+  const handleAddMC = async () => { const s=novaMCLabel.trim(); if(!s){notificar('Escreve o nome curto', 'erro');return;} try{ const d=await addMapaControloPilar(s, novaMCFull.trim()||s); setPilaresRaw(getMapaControloPilares()); setNovaMCLabel(''); setNovaMCFull(''); showToastMC(`✓ “${d.labelShort}” adicionado — gravado`);}catch(e:unknown){notificar((e as Error).message, 'erro');} };
   const handleDelMC = async (id:string) => {
     const lab=pilaresRaw.find(p=>p.id===id)?.labelShort||id;
     const usos = obrigacoes.filter(o => !o.deletedAt && o.mapa === 'controlo' && o.pilarId === id).length;
     if(!confirm(usos ? `Apagar “${lab}”? ${usos} registo(s) deixam de aparecer neste mapa (continuam em Obrigações).` : `Apagar “${lab}”?`))return;
-    try{ await deleteMapaControloPilar(id); setPilaresRaw(getMapaControloPilares()); showToastMC(`✓ “${lab}” apagado — gravado`);}catch(e:unknown){alert((e as Error).message);}
+    try{ await deleteMapaControloPilar(id); setPilaresRaw(getMapaControloPilares()); showToastMC(`✓ “${lab}” apagado — gravado`);}catch(e:unknown){notificar((e as Error).message, 'erro');}
   };
 
   const [obrEditingIdMC, setObrEditingIdMC] = useState<string | null>(null);
   const [novaPilarCliMC, setNovaPilarCliMC] = useState('');
   const togglePilarCliMC = async (cli: GabineteCliente, id: string) => {
     if (!canEdit) { showToastMC('O seu cargo não permite gerir obrigações.'); return; }
-    try { await togglePilarCliente(cli, 'controlo', id); showToastMC(`✓ ${cli.nome}: gravado`); } catch (e: unknown) { alert((e as Error).message); }
+    try { await togglePilarCliente(cli, 'controlo', id); showToastMC(`✓ ${cli.nome}: gravado`); } catch (e: unknown) { notificar((e as Error).message, 'erro'); }
   };
   const addPilarCliMC = async (_cli: GabineteCliente) => {
     if (!canEdit) { showToastMC('O seu cargo não permite gerir obrigações.'); return; }
     const s = novaPilarCliMC.trim();
-    if (!s) { alert('Escreve o nome da obrigação'); return; }
-    try { await addMapaControloPilar(s, s); setNovaPilarCliMC(''); setPilaresRaw(getMapaControloPilares()); showToastMC(`✓ “${s}” adicionada a todas as empresas — gravado`); } catch (e: unknown) { alert((e as Error).message); }
+    if (!s) { notificar('Escreve o nome da obrigação', 'erro'); return; }
+    try { await addMapaControloPilar(s, s); setNovaPilarCliMC(''); setPilaresRaw(getMapaControloPilares()); showToastMC(`✓ “${s}” adicionada a todas as empresas — gravado`); } catch (e: unknown) { notificar((e as Error).message, 'erro'); }
   };
   const delPilarCliMC = async (_cli: GabineteCliente, id: string, label: string) => {
     if (!canEdit) { showToastMC('O seu cargo não permite gerir obrigações.'); return; }
     if (!confirm(`Apagar “${label}” de todas as empresas? (os registos lançados continuam em Obrigações)`)) return;
-    try { await deleteMapaControloPilar(id); setPilaresRaw(getMapaControloPilares()); showToastMC(`✓ “${label}” apagada — gravado`); } catch (e: unknown) { alert((e as Error).message); }
+    try { await deleteMapaControloPilar(id); setPilaresRaw(getMapaControloPilares()); showToastMC(`✓ “${label}” apagada — gravado`); } catch (e: unknown) { notificar((e as Error).message, 'erro'); }
   };
   const [ano, setAno] = useState<number>(new Date().getFullYear());
   const [trim, setTrim] = useState<string>(''); // '' = todos, '1'..'4'
@@ -1225,7 +1225,7 @@ function MapaControloView({ clientes, obrigacoes, canEdit = true }: { clientes:G
                       <input type="checkbox" checked={isVis} onChange={()=>{
                         const cur = mcVisiveis ? [...mcVisiveis] : pilares.map(x=>x.key);
                         const next = cur.includes(p.key) ? cur.filter(id=>id!==p.key) : [...cur, p.key];
-                        if(next.length===0){ alert('Tem de ficar pelo menos um visível'); return; }
+                        if(next.length===0){ notificar('Tem de ficar pelo menos um visível', 'erro'); return; }
                         if(next.length===pilares.length){ setMapaControloVisiveis(null); setMcVisiveis(null); showToastMC('✓ Todos visíveis — gravado'); }
                         else { setMapaControloVisiveis(next); setMcVisiveis(next); showToastMC('✓ Filtro gravado'); }
                       }} className="w-3.5 h-3.5 accent-emerald-600" />
@@ -1364,30 +1364,30 @@ function MapaRHView({ clientes, obrigacoes, canEdit = true }: { clientes:Gabinet
   const [novaRHLabel, setNovaRHLabel] = useState('');
   const [novaRHFull, setNovaRHFull] = useState('');
   const showToastRH=(m:string)=> notificar(m);
-  const handleAddRH=async()=>{ const s=novaRHLabel.trim(); if(!s){alert('Escreve o nome curto');return;} try{ const d=await addMapaRHPilar(s, novaRHFull.trim()||s); setPilaresRaw(getMapaRHPilares()); setNovaRHLabel(''); setNovaRHFull(''); showToastRH(`✓ “${d.labelShort}” adicionado — gravado`);}catch(e:unknown){alert((e as Error).message);} };
+  const handleAddRH=async()=>{ const s=novaRHLabel.trim(); if(!s){notificar('Escreve o nome curto', 'erro');return;} try{ const d=await addMapaRHPilar(s, novaRHFull.trim()||s); setPilaresRaw(getMapaRHPilares()); setNovaRHLabel(''); setNovaRHFull(''); showToastRH(`✓ “${d.labelShort}” adicionado — gravado`);}catch(e:unknown){notificar((e as Error).message, 'erro');} };
   const handleDelRH=async(id:string)=>{
     const lab=pilaresRaw.find(p=>p.id===id)?.labelShort||id;
     const usos = obrigacoes.filter(o => !o.deletedAt && o.mapa === 'rh' && o.pilarId === id).length;
     if(!confirm(usos ? `Apagar “${lab}”? ${usos} registo(s) deixam de aparecer neste mapa (continuam em Obrigações).` : `Apagar “${lab}”?`))return;
-    try{ await deleteMapaRHPilar(id); setPilaresRaw(getMapaRHPilares()); showToastRH(`✓ “${lab}” apagado — gravado`);}catch(e:unknown){alert((e as Error).message);}
+    try{ await deleteMapaRHPilar(id); setPilaresRaw(getMapaRHPilares()); showToastRH(`✓ “${lab}” apagado — gravado`);}catch(e:unknown){notificar((e as Error).message, 'erro');}
   };
 
   const [obrEditingIdRH, setObrEditingIdRH] = useState<string | null>(null);
   const [novaPilarCliRH, setNovaPilarCliRH] = useState('');
   const togglePilarCliRH = async (cli: GabineteCliente, id: string) => {
     if (!canEdit) { showToastRH('O seu cargo não permite gerir obrigações.'); return; }
-    try { await togglePilarCliente(cli, 'rh', id); showToastRH(`✓ ${cli.nome}: gravado`); } catch (e: unknown) { alert((e as Error).message); }
+    try { await togglePilarCliente(cli, 'rh', id); showToastRH(`✓ ${cli.nome}: gravado`); } catch (e: unknown) { notificar((e as Error).message, 'erro'); }
   };
   const addPilarCliRH = async (_cli: GabineteCliente) => {
     if (!canEdit) { showToastRH('O seu cargo não permite gerir obrigações.'); return; }
     const s = novaPilarCliRH.trim();
-    if (!s) { alert('Escreve o nome da obrigação'); return; }
-    try { await addMapaRHPilar(s, s); setNovaPilarCliRH(''); setPilaresRaw(getMapaRHPilares()); showToastRH(`✓ “${s}” adicionada a todas as empresas — gravado`); } catch (e: unknown) { alert((e as Error).message); }
+    if (!s) { notificar('Escreve o nome da obrigação', 'erro'); return; }
+    try { await addMapaRHPilar(s, s); setNovaPilarCliRH(''); setPilaresRaw(getMapaRHPilares()); showToastRH(`✓ “${s}” adicionada a todas as empresas — gravado`); } catch (e: unknown) { notificar((e as Error).message, 'erro'); }
   };
   const delPilarCliRH = async (_cli: GabineteCliente, id: string, label: string) => {
     if (!canEdit) { showToastRH('O seu cargo não permite gerir obrigações.'); return; }
     if (!confirm(`Apagar “${label}” de todas as empresas? (os registos lançados continuam em Obrigações)`)) return;
-    try { await deleteMapaRHPilar(id); setPilaresRaw(getMapaRHPilares()); showToastRH(`✓ “${label}” apagada — gravado`); } catch (e: unknown) { alert((e as Error).message); }
+    try { await deleteMapaRHPilar(id); setPilaresRaw(getMapaRHPilares()); showToastRH(`✓ “${label}” apagada — gravado`); } catch (e: unknown) { notificar((e as Error).message, 'erro'); }
   };
   const [ano, setAno] = useState<number>(new Date().getFullYear());
   const [trim, setTrim] = useState<string>(''); // '' = todos, '1'..'4'
@@ -1641,7 +1641,7 @@ function MapaRHView({ clientes, obrigacoes, canEdit = true }: { clientes:Gabinet
                       <input type="checkbox" checked={isVis} onChange={()=>{
                         const cur = rhVisiveis ? [...rhVisiveis] : pilares.map(x=>x.key);
                         const next = cur.includes(p.key) ? cur.filter(id=>id!==p.key) : [...cur, p.key];
-                        if(next.length===0){ alert('Tem de ficar pelo menos um visível'); return; }
+                        if(next.length===0){ notificar('Tem de ficar pelo menos um visível', 'erro'); return; }
                         if(next.length===pilares.length){ setMapaRHVisiveis(null); setRhVisiveis(null); showToastRH('✓ Todos visíveis — gravado'); }
                         else { setMapaRHVisiveis(next); setRhVisiveis(next); showToastRH('✓ Filtro gravado'); }
                       }} className="w-3.5 h-3.5 accent-emerald-600" />
@@ -1963,7 +1963,7 @@ function TarefasView({ tarefas, clientes, obrigacoes, activeEmpresaId, activeEmp
   }, [tarefas,q,filtroCli,filtroEstado,filtroPrioridade,obrigacoesMes]);
 
   const handleSave = async () => {
-    if (!form.titulo?.trim()) return alert('Título obrigatório');
+    if (!form.titulo?.trim()) return notificar('Título obrigatório', 'erro');
     const campos: Partial<Tarefa> = {
       titulo: form.titulo!.trim(),
       descricao: form.descricao?.trim(),
@@ -2857,7 +2857,7 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
               if (!confirm(`Apagar ${vaziasCount} acesso(s) vazios sem segredo? Esta ação não pode ser desfeita.`)) return;
               if (!confirm(`Confirme: ${vaziasCount} entradas vazias serão apagadas permanentemente.`)) return;
               setPurging(true);
-              try { const n = await purgeCofreVazias(); alert(`${n} entradas vazias apagadas.`); } catch (e) { alert('Falha ao limpar: ' + String(e)); } finally { setPurging(false); }
+              try { const n = await purgeCofreVazias(); notificar(`${n} entradas vazias apagadas.`); } catch (e) { notificar('Falha ao limpar: ' + String(e), 'erro'); } finally { setPurging(false); }
             }}
             className="inline-flex px-3 py-2 rounded-full border border-amber-300 bg-amber-50 text-amber-800 text-xs font-semibold hover:bg-amber-100 disabled:opacity-50"
             title="Apaga só entradas sem segredo e sem cipher"
@@ -3224,7 +3224,7 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
                     }
                   } catch {
                     setCofrePassphrase(null);
-                    alert('Passphrase errada. Tenta outra vez.');
+                    notificar('Passphrase errada. Tenta outra vez.', 'erro');
                   }
                 }}
                 className="px-4 py-2 rounded-full bg-[#0B57D0] text-white text-sm"

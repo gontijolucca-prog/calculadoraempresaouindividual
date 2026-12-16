@@ -95,12 +95,6 @@ async function fetchAndCheckVersion() {
 
     if (currentVersion !== lastVersion) {
       pendingReload = true;
-      if (import.meta.env.DEV) console.log(
-        '[Version Checker] Update detected:',
-        lastVersion,
-        '→',
-        currentVersion,
-      );
 
       // Call callback to show toast
       updateAvailableCallback?.();
@@ -110,7 +104,6 @@ async function fetchAndCheckVersion() {
         // No unsaved edits — safe to reload automatically after brief delay
         // (gives user time to see the toast + flush audit queue)
         setTimeout(async () => {
-          if (import.meta.env.DEV) console.log('[Version Checker] Reloading to new version...');
           reloadNeededCallback?.();
           try { window.dispatchEvent(new CustomEvent('estudo360:flush-audit')); } catch {}
           // Dá 900ms para o flush da queue de audit ir para Firestore antes do reload
@@ -119,9 +112,6 @@ async function fetchAndCheckVersion() {
           window.location.replace(window.location.href);
         }, 2000);
       } else {
-        if (import.meta.env.DEV) console.log(
-          '[Version Checker] Unsaved edits detected — showing manual reload option',
-        );
         // User will see toast with manual "Reload now" button
       }
 
@@ -140,6 +130,5 @@ export function stopVersionChecker() {
 }
 
 export function manualReload() {
-  if (import.meta.env.DEV) console.log('[Version Checker] Manual reload triggered');
   window.location.replace(window.location.href);
 }

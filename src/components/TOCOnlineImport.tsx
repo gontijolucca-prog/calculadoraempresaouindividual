@@ -115,7 +115,6 @@ export default function TOCOnlineImport({ onClose, onImport, existingNifs }: Pro
       saveTocConfig({ oauthUrl: cfg.oauthUrl.trim(), apiUrl: cfg.apiUrl.trim(), clientId: cfg.clientId.trim(), secret: cfg.secret.trim() });
       const state = setTocPending(true);
       const url = buildTocAuthUrl(getTocConfig()!, state);
-      if (import.meta.env.DEV) console.log('[toc] a redirecionar para', url);
       window.location.assign(url);
       setTimeout(() => {
         if (window.location.href.includes('/empresas') || window.location.href.includes('estudo360')) {
