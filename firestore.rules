@@ -322,14 +322,10 @@ function isValidSuggestion(d) {
       && d.createdAt is number
       && d.status is string && (d.status == 'novo' || d.status == 'visto' || d.status == 'feito')
       && (!('tipo' in d) || (d.tipo is string && (d.tipo == 'sugestao' || d.tipo == 'problema')))
-      && (!('anexos' in d) || (d.anexos is list
-          && d.anexos.size() <= 3
-          && d.anexos.forall(a => a is map
-              && a.keys().hasOnly(['nome', 'tipo', 'tamanho', 'dataUrl'])
-              && a.nome is string && a.nome.size() > 0 && a.nome.size() < 200
-              && a.tipo is string && a.tipo.size() < 80
-              && a.tamanho is number && a.tamanho > 0
-              && a.dataUrl is string && a.dataUrl.size() > 0 && a.dataUrl.size() < 820000)))
+      && (!('anexos' in d) || (d.anexos is list && d.anexos.size() <= 3
+          && (d.anexos.size() == 0 || (d.anexos[0] is map && d.anexos[0].keys().hasOnly(['nome', 'tipo', 'tamanho', 'dataUrl']) && d.anexos[0].nome is string && d.anexos[0].nome.size() > 0 && d.anexos[0].nome.size() < 200 && d.anexos[0].tipo is string && d.anexos[0].tipo.size() < 80 && d.anexos[0].tamanho is number && d.anexos[0].tamanho > 0 && d.anexos[0].dataUrl is string && d.anexos[0].dataUrl.size() > 0 && d.anexos[0].dataUrl.size() < 820000))
+          && (d.anexos.size() < 2 || (d.anexos[1] is map && d.anexos[1].keys().hasOnly(['nome', 'tipo', 'tamanho', 'dataUrl']) && d.anexos[1].nome is string && d.anexos[1].nome.size() > 0 && d.anexos[1].nome.size() < 200 && d.anexos[1].tipo is string && d.anexos[1].tipo.size() < 80 && d.anexos[1].tamanho is number && d.anexos[1].tamanho > 0 && d.anexos[1].dataUrl is string && d.anexos[1].dataUrl.size() > 0 && d.anexos[1].dataUrl.size() < 820000))
+          && (d.anexos.size() < 3 || (d.anexos[2] is map && d.anexos[2].keys().hasOnly(['nome', 'tipo', 'tamanho', 'dataUrl']) && d.anexos[2].nome is string && d.anexos[2].nome.size() > 0 && d.anexos[2].nome.size() < 200 && d.anexos[2].tipo is string && d.anexos[2].tipo.size() < 80 && d.anexos[2].tamanho is number && d.anexos[2].tamanho > 0 && d.anexos[2].dataUrl is string && d.anexos[2].dataUrl.size() > 0 && d.anexos[2].dataUrl.size() < 820000))))
       && (!('area' in d) || (d.area is string && d.area.size() < 200))
       && (!('autor' in d) || (d.autor is string && d.autor.size() < 200))
       && (!('vista' in d) || (d.vista is string && d.vista.size() < 100));
