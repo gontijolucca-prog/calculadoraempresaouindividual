@@ -26,6 +26,7 @@ export const TITULOS_VISTA: Record<string, string> = {
 /** Etiquetas das tabs do gabinete (a tab ativa completa o contexto). */
 export const ETIQUETAS_GABINETE: Record<string, string> = {
   'visao-geral': 'Visão geral',
+  'mapa-geral': 'Mapa Geral',
   dashboard: 'Mapa Fiscal',
   'mapa-controlo': 'Mapa de contabilidade',
   'mapa-rh': 'Mapa RH',

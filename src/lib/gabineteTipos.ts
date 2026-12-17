@@ -165,7 +165,7 @@ export interface Tarefa {
 }
 
 // Obrigação fiscal — catálogo + instância por cliente/periodo
-export type ObrigacaoEstado = 'pendente' | 'entregue' | 'atrasada' | 'dispensada';
+export type ObrigacaoEstado = 'pendente' | 'entregue' | 'atrasada' | 'dispensada' | 'nao_aplica';
 export type ObrigacaoTipo = 'iva' | 'ppc' | 'ies' | 'modelo22' | 'ss' | 'retencao' | 'dossier' | 'outro';
 
 // Catálogo único de obrigações fiscais do Quadro Resumo (PEC abolido — sem entrada 'pec').
@@ -217,10 +217,24 @@ function readMetaLs<T>(n: MetaDocName): T[] | null {
   } catch { return null; }
 }
 
+/**
+ * Zero visíveis explícito: `null` (nunca gravado / lista vazia antiga) = todas;
+ * `[]` = nenhuma. Como o formato antigo gravava [] para "todas", o zero é
+ * guardado com este sentinela e normalizado para [] só na leitura.
+ */
+export const VISIVEIS_NENHUMA = '__zero__';
+
 function normalizeVisiveis(ids: unknown): string[] | null {
   if (!Array.isArray(ids)) return null;
   const clean = ids.filter((x): x is string => typeof x === 'string');
+  if (clean.includes(VISIVEIS_NENHUMA)) return [];
   return clean.length ? clean : null;
+}
+
+/** null → [] antigo ("todas"); [] → sentinela ("nenhuma"); resto igual. */
+function paraGravarVisiveis(ids: string[] | null): string[] {
+  if (ids === null) return [];
+  return ids.length ? ids : [VISIVEIS_NENHUMA];
 }
 
 function dispatchMeta(n: MetaDocName, list: unknown[] | null): void {
@@ -332,8 +346,7 @@ export async function deleteCatalogoDef(id: string): Promise<void> {
     for (const cli of clientes) {
       if (cli.obrigacoesAtivas?.includes(id)) {
         const cleaned = cli.obrigacoesAtivas.filter(x=>x!==id);
-        const fallback = cleaned.length ? cleaned : next.map(x=>x.id);
-        await upsertCliente({ ...cli, obrigacoesAtivas: fallback });
+        await upsertCliente({ ...cli, obrigacoesAtivas: cleaned });
       }
     }
   } catch {}
@@ -418,9 +431,9 @@ export async function resetMapaControloPilares(): Promise<void> {
   try { logAudit('reset_mapa_controlo', `${MAPA_CONTROLO_DEFAULT.length} itens`); } catch {}
 }
 export function getMapaControloVisiveis(): string[] | null { return normalizeVisiveis(readMetaLs('mapaControloVisiveis')); }
-export function setMapaControloVisiveis(ids: string[] | null): void { writeMeta('mapaControloVisiveis', ids && ids.length ? ids : []); }
+export function setMapaControloVisiveis(ids: string[] | null): void { writeMeta('mapaControloVisiveis', paraGravarVisiveis(ids)); }
 export function getMapaRHVisiveis(): string[] | null { return normalizeVisiveis(readMetaLs('mapaRHVisiveis')); }
-export function setMapaRHVisiveis(ids: string[] | null): void { writeMeta('mapaRHVisiveis', ids && ids.length ? ids : []); }
+export function setMapaRHVisiveis(ids: string[] | null): void { writeMeta('mapaRHVisiveis', paraGravarVisiveis(ids)); }
 export function getMapaRHPilares(): MapaPilarDef[] {
   const parsed = readMetaLs<MapaPilarDef>('catalogoMapaRH');
   if (parsed && parsed.length) {
@@ -457,7 +470,6 @@ export async function setPilaresCliente(
   const clean = lista
     .filter(p => p && typeof p.id === 'string' && typeof p.labelShort === 'string' && p.labelShort.trim())
     .map(p => ({ ...p, labelShort: p.labelShort.trim(), labelFull: (p.labelFull || p.labelShort).trim() }));
-  if (!clean.some(p => p.ativo)) throw new Error('O cliente tem de ter pelo menos um pilar ativo');
   const next = await upsertCliente({ ...cli, mapas: { ...(cli.mapas || {}), [mapa]: clean } });
   try { logAudit('save_pilares_cliente', `${cli.nome}: ${mapa} (${clean.filter(p=>p.ativo).length} ativos)`, { mapa, ids: clean.map(p=>p.id) }, cli.id); } catch {}
   return next;
@@ -562,11 +574,12 @@ export async function resetMapaRHPilares(): Promise<void> {
 }
 // Filtro global do quadro (quais obrigações mostrar) — null = todas
 export function getQuadroVisiveis(): string[] | null { return normalizeVisiveis(readMetaLs('quadroVisiveis')); }
-export function setQuadroVisiveis(ids: string[] | null): void { writeMeta('quadroVisiveis', ids && ids.length ? ids : []); }
-/** Obrigações ativas do cliente; clientes antigos (sem campo) têm todas. */
+export function setQuadroVisiveis(ids: string[] | null): void { writeMeta('quadroVisiveis', paraGravarVisiveis(ids)); }
+/** Obrigações ativas do cliente; clientes antigos (sem campo) têm todas. Lista vazia explícita = nenhuma. */
 export function getObrigacoesAtivas(cli: GabineteCliente): string[] {
   const catalogo = getCatalogo();
   if (!cli.obrigacoesAtivas) return catalogo.map(o => o.id);
+  if (cli.obrigacoesAtivas.length === 0) return [];
   const valid = new Set(catalogo.map(o => o.id));
   const filtradas = cli.obrigacoesAtivas.filter(id => valid.has(id));
   // Se o catálogo mudou e nenhuma sobrevive, mostrar todas em vez de uma
@@ -577,7 +590,6 @@ export async function setObrigacoesAtivas(cli: GabineteCliente, ids: string[]): 
   const catalogo = getCatalogo();
   const valid = new Set(catalogo.map(o => o.id));
   const clean = [...new Set(ids)].filter(id => valid.has(id));
-  if (clean.length===0) throw new Error('Tem de ficar pelo menos uma obrigação');
   const saved = await upsertCliente({ ...cli, obrigacoesAtivas: clean });
   try {
     logAudit('save_obrigacoes_cliente', cli.nome, {

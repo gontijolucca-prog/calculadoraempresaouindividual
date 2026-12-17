@@ -105,7 +105,7 @@ describe('permissions — cargo desconhecido não abre nada', () => {
 describe('permissions — tabs do gabinete', () => {
   it('admin vê tudo', () => {
     const t = tabsGabinete('admin')!;
-    assert.deepEqual(t, ['visao-geral', 'dashboard', 'mapa-controlo', 'mapa-rh', 'tarefas', 'agenda', 'obrigacoes', 'cofre', 'equipa', 'lixeira']);
+    assert.deepEqual(t, ['visao-geral', 'mapa-geral', 'dashboard', 'mapa-controlo', 'mapa-rh', 'tarefas', 'agenda', 'obrigacoes', 'cofre', 'equipa', 'lixeira']);
   });
   it('contabilista vê cofre e lixeira, não vê equipa', () => {
     const t = tabsGabinete('contabilista')!;

@@ -46,7 +46,7 @@ export function exportarFichaGabinetePdf(input: {
     .sort((a, b) => a.vencimento - b.vencimento);
   pdf.seccao('Obrigações').tabela(obrs.map((o) => ({
     label: `${fmt(o.vencimento)} · ${o.titulo}`,
-    valor: o.estado === 'entregue' ? 'Entregue' : o.estado === 'atrasada' ? 'Atrasada' : o.estado === 'dispensada' ? 'Dispensada' : 'Pendente',
+    valor: o.estado === 'entregue' ? 'Entregue' : o.estado === 'atrasada' ? 'Atrasada' : o.estado === 'dispensada' ? 'Dispensada' : o.estado === 'nao_aplica' ? '⊘ Não se aplica' : 'Pendente',
   })));
   const abertos = alertas.filter((a) => a.clienteId === cliente.id && !a.deletedAt && (a.estado ?? 'aberto') === 'aberto');
   pdf.seccao('Alertas abertos').tabela(abertos.map((a) => ({

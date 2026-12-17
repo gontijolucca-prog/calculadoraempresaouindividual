@@ -11,7 +11,7 @@
 import type { Obrigacao, ObrigacaoEstado, ObrigacaoTipo } from './gabinete';
 
 export type MapaCelula = 'quadro' | 'controlo' | 'rh';
-export type CelulaStatus = 'concluido' | 'nao_concluido' | 'sem_dados';
+export type CelulaStatus = 'concluido' | 'nao_aplica' | 'sem_dados';
 
 export interface CellKey {
   clienteId: string;
@@ -108,7 +108,7 @@ export function correspondeCelula(
   return tiposLegado.includes(o.tipo);
 }
 
-const prioridade = (s: ObrigacaoEstado): number => (s === 'entregue' ? 0 : s === 'atrasada' ? 1 : 2);
+const prioridade = (s: ObrigacaoEstado): number => (s === 'entregue' ? 0 : s === 'atrasada' || s === 'nao_aplica' ? 1 : 2);
 
 /** Todas as obrigações que reclamam a célula (duplicados antigos incluídos). */
 export function obterObrigacoesCelula(
@@ -124,7 +124,7 @@ export function obterObrigacoesCelula(
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0) || prioridade(a.estado) - prioridade(b.estado));
 }
 
-/** A obrigação efectiva da célula, com desempate estável (entregue > atrasada > pendente). */
+/** A obrigação efectiva da célula, com desempate estável (entregue > não-aplica/atrasada > pendente). */
 export function obterObrigacaoCelula(
   obrigacoes: Obrigacao[],
   k: CellKey,
@@ -134,21 +134,86 @@ export function obterObrigacaoCelula(
   return obterObrigacoesCelula(obrigacoes, k, tiposLegado, legado)[0];
 }
 
-/** Pendente = ainda sem decisão → mostra neutro. Só 'atrasada' é vermelho. */
+const periodoParaAnoMes = (o: Obrigacao): { ano: number; mes: number } => {
+  const periodo = String(o.periodo || '').trim();
+  const m = /^(\d{4})-(\d{2})$/.exec(periodo);
+  if (m) return { ano: Number(m[1]), mes: Number(m[2]) };
+  const trim = /^(\d{4})-T([1-4])$/.exec(periodo);
+  if (trim) return { ano: Number(trim[1]), mes: Number(trim[2]) * 3 };
+  const d = new Date(o.vencimento);
+  return { ano: d.getFullYear(), mes: d.getMonth() + 1 };
+};
+
+function legadoCandidatos(
+  o: Obrigacao,
+  refs: PilarRef[],
+  legadoPorCliente?: Map<string, Map<string, string>>,
+): string[] {
+  if (!legadoPorCliente) return refs.filter(r => r.tipos.includes(o.tipo)).map(r => r.id);
+  const refId = legadoPorCliente.get(o.clienteId)?.get(o.id);
+  return refId ? [refId] : [];
+}
+
+/**
+ * Índice célula → obrigação efectiva, construído 1× sobre a lista toda.
+ * Substitui a procura por célula (filtrava a lista inteira em cada célula
+ * da grelha). Mesma semântica de `obterObrigacaoCelula`: último `updatedAt`
+ * ganha; em empate, entregue > atrasada/nao_aplica > resto.
+ */
+export function construirIndiceCelulas(
+  obrigacoes: Obrigacao[],
+  mapa: MapaCelula,
+  refs: PilarRef[],
+  legadoPorCliente?: Map<string, Map<string, string>>,
+): Map<string, Obrigacao> {
+  const refIds = new Set(refs.map(r => r.id));
+  const indice = new Map<string, Obrigacao>();
+  const melhorQue = (cand: Obrigacao, atual: Obrigacao): boolean =>
+    (cand.updatedAt || 0) > (atual.updatedAt || 0)
+    || ((cand.updatedAt || 0) === (atual.updatedAt || 0) && prioridade(cand.estado) < prioridade(atual.estado));
+  for (const o of obrigacoes) {
+    if (o.deletedAt || !o.clienteId) continue;
+    let candidatos: string[] = [];
+    if (mapa === 'quadro') {
+      if (o.catalogoId) { if (refIds.has(o.catalogoId)) candidatos = [o.catalogoId]; }
+      else if (!(o.mapa && o.pilarId)) candidatos = legadoCandidatos(o, refs, legadoPorCliente);
+    } else if (o.mapa && o.pilarId) {
+      if (o.mapa === mapa && refIds.has(o.pilarId)) candidatos = [o.pilarId];
+    } else if (o.pilarId) {
+      if (refIds.has(o.pilarId)) candidatos = [o.pilarId];
+    } else if (!o.catalogoId) {
+      candidatos = legadoCandidatos(o, refs, legadoPorCliente);
+    }
+    if (!candidatos.length) continue;
+    const { ano, mes } = periodoParaAnoMes(o);
+    for (const refId of candidatos) {
+      const chave = chaveCelula({ clienteId: o.clienteId, mapa, refId, ano, mes });
+      const atual = indice.get(chave);
+      if (!atual || melhorQue(o, atual)) indice.set(chave, o);
+    }
+  }
+  return indice;
+}
+
+/**
+ * Pendente = ainda sem decisão → mostra neutro (—).
+ * 'nao_aplica' é o ⊘ (não se aplica neste mês). Registo antigo 'atrasada'
+ * (o ✕ vermelho de antes) passa a mostrar também ⊘ nos mapas.
+ */
 export function estadoCelula(o?: Obrigacao): CelulaStatus {
   if (!o) return 'sem_dados';
   if (o.estado === 'entregue') return 'concluido';
-  if (o.estado === 'atrasada') return 'nao_concluido';
+  if (o.estado === 'atrasada' || o.estado === 'nao_aplica') return 'nao_aplica';
   return 'sem_dados';
 }
 
 /**
- * Ciclo de 3 estados ao clicar: — → ✓ → ✕ → — .
+ * Ciclo de 3 estados ao clicar: — → ✓ → ⊘ → — .
  * O neutro mantém o registo como 'pendente' (não apaga a obrigação).
  */
 export function proximoEstado(status: CelulaStatus): ObrigacaoEstado {
-  if (status === 'concluido') return 'atrasada';
-  if (status === 'nao_concluido') return 'pendente';
+  if (status === 'concluido') return 'nao_aplica';
+  if (status === 'nao_aplica') return 'pendente';
   return 'entregue';
 }
 

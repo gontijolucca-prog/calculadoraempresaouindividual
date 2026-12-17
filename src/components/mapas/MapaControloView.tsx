@@ -31,7 +31,7 @@ import { getActiveGabineteId, getGabineteMeta, clearActiveGabineteAndReload } fr
 import { logAudit } from '../../lib/audit';
 import { toast as notificar } from '../../lib/toast';
 import PilaresEditor from '../PilaresEditor';
-import { obterObrigacaoCelula, obterObrigacoesCelula, estadoCelula, construirObrigacaoDaCelula, chaveCelula, resolverPilarLegado, type CellKey } from '../../lib/mapaCelulas';
+import { obterObrigacaoCelula, obterObrigacoesCelula, estadoCelula, construirObrigacaoDaCelula, construirIndiceCelulas, chaveCelula, resolverPilarLegado, type CellKey } from '../../lib/mapaCelulas';
 import { RelatorioPdf } from '../../lib/reportPdf';
 import { loadOfficeSettings } from '../../lib/officeSettings';
 import { imprimirElemento } from '../../lib/printElement';
@@ -49,7 +49,7 @@ import { GabineteGallery, GABINET_FUNCTIONS, type GabTab, type GabineteTab } fro
 import VisaoGeralView from '../../VisaoGeralView';
 import GabineteEquipa from '../../GabineteEquipa';
 
-import { imprimirMapa, escritorioPdf, limparDuplicadosCelula, CampoFiltro, simboloStatus } from './mapaShared';
+import { imprimirMapa, escritorioPdf, idsDuplicadosCelula, CampoFiltro, simboloStatus, CabecalhoFiltros } from './mapaShared';
 
 export function MapaControloView({ clientes, obrigacoes, canEdit = true }: { clientes:GabineteCliente[]; obrigacoes:Obrigacao[]; canEdit?: boolean }) {
   const colabs = useGabineteColaboradores();
@@ -104,7 +104,8 @@ export function MapaControloView({ clientes, obrigacoes, canEdit = true }: { cli
   const [gestor, setGestor] = useState<string>('');
   const [grupo, setGrupo] = useState<string>(''); // tag cliente
   const [filtroPilar, setFiltroPilar] = useState<string>(''); // tipo de tarefa = pilar
-  const [filtroEstado, setFiltroEstado] = useState<string>(''); // '' todos | 'concluido' | 'nao_concluido'
+  const [filtroEstado, setFiltroEstado] = useState<string>(''); // '' todos | 'concluido' | 'nao_aplica'
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [filtroRegime, setFiltroRegime] = useState<string>(''); // '' todos | 'isencao53'|'trimestral'|'mensal'
   const [mcVisiveis, setMcVisiveis] = useState<string[] | null>(() => getMapaControloVisiveis());
   useEffect(()=>{
@@ -114,7 +115,7 @@ export function MapaControloView({ clientes, obrigacoes, canEdit = true }: { cli
   },[]);
   const pilaresVisiveis = (()=>{
     if (filtroPilar) return pilares.filter(p=>p.key===filtroPilar);
-    if (mcVisiveis && mcVisiveis.length) return pilares.filter(p=> mcVisiveis.includes(p.key));
+    if (mcVisiveis !== null) return pilares.filter(p=> mcVisiveis.includes(p.key));
     return pilares;
   })();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -128,12 +129,12 @@ export function MapaControloView({ clientes, obrigacoes, canEdit = true }: { cli
     return [0,1,2,3,4,5,6,7,8,9,10,11];
   })();
 
-  type MapaStatus = 'concluido'|'nao_concluido'|'sem_dados';
+  type MapaStatus = 'concluido'|'nao_aplica'|'sem_dados';
   const pilaresDoCliente = (cli: GabineteCliente): Pilar[] =>
     getPilaresCliente(cli, 'controlo')
       .filter(p => p.ativo)
       .filter(p => !filtroPilar || p.id === filtroPilar)
-      .filter(p => !(mcVisiveis && mcVisiveis.length) || mcVisiveis.includes(p.id))
+      .filter(p => mcVisiveis === null || mcVisiveis.includes(p.id))
       .map(p => ({ key: p.id, labelShort: p.labelShort, labelFull: p.labelFull, color: '#374151', bgHeader: 'bg-white', tipos: p.tipos }));
 
   const legadoDe = (cli: GabineteCliente): Map<string, string> =>
@@ -146,16 +147,21 @@ export function MapaControloView({ clientes, obrigacoes, canEdit = true }: { cli
     );
 
   const estadosChave = useMemo(() => estadosPorChave(obrigacoes), [obrigacoes]);
-  const getStatus = (cli:GabineteCliente, pilar:Pilar, mes:number, legado?: Map<string,string>): MapaStatus => {
+  // Índice célula→obrigação construído 1× por lista (antes: filtrava a lista
+  // inteira e resolvia o legado do cliente em cada célula da grelha).
+  const legadoPorCliente = useMemo(() => {
+    const m = new Map<string, Map<string, string>>();
+    for (const cli of clientes) m.set(cli.id, legadoDe(cli));
+    return m;
+  }, [obrigacoes, clientes, pilaresRaw]);
+  const indiceCelulas = useMemo(
+    () => construirIndiceCelulas(obrigacoes, 'controlo', pilaresRaw.map(p => ({ id: p.id, label: p.labelShort, labelFull: p.labelFull, tipos: p.tipos })), legadoPorCliente),
+    [obrigacoes, pilaresRaw, legadoPorCliente],
+  );
+  const getStatus = (cli:GabineteCliente, pilar:Pilar, mes:number): MapaStatus => {
     const k = chaveDaCelula(cli.id, { id: pilar.key, label: pilar.labelShort, labelFull: pilar.labelFull, tipos: pilar.tipos }, ano, mes);
     if (k && estadosChave.get(k) === 'entregue') return 'concluido';
-    const o = obterObrigacaoCelula(
-      obrigacoes,
-      { clienteId: cli.id, mapa: 'controlo', refId: pilar.key, ano, mes },
-      pilar.tipos,
-      legado ?? legadoDe(cli),
-    );
-    return estadoCelula(o);
+    return estadoCelula(indiceCelulas.get(chaveCelula({ clienteId: cli.id, mapa: 'controlo', refId: pilar.key, ano, mes })));
   };
 
   const unicos = useMemo(() => clientesUnicos(clientes), [clientes]);
@@ -196,9 +202,8 @@ export function MapaControloView({ clientes, obrigacoes, canEdit = true }: { cli
       const legado = legadoDe(cli);
       const existing = obterObrigacaoCelula(obrigacoes, key, pilar.tipos, legado);
       const payload = construirObrigacaoDaCelula(key, { id: pilar.key, label: pilar.labelShort, labelFull: pilar.labelFull, tipos: pilar.tipos }, { id: cli.id, nome: cli.nome }, existing);
-      await upsertObrigacao(payload);
-      await marcarObrigacaoEmTodoLado(payload, payload.estado);
-      await limparDuplicadosCelula(key, pilar.tipos, legado, payload.id);
+      const apagarIds = idsDuplicadosCelula(key, pilar.tipos, legado, payload.id);
+      await marcarObrigacaoEmTodoLado(payload, payload.estado, { apagarIds });
       logAudit('save_obrigacao_celula', `${pilar.labelShort} ${mm}/${ano} — ${cli.nome}`, {
         mapa: 'controlo', pilarId: pilar.key, ano, mes, antes: existing?.estado ?? null, depois: payload.estado,
       }, cli.id);
@@ -213,12 +218,12 @@ export function MapaControloView({ clientes, obrigacoes, canEdit = true }: { cli
   const renderIcon = (st:string, withBg=false) => {
     if(st==='concluido') return <span className={`inline-flex w-6 h-6 items-center justify-center font-bold text-[13px] rounded ${withBg?'bg-emerald-600 text-white':'text-emerald-600 bg-emerald-50 border border-emerald-200'}`}>✓</span>;
     if(st==='sem_dados') return <span title="Sem registo — clica para registar" className={`inline-flex w-6 h-6 items-center justify-center font-bold text-[13px] rounded ${withBg?'bg-white text-zinc-400 border border-zinc-300':'text-zinc-400 bg-white border border-zinc-200'}`}>—</span>;
-    return <span className={`inline-flex w-6 h-6 items-center justify-center font-bold text-[13px] rounded ${withBg?'bg-red-600 text-white':'text-red-600 bg-red-50 border border-red-200'}`}>✕</span>;
+    return <span title="Não se aplica" className={`inline-flex w-6 h-6 items-center justify-center font-bold text-[13px] rounded ${withBg?'bg-zinc-200 text-zinc-500':'text-zinc-500 bg-zinc-50 border border-zinc-300'}`}>⊘</span>;
   };
 
   const exportCSV = () => {
     const rows:string[]=[]; const mesesVisiveis=visMeses.map(i=>meses[i]); const header=['Cliente','Nº','Pilar',...mesesVisiveis].join(';'); rows.push(header);
-    for(const cli of clientesFiltrados){ for(const pi of pilaresDoCliente(cli)){ const cells=visMeses.map(mi=>{ const mes=mi+1; const st=getStatus(cli,pi,mes); const map:Record<MapaStatus,string>={concluido:'Concluído',nao_concluido:'Não Concluído',sem_dados:'—'}; return map[st]; }); rows.push([cli.nome, cli.nif||'', pi.labelFull, ...cells].join(';')); } }
+    for(const cli of clientesFiltrados){ for(const pi of pilaresDoCliente(cli)){ const cells=visMeses.map(mi=>{ const mes=mi+1; const st=getStatus(cli,pi,mes); const map:Record<MapaStatus,string>={concluido:'Concluído',nao_aplica:'Não se aplica',sem_dados:'—'}; return map[st]; }); rows.push([cli.nome, cli.nif||'', pi.labelFull, ...cells].join(';')); } }
     const csv=rows.join('\n'); const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8;'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=`Mapa_Controlo_${ano}${trim?'_T'+trim:''}.csv`; a.click(); URL.revokeObjectURL(url);
   };
 
@@ -238,7 +243,7 @@ export function MapaControloView({ clientes, obrigacoes, canEdit = true }: { cli
       nomeFicheiro: `Mapa-Controlo-${ano}${trim ? `-T${trim}` : ''}`,
     });
     pdf.matriz(cab, linhas);
-    pdf.nota('Cada célula guarda a obrigação do pilar no mês. ✓ concluído · ✕ não concluído · — sem registo.');
+    pdf.nota('Cada célula guarda a obrigação do pilar no mês. ✓ concluído · ⊘ não se aplica · — sem registo.');
     pdf.save();
   };
 
@@ -248,6 +253,11 @@ export function MapaControloView({ clientes, obrigacoes, canEdit = true }: { cli
     <div data-print-scope className="space-y-3">
       {/* Filtros — réplica imagem 2 (Nº Mapa, Ano, Trimestre, Cliente, Gestor, Grupo) + ano local */}
       <div className="bg-white rounded-xl border border-zinc-200 shadow-sm p-3 space-y-2.5">
+        <div className="flex items-center gap-2">
+          <CabecalhoFiltros aberto={filtrosAbertos} onToggle={() => setFiltrosAbertos(v => !v)} ativos={[filtroCliente, gestor, grupo, trim, filtroPilar, filtroEstado, filtroRegime].filter(Boolean).length} />
+          {!filtrosAbertos && <span className="text-[11px] text-zinc-400">recolhidos — clica para abrir</span>}
+        </div>
+        <div className={filtrosAbertos ? 'space-y-2.5' : 'hidden'}>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6 items-end">
           <CampoFiltro label="Nº Mapa">
             <input value="5" readOnly className="w-full px-2 py-1.5 rounded border border-zinc-300 bg-zinc-50 text-sm text-center" />
@@ -299,7 +309,7 @@ export function MapaControloView({ clientes, obrigacoes, canEdit = true }: { cli
             <select value={filtroEstado} onChange={e=>setFiltroEstado(e.target.value)} className="w-full min-w-0 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
               <option value="">(todos)</option>
               <option value="concluido">✓ Concluído</option>
-              <option value="nao_concluido">✕ Não Concluído</option>
+              <option value="nao_aplica">⊘ Não se aplica</option>
             </select>
           </CampoFiltro>
           <CampoFiltro label="Regime IVA">
@@ -319,6 +329,7 @@ export function MapaControloView({ clientes, obrigacoes, canEdit = true }: { cli
           {mcVisiveis !== null && <span className="text-xs text-zinc-500 whitespace-nowrap">{mcVisiveis.length}/{pilares.length} visíveis</span>}
           {mcVisiveis === null && <span className="text-xs text-zinc-500 whitespace-nowrap">Todos visíveis</span>}
           <span className="ml-auto text-[11px] text-zinc-400 whitespace-nowrap">Cada alteração grava logo</span>
+        </div>
         </div>
         {showGerirMC && (
           <div className="rounded-xl border border-zinc-300 bg-zinc-50 p-3 space-y-3 animate-in fade-in duration-200">
@@ -350,7 +361,6 @@ export function MapaControloView({ clientes, obrigacoes, canEdit = true }: { cli
                       <input type="checkbox" checked={isVis} onChange={()=>{
                         const cur = mcVisiveis ? [...mcVisiveis] : pilares.map(x=>x.key);
                         const next = cur.includes(p.key) ? cur.filter(id=>id!==p.key) : [...cur, p.key];
-                        if(next.length===0){ notificar('Tem de ficar pelo menos um visível', 'erro'); return; }
                         if(next.length===pilares.length){ setMapaControloVisiveis(null); setMcVisiveis(null); showToastMC('✓ Todos visíveis — gravado'); }
                         else { setMapaControloVisiveis(next); setMcVisiveis(next); showToastMC('✓ Filtro gravado'); }
                       }} className="w-3.5 h-3.5 accent-emerald-600" />
@@ -431,13 +441,13 @@ export function MapaControloView({ clientes, obrigacoes, canEdit = true }: { cli
                         </td>
                         {visMeses.map(mi=> {
                           const mes=mi+1; const st=getStatus(cli,pi,mes);
-                          const cellBg = st==='concluido' ? 'bg-emerald-50' : st==='nao_concluido' ? 'bg-red-50' : '';
+                          const cellBg = st==='concluido' ? 'bg-emerald-50' : st==='nao_aplica' ? 'bg-zinc-50' : '';
                           return (
                             <td key={mi} className={`text-center border-l border-zinc-200 py-0.5 ${cellBg}`}>
                               {mesPermitidoNaCelula({ id: pi.key, labelShort: pi.labelShort, labelFull: pi.labelFull }, mes) ? (
                                 <button onClick={()=>toggleCell(cli,pi,mes)} className="w-full h-full flex items-center justify-center hover:brightness-95 rounded py-1">{renderIcon(st, true)}</button>
                               ) : (
-                                <span className="inline-flex items-center justify-center py-1 text-slate-300" title="Pilar trimestral: só mar, jun, set e dez">—</span>
+                                <span className="inline-flex items-center justify-center py-1 text-zinc-300" title="Não se aplica — pilar trimestral: só mar, jun, set e dez">⊘</span>
                               )}
                             </td>
                           );
@@ -461,12 +471,12 @@ export function MapaControloView({ clientes, obrigacoes, canEdit = true }: { cli
           </div>
           <div className="flex flex-wrap items-center gap-4 text-[11px] text-zinc-700">
             <span className="inline-flex items-center gap-1.5"><span className="inline-flex w-5 h-5 items-center justify-center rounded bg-emerald-600 text-white font-bold text-[11px]">✓</span> Concluído</span>
-            <span className="inline-flex items-center gap-1.5"><span className="inline-flex w-5 h-5 items-center justify-center rounded bg-red-600 text-white font-bold text-[11px]">✕</span> Não Concluído</span>
+            <span className="inline-flex items-center gap-1.5"><span className="inline-flex w-5 h-5 items-center justify-center rounded bg-zinc-200 text-zinc-500 font-bold text-[11px]">⊘</span> Não se aplica</span>
           </div>
         </div>
       </div>
 
-      <p className="text-[11px] text-zinc-500 px-1">Mapa de controlo por gabinete isolado: cada célula guarda uma obrigação (clica para alternar: — → ✓ → ✕ → —). Filtros por cliente, gestor, grupo e trimestre. Cores vivas por fase da contabilidade.</p>
+      <p className="text-[11px] text-zinc-500 px-1">Mapa de controlo por gabinete isolado: cada célula guarda uma obrigação (clica para alternar: — → ✓ → ⊘ → —). Filtros por cliente, gestor, grupo e trimestre. Cores vivas por fase da contabilidade.</p>
 
       {showPilaresMC && (
         <PilaresEditor mapa="controlo" clientes={clientes} onClose={() => setShowPilaresMC(false)} onChanged={() => { setPilaresRaw(getMapaControloPilares()); }} />

@@ -34,6 +34,7 @@ import PilaresEditor from './components/PilaresEditor';
 import { Dashboard } from './components/mapas/Dashboard';
 import { MapaControloView } from './components/mapas/MapaControloView';
 import { MapaRHView } from './components/mapas/MapaRHView';
+import { MapaGeralView } from './components/mapas/MapaGeralView';
 import { obterObrigacaoCelula, obterObrigacoesCelula, estadoCelula, construirObrigacaoDaCelula, chaveCelula, resolverPilarLegado, type CellKey } from './lib/mapaCelulas';
 import { RelatorioPdf } from './lib/reportPdf';
 import { loadOfficeSettings } from './lib/officeSettings';
@@ -54,6 +55,7 @@ import GabineteEquipa from './GabineteEquipa';
 
 // Guia por tab interna do Gabinete (a sugestão muda conforme a tab ativa)
 const GAB_TAB_GUIA: Record<string, ViewKey> = {
+  'mapa-geral': 'gab-mapa-geral',
   'mapa-controlo': 'gab-mapa-controlo',
   'mapa-rh': 'gab-mapa-rh',
   dashboard: 'gab-dashboard',
@@ -68,7 +70,7 @@ const GAB_TAB_GUIA: Record<string, ViewKey> = {
 
 // ─── Layout ─────────────────────────────────────────────────────────────────
 
-const VALID_GAB_TABS_SET = new Set<string>(['dashboard','mapa-controlo','mapa-rh','visao-geral','equipa','tarefas','cofre','gallery','agenda','obrigacoes','lixeira']);
+const VALID_GAB_TABS_SET = new Set<string>(['mapa-geral','dashboard','mapa-controlo','mapa-rh','visao-geral','equipa','tarefas','cofre','gallery','agenda','obrigacoes','lixeira']);
 export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour, activeEmpresaId, activeEmpresaNome, onGoEmpresas, onSelectEmpresa }: { tab?: GabineteTab; onTabChange?: (t: GabineteTab) => void; onStartTour?: (v: ViewKey) => void; activeEmpresaId?: string | null; activeEmpresaNome?: string | null; onGoEmpresas?: () => void; onSelectEmpresa?: (id: string) => void }) {
   const [internalTab, setInternalTab] = useState<GabTab>('dashboard');
   // Âmbito dos mapas: por omissão TODOS os clientes (o filtro do cliente ativo
@@ -149,7 +151,7 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
     [cofre, idUnico, semApagados, foraDoRegistoDe],
   );
   // Mapas: todos os clientes ou só o que está a trabalhar.
-  const mapasComAmbito = tab === 'dashboard' || tab === 'mapa-controlo' || tab === 'mapa-rh' || tab === 'obrigacoes';
+  const mapasComAmbito = tab === 'mapa-geral' || tab === 'dashboard' || tab === 'mapa-controlo' || tab === 'mapa-rh' || tab === 'obrigacoes';
 
   const soClienteAtivo = ambitoMapas === 'ativo' && !!activeClienteId;
   // Os mapas mostram as obrigações ativas de TODAS as cópias antes de fundir.
@@ -371,6 +373,7 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
         {tab !== 'gallery' && (
           <>
             {tab === 'visao-geral' && (!activeEmpresaId ? <EscolherCliente clientes={clientesVisiveis} onSelect={onSelectEmpresa} onGoEmpresas={onGoEmpresas} /> : <VisaoGeralView cliente={clienteAtivo} contactos={contactosF} alertas={alertasF} ocorrencias={ocorrenciasF} tarefas={tarefas} obrigacoes={obrigacoes} cofre={cofreResolvido} documentos={documentosF} colaboradores={colaboradores} role={effectiveRole} onGo={(tab)=>setTab(tab as GabineteTab)} onOpenCofre={()=>setTab('cofre')} />)}
+            {tab === 'mapa-geral' && <MapaGeralView clientes={clientesMapas} tarefas={tarefasMapas} obrigacoes={obrigacoesMapas} cofre={cofreResolvido} onGo={goFunction} canEdit={can(effectiveRole, 'gerir-obrigacoes')} />}
             {tab === 'dashboard' && <Dashboard clientes={clientesMapas} tarefas={tarefasMapas} obrigacoes={obrigacoesMapas} cofre={cofreResolvido} onGo={goFunction} canEdit={can(effectiveRole, 'gerir-obrigacoes')} />}
             {tab === 'mapa-rh' && <MapaRHView clientes={clientesMapas} obrigacoes={obrigacoesMapas} canEdit={can(effectiveRole, 'gerir-obrigacoes')} />}
             {tab === 'mapa-controlo' && <MapaControloView clientes={clientesMapas} obrigacoes={obrigacoesMapas} canEdit={can(effectiveRole, 'gerir-obrigacoes')} />}
@@ -854,7 +857,7 @@ function ObrigacoesView({ obrigacoes, clientes, activeEmpresaId, canGerirObrigac
                   <td className="px-4 py-3 font-medium">{o.titulo}</td>
                   <td className="px-4 py-3 text-zinc-600">{o.clienteNome}</td>
                   <td className="px-4 py-3"><span className="px-2 py-1 rounded-full bg-zinc-100 border border-zinc-200 text-xs">{o.tipo}</span></td>
-                  <td className="px-4 py-3"><span className={`px-2 py-1 rounded-full text-xs border ${estado==='entregue' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : estado==='atrasada' ? 'bg-rose-50 text-rose-700 border-rose-200' : estado==='dispensada' ? 'bg-zinc-100 text-zinc-500 border-zinc-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>{estado}</span></td>
+                  <td className="px-4 py-3"><span className={`px-2 py-1 rounded-full text-xs border ${estado==='entregue' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : estado==='atrasada' ? 'bg-rose-50 text-rose-700 border-rose-200' : estado==='dispensada' ? 'bg-zinc-100 text-zinc-500 border-zinc-200' : estado==='nao_aplica' ? 'bg-zinc-200 text-zinc-500 border-zinc-300' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>{estado==='nao_aplica' ? '⊘ Não se aplica' : estado}</span></td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-1">
                       {o.origem === 'calendario_fiscal'

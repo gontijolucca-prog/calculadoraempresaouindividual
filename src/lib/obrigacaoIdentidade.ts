@@ -71,11 +71,12 @@ export function agruparObrigacoes(lista: Obrigacao[]): Map<string, Obrigacao[]> 
 
 /**
  * Estado efetivo do grupo. "Feita em qualquer lado" vale em todo o lado:
- * entregue > dispensada > atrasada > pendente.
+ * entregue > dispensada > não-aplica > atrasada > pendente.
  */
 export function estadoEfetivo(registos: Obrigacao[]): ObrigacaoEstado {
   if (registos.some(r => r.estado === 'entregue')) return 'entregue';
   if (registos.some(r => r.estado === 'dispensada')) return 'dispensada';
+  if (registos.some(r => r.estado === 'nao_aplica')) return 'nao_aplica';
   if (registos.some(r => r.estado === 'atrasada')) return 'atrasada';
   return 'pendente';
 }
@@ -91,7 +92,7 @@ export function estadosPorChave(lista: Obrigacao[]): Map<string, ObrigacaoEstado
 export function chavesFechadas(lista: Obrigacao[]): Set<string> {
   const out = new Set<string>();
   for (const [k, estado] of estadosPorChave(lista)) {
-    if (estado === 'entregue' || estado === 'dispensada') out.add(k);
+    if (estado === 'entregue' || estado === 'dispensada' || estado === 'nao_aplica') out.add(k);
   }
   return out;
 }

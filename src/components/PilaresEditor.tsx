@@ -91,7 +91,6 @@ export function PilaresEditor({
     const todos = globais.map(p => p.id);
     const atuais = visiveisGlobais ?? todos;
     const next = atuais.includes(id) ? atuais.filter(x => x !== id) : [...atuais, id];
-    if (next.length === 0) { setErro('Tem de ficar pelo menos um pilar visível'); return; }
     await run(() => {
       const ids = next.length === todos.length ? null : next;
       if (mapa === 'controlo') setMapaControloVisiveis(ids); else setMapaRHVisiveis(ids);

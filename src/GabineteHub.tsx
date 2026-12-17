@@ -14,10 +14,11 @@ import {
   Users,
   Table2,
   FileSpreadsheet,
+  LayoutGrid,
 } from 'lucide-react';
 
 /** Tabs funcionais do Gabinete. `gallery` é apenas a porta de entrada visual. */
-export type GabTab = 'dashboard' | 'mapa-controlo' | 'mapa-rh' | 'visao-geral' | 'equipa' | 'tarefas' | 'cofre' | 'agenda' | 'obrigacoes' | 'lixeira';
+export type GabTab = 'mapa-geral' | 'dashboard' | 'mapa-controlo' | 'mapa-rh' | 'visao-geral' | 'equipa' | 'tarefas' | 'cofre' | 'agenda' | 'obrigacoes' | 'lixeira';
 
 export type GabineteTab = GabTab | 'gallery';
 
@@ -39,7 +40,8 @@ export interface GabineteIntroDef {
 /** Ordem e texto partilhados pela galeria, pelo header e pela navegação. */
 export const GABINET_FUNCTIONS: GabineteFunction[] = [
   { id: 'visao-geral', label: 'Visão geral', icon: LayoutDashboard, desc: 'Ficha 360' },
-  { id: 'dashboard', label: 'Mapa Fiscal', icon: Calendar, desc: 'JAN-DEZ por cliente: v Concluído · * Não concluído' },
+  { id: 'mapa-geral', label: 'Mapa Geral', icon: LayoutGrid, desc: 'Os 3 mapas juntos: Fiscal · Contabilidade · RH' },
+  { id: 'dashboard', label: 'Mapa Fiscal', icon: Calendar, desc: 'JAN-DEZ por cliente: ✓ Concluído · ⊘ Não se aplica · — Sem registo' },
   { id: 'mapa-controlo', label: 'Mapa de contabilidade', icon: Table2, desc: '7 fases · JAN-DEZ colorido — Doc. Falta → Balancete' },
   { id: 'mapa-rh', label: 'Mapa RH', icon: Users, desc: '6 colunas RH - Salários, Ticket, IRS, DMR-AT/SS, Encargos' },
   { id: 'equipa', label: 'Equipa', icon: Users, desc: 'Colaboradores' },
@@ -56,25 +58,32 @@ export const GABINET_FUNCTIONS: GabineteFunction[] = [
  * pela primeira vez, em vez de aterrar diretamente num ecrã vazio.
  */
 export const GABINET_INTROS: Record<GabTab, GabineteIntroDef> = {
+  'mapa-geral': {
+    titulo: 'Mapa Geral',
+    Icon: LayoutGrid,
+    resumo: 'Os 3 mapas juntos numa só página: Mapa Fiscal, Mapa de contabilidade e Mapa RH, por esta ordem. São os mesmos mapas das tabs separadas — editar aqui edita lá.',
+    dados: ['Cliente + NIF', 'Mês e ano', 'Estados dos 3 mapas'],
+    resultado: 'Fiscal, contabilidade e RH no mesmo ecrã, com atalhos no topo para saltar entre mapas.',
+  },
   'mapa-rh': {
     titulo: 'Mapa RH',
     Icon: Users,
-    resumo: '6 colunas de RH por mês: Salários, Ticket, Guia IRS/Retenções, DMR-AT, DMR-SS e Pagamentos Encargos (SS+Retenções). v/✕ com fundos verde/vermelho.',
-    dados: ['Cliente + NIF', 'Mês e ano', '6 tipos RH com 2 estados (v/✕)'],
+    resumo: '6 colunas de RH por mês: Salários, Ticket, Guia IRS/Retenções, DMR-AT, DMR-SS e Pagamentos Encargos (SS+Retenções). ✓ verde feito · ⊘ não se aplica · — neutro.',
+    dados: ['Cliente + NIF', 'Mês e ano', '6 tipos RH com 3 estados (— ✓ ⊘)'],
     resultado: 'Controlo mensal RH com filtros e exportação - por gabinete.',
   },
   'mapa-controlo': {
     titulo: 'Mapa de contabilidade',
     Icon: Table2,
     resumo: '7 fases da contabilidade por cliente e por mês/trimestre: Gestão Doc., Vendas/Receb., Compras/Pagam., Salários, AFT, Rec. Bancária e Balancete. Cores vivas por fase; clica para alternar estado.',
-    dados: ['Cliente + NIF', 'Ano e trimestre', '7 fases com 3 estados (— ✓ ✕)'],
+    dados: ['Cliente + NIF', 'Ano e trimestre', '7 fases com 3 estados (— ✓ ⊘)'],
     resultado: 'Controlo mensal/trim. com filtros, exportação e cores por fase - sincronizado por gabinete.',
   },
   dashboard: {
     titulo: 'Mapa Fiscal',
     Icon: Calendar,
-    resumo: 'Quadro cliente × mês (JAN-DEZ): clica na célula para alternar v Concluído / ✕ Não concluído com fundo verde/vermelho. Filtra por cliente, gestor, ano e obrigação; expande/colapsa.',
-    dados: ['Cliente + tipo de obrigação', 'Mês e ano', 'Estado (v/✕)'],
+    resumo: 'Quadro cliente × mês (JAN-DEZ): clica na célula para alternar — neutro → ✓ Concluído (verde) → ⊘ Não se aplica. Filtra por cliente, gestor, ano e obrigação; expande/colapsa.',
+    dados: ['Cliente + tipo de obrigação', 'Mês e ano', 'Estado (— ✓ ⊘)'],
     resultado: 'Visão completa do cumprimento por cliente e mês, com filtros e exportação - guarda automaticamente em Firestore.',
   },
   'visao-geral': {

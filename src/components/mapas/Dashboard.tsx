@@ -31,7 +31,7 @@ import { getActiveGabineteId, getGabineteMeta, clearActiveGabineteAndReload } fr
 import { logAudit } from '../../lib/audit';
 import { toast as notificar } from '../../lib/toast';
 import PilaresEditor from '../PilaresEditor';
-import { obterObrigacaoCelula, obterObrigacoesCelula, estadoCelula, construirObrigacaoDaCelula, chaveCelula, resolverPilarLegado, type CellKey } from '../../lib/mapaCelulas';
+import { obterObrigacaoCelula, obterObrigacoesCelula, estadoCelula, construirObrigacaoDaCelula, construirIndiceCelulas, chaveCelula, resolverPilarLegado, type CellKey } from '../../lib/mapaCelulas';
 import { RelatorioPdf } from '../../lib/reportPdf';
 import { loadOfficeSettings } from '../../lib/officeSettings';
 import { imprimirElemento } from '../../lib/printElement';
@@ -49,7 +49,7 @@ import { GabineteGallery, GABINET_FUNCTIONS, type GabTab, type GabineteTab } fro
 import VisaoGeralView from '../../VisaoGeralView';
 import GabineteEquipa from '../../GabineteEquipa';
 
-import { imprimirMapa, escritorioPdf, limparDuplicadosCelula, CampoFiltro, simboloStatus } from './mapaShared';
+import { imprimirMapa, escritorioPdf, idsDuplicadosCelula, CampoFiltro, simboloStatus, CabecalhoFiltros } from './mapaShared';
 
 export function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit = true }: { clientes:GabineteCliente[]; tarefas:Tarefa[]; obrigacoes:Obrigacao[]; cofre:CofreEntrada[]; onGo:(t:GabTab)=>void; canEdit?: boolean }) {
   const colaboradores = useGabineteColaboradores();
@@ -96,6 +96,7 @@ export function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit 
     return () => window.removeEventListener('estudo360:quadro-visiveis-updated', h as EventListener);
   }, []);
   const [filtroEstado, setFiltroEstado] = useState<string>('');
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [filtroRegime, setFiltroRegime] = useState<string>('');
   const [filtroGrupo, setFiltroGrupo] = useState<string>('');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -126,7 +127,6 @@ export function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit 
     if (!canEdit) { showToast('O seu cargo não permite gerir obrigações.'); return; }
     const ativas = getObrigacoesAtivas(cli);
     const next = ativas.includes(defId) ? ativas.filter(id => id !== defId) : [...ativas, defId];
-    if (next.length === 0) { notificar('O cliente tem de ter pelo menos uma obrigação.', 'erro'); return; }
     try { await setObrigacoesAtivas(cli, next); showToast(`✓ ${cli.nome}: gravado`); } catch (e: unknown) { notificar((e as Error).message, 'erro'); }
   };
 
@@ -154,7 +154,7 @@ export function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit 
 
   const grupos = useMemo(() => Array.from(new Set(clientes.flatMap(c=> (c.tags||[])))).sort(), [clientes]);
 
-  type CellStatus = 'concluido' | 'nao_concluido' | 'sem_dados';
+  type CellStatus = 'concluido' | 'nao_aplica' | 'sem_dados';
   // Legado (sem catalogoId): cada obrigação pertence a UMA linha — a mais
   // específica ENTRE AS ATIVAS do cliente. Sem isto, 'dossier' acendia várias
   // linhas; e se a linha escolhida não estivesse ativa no cliente, o registo
@@ -171,16 +171,15 @@ export function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit 
   }, [obrigacoes, catalogo, clientes]);
   const legadoDoCliente = (cli: GabineteCliente) => legadoQuadroPorCliente.get(cli.id);
   const estadosChave = useMemo(() => estadosPorChave(obrigacoes), [obrigacoes]);
+  // Índice célula→obrigação construído 1× por lista (antes: filtrava a lista inteira em cada célula).
+  const indiceCelulas = useMemo(
+    () => construirIndiceCelulas(obrigacoes, 'quadro', catalogo.map(c => ({ id: c.id, label: c.label, tipos: c.tipos })), legadoQuadroPorCliente),
+    [obrigacoes, catalogo, legadoQuadroPorCliente],
+  );
   const cellStatusOf = (cli: GabineteCliente, linha: LinhaDef, mes: number, anoNum: number): CellStatus => {
     const k = chaveDaCelula(cli.id, { id: linha.id, label: linha.label, tipos: linha.tipos }, anoNum, mes);
     if (k && estadosChave.get(k) === 'entregue') return 'concluido';
-    const o = obterObrigacaoCelula(
-      obrigacoes,
-      { clienteId: cli.id, mapa: 'quadro', refId: linha.id, ano: anoNum, mes },
-      linha.tipos,
-      legadoDoCliente(cli),
-    );
-    return estadoCelula(o);
+    return estadoCelula(indiceCelulas.get(chaveCelula({ clienteId: cli.id, mapa: 'quadro', refId: linha.id, ano: anoNum, mes })));
   };
   const calcCellStatus = (cli: GabineteCliente, linha: LinhaDef, mes: number, anoNum: number): CellStatus =>
     cellStatusOf(cli, linha, mes, anoNum);
@@ -224,9 +223,8 @@ export function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit 
       const legado = legadoDoCliente(cli);
       const existing = obterObrigacaoCelula(obrigacoes, key, linha.tipos, legado);
       const payload = construirObrigacaoDaCelula(key, { id: linha.id, label: linha.label, tipos: linha.tipos }, { id: cli.id, nome: cli.nome }, existing);
-      await upsertObrigacao(payload);
-      await marcarObrigacaoEmTodoLado(payload, payload.estado);
-      await limparDuplicadosCelula(key, linha.tipos, legado, payload.id);
+      const apagarIds = idsDuplicadosCelula(key, linha.tipos, legado, payload.id);
+      await marcarObrigacaoEmTodoLado(payload, payload.estado, { apagarIds });
       logAudit('save_obrigacao_celula', `${linha.label} ${mm}/${ano} — ${cli.nome}`, {
         mapa: 'quadro', refId: linha.id, ano, mes, antes: existing?.estado ?? null, depois: payload.estado,
       }, cli.id);
@@ -241,7 +239,7 @@ export function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit 
   const renderIcon = (s: CellStatus, withBg = false) => {
     if (s === 'concluido') return <span title="Concluído" className={`inline-flex w-6 h-6 items-center justify-center font-bold text-[13px] leading-none rounded ${withBg ? 'bg-emerald-600 text-white' : 'text-emerald-600 bg-emerald-50 border border-emerald-200'}`}>✓</span>;
     if (s === 'sem_dados') return <span title="Sem registo — clica para registar" className={`inline-flex w-6 h-6 items-center justify-center font-bold text-[13px] leading-none rounded ${withBg ? 'bg-white text-zinc-400 border border-zinc-300' : 'text-zinc-400 bg-white border border-zinc-200'}`}>—</span>;
-    return <span title="Não Concluído" className={`inline-flex w-6 h-6 items-center justify-center font-bold text-[13px] leading-none rounded ${withBg ? 'bg-red-600 text-white' : 'text-red-600 bg-red-50 border border-red-200'}`}>✕</span>;
+    return <span title="Não se aplica" className={`inline-flex w-6 h-6 items-center justify-center font-bold text-[13px] leading-none rounded ${withBg ? 'bg-zinc-200 text-zinc-500' : 'text-zinc-500 bg-zinc-50 border border-zinc-300'}`}>⊘</span>;
   };
 
 
@@ -256,7 +254,7 @@ export function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit 
     }
     const pdf = new RelatorioPdf({
       titulo: 'Quadro Resumo de Obrigações',
-      subtitulo: `Ano ${ano} · ${linhas.length} linha(s) · ✓ concluído · ✕ não concluído · — sem registo`,
+      subtitulo: `Ano ${ano} · ${linhas.length} linha(s) · ✓ concluído · ⊘ não se aplica · — sem registo`,
       escritorio: escritorioPdf(),
       paisagem: true,
       nomeFicheiro: `Quadro-Resumo-${ano}`,
@@ -273,6 +271,11 @@ export function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit 
     <div data-print-scope className="space-y-3 print:space-y-2">
       {/* Barra de filtros — todos combinam (AND), live sem Ok */}
       <div className="bg-white rounded-[10px] border border-zinc-300 shadow-sm overflow-hidden print:shadow-none">
+        <div className="px-3 py-2 border-b border-zinc-200 bg-[#F8FAFC] flex items-center gap-2">
+          <CabecalhoFiltros aberto={filtrosAbertos} onToggle={() => setFiltrosAbertos(v => !v)} ativos={[filtroClienteTexto, gestorFiltro, filtroGrupo, filtroEstado, filtroRegime, filtroObrigacao].filter(Boolean).length + (!todasObrigacoes ? 1 : 0) + (!todosClientes ? 1 : 0)} />
+          {!filtrosAbertos && <span className="text-[11px] text-zinc-400">recolhidos — clica para abrir</span>}
+        </div>
+        <div className={filtrosAbertos ? '' : 'hidden'}>
         <div className="px-3 py-2.5 border-b border-zinc-200 bg-[#F8FAFC] grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 items-end">
           <CampoFiltro label="Clientes">
             <label className="inline-flex h-[34px] items-center gap-1.5 text-[13px] font-medium">
@@ -324,7 +327,7 @@ export function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit 
             <select value={filtroEstado} onChange={e=>setFiltroEstado(e.target.value)} className="w-full min-w-0 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
               <option value="">(todos)</option>
               <option value="concluido">✓ Concluído</option>
-              <option value="nao_concluido">✕ Não Concluído</option>
+              <option value="nao_aplica">⊘ Não se aplica</option>
             </select>
           </CampoFiltro>
           <CampoFiltro label="Regime IVA">
@@ -338,6 +341,7 @@ export function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit 
           {canEdit && <button onClick={()=>setShowGerir(!showGerir)} className={`h-[34px] inline-flex items-center justify-center gap-1.5 px-3 rounded-lg border text-xs font-semibold transition-colors shadow-sm ${showGerir ? 'bg-zinc-900 text-white border-zinc-900' : 'bg-[var(--accent)] text-white border-[var(--accent)] hover:bg-blue-600'}`} title="Adicionar, apagar e escolher obrigações visíveis — grava permanente">
             <Plus className="w-3.5 h-3.5" /> Gerir obrigações
           </button>}
+        </div>
         </div>
         {showGerir && (
           <div className="mx-3 mb-3 rounded-xl border border-zinc-300 bg-zinc-50 p-3 space-y-3 animate-in fade-in duration-200">
@@ -380,14 +384,12 @@ export function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit 
                       <input type="checkbox" checked={active} disabled={!clienteGerir && todasObrigacoes} onChange={()=>{
                         if (clienteGerir) {
                           const next = alternarId(getObrigacoesAtivas(clienteGerir), def.id);
-                          if (next.length === 0) { notificar('A empresa tem de ficar com pelo menos uma obrigação.', 'erro'); return; }
                           void setObrigacoesAtivas(clienteGerir, next).then(()=> showToast(`✓ ${clienteGerir.nome}: gravado`)).catch(e=> notificar((e as Error).message, 'erro'));
                           return;
                         }
                         if (todasObrigacoes) return;
                         const cur = quadroVisiveis ? [...quadroVisiveis] : catalogo.map(c=>c.id);
                         const next = cur.includes(def.id) ? cur.filter(id=>id!==def.id) : [...cur, def.id];
-                        if (next.length===0) { notificar('Tem de ficar pelo menos uma visível', 'erro'); return; }
                         setQuadroVisiveis(next); setQuadroVisiveisState(next); showToast('✓ Filtro gravado');
                       }} className="w-3.5 h-3.5 accent-emerald-600 disabled:opacity-50" />
                       {def.label}
@@ -477,7 +479,7 @@ export function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit 
                         {meses.map((_, idx) => {
                           const mesNum = idx + 1;
                           const st = getCellStatus(cli, linha, mesNum, ano);
-                          const cellBg = st==='concluido' ? 'bg-emerald-50' : st==='nao_concluido' ? 'bg-red-50' : '';
+                          const cellBg = st==='concluido' ? 'bg-emerald-50' : st==='nao_aplica' ? 'bg-zinc-50' : '';
                           const permitido = mesPermitidoNaCelula(linha, mesNum);
                           return (
                             <td key={idx} className={`text-center border-l border-zinc-200 py-0.5 ${cellBg}`}>
@@ -486,7 +488,7 @@ export function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit 
                                   {renderIcon(st, true)}
                                 </button>
                               ) : (
-                                <span className="inline-flex items-center justify-center py-1 text-slate-300" title="Obrigação trimestral: só mar, jun, set e dez">—</span>
+                                <span className="inline-flex items-center justify-center py-1 text-zinc-300" title="Não se aplica — obrigação trimestral: só mar, jun, set e dez">⊘</span>
                               )}
                             </td>
                           );
@@ -510,7 +512,7 @@ export function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit 
           <button onClick={colapsarTodos} className="px-3 py-1.5 rounded border border-zinc-400 bg-gradient-to-b from-white to-zinc-100 hover:from-zinc-50 hover:to-zinc-200 text-zinc-800 font-medium shadow-sm">Colapsar todos</button>
           <div className="ml-auto flex flex-wrap items-center gap-4 text-[12px] text-zinc-700">
             <span className="inline-flex items-center gap-1.5"><span className="text-emerald-600 font-bold">✓</span> Concluído</span>
-            <span className="inline-flex items-center gap-1.5"><span className="text-red-600 font-bold">✕</span> Não Concluído</span>
+            <span className="inline-flex items-center gap-1.5"><span className="text-zinc-500 font-bold">⊘</span> Não se aplica</span>
             <span className="inline-flex items-center gap-1.5"><span className="text-zinc-400 font-bold">—</span> Sem registo</span>
           </div>
         </div>
@@ -523,7 +525,7 @@ export function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit 
         </div>
       )}
       <div className="text-[11px] text-zinc-500 px-1">
-        Clica numa célula para alternar: — → ✓ → ✕ → —. Cada clique grava logo. Filtros: cliente / gestor / ano / obrigação. O quadro guarda em Firestore e atualiza live para toda a equipa.
+        Clica numa célula para alternar: — → ✓ → ⊘ → —. Cada clique grava logo. Filtros: cliente / gestor / ano / obrigação. O quadro guarda em Firestore e atualiza live para toda a equipa.
       </div>
     </div>
   );

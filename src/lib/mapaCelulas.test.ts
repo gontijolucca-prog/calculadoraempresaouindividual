@@ -2,7 +2,7 @@
 import {
   resolverPilarLegado, correspondeCelula, obterObrigacaoCelula, estadoCelula,
   deduplicarCelulas, identidadeCelula,
-  proximoEstado, construirObrigacaoDaCelula, chaveCelula, mesPermitidoNaCelula, type CellKey,
+  proximoEstado, construirObrigacaoDaCelula, chaveCelula, mesPermitidoNaCelula, construirIndiceCelulas, type CellKey,
 } from './mapaCelulas';
 import type { Obrigacao } from './gabinete';
 
@@ -68,9 +68,11 @@ const dmrSs = PIP('dmr_ss', ['ss']);
   is('D: pendente é neutro', estadoCelula(obr({ id: 'x', clienteId: 'c', tipo: 'iva', vencimento: 0 })), 'sem_dados');
   is('D: dispensada é neutra', estadoCelula(obr({ id: 'x', clienteId: 'c', tipo: 'iva', vencimento: 0, estado: 'dispensada' })), 'sem_dados');
   is('D: ciclo ∅ → ✓', proximoEstado('sem_dados'), 'entregue');
-  is('D: ciclo ✓ → ✕', proximoEstado('concluido'), 'atrasada');
-  is('D: ciclo ✕ → ∅', proximoEstado('nao_concluido'), 'pendente');
-  is('D: ciclo completo fecha', proximoEstado(estadoCelula({ id: 'x', clienteId: 'c', tipo: 'iva', vencimento: 0, periodo: '2026-03', titulo: 'x', estado: proximoEstado('nao_concluido'), createdAt: 1, updatedAt: 1 })), 'entregue');
+  is('D: ciclo ✓ → ⊘', proximoEstado('concluido'), 'nao_aplica');
+  is('D: ciclo ⊘ → ∅', proximoEstado('nao_aplica'), 'pendente');
+  is('D: ciclo completo fecha', proximoEstado(estadoCelula({ id: 'x', clienteId: 'c', tipo: 'iva', vencimento: 0, periodo: '2026-03', titulo: 'x', estado: proximoEstado('nao_aplica'), createdAt: 1, updatedAt: 1 })), 'entregue');
+  is('D: nao_aplica mostra ⊘', estadoCelula(obr({ id: 'x', clienteId: 'c', tipo: 'iva', vencimento: 0, estado: 'nao_aplica' })), 'nao_aplica');
+  is('D: atrasada antiga mostra ⊘', estadoCelula(obr({ id: 'x', clienteId: 'c', tipo: 'iva', vencimento: 0, estado: 'atrasada' })), 'nao_aplica');
 }
 
 // ── E: construção da obrigação preserva identidade e grava a célula
@@ -90,7 +92,7 @@ const dmrSs = PIP('dmr_ss', ['ss']);
   is('E: período', novo.periodo, '2026-02');
   is('E: vencimento dia 20', new Date(novo.vencimento).getDate(), 20);
   is('E: título com pilar completo', novo.titulo, 'Rec. Bancária 02/2026 — Empresa A');
-  is('E: estado seguinte', novo.estado, 'atrasada');
+  is('E: estado seguinte', novo.estado, 'nao_aplica');
   is('E: updatedAt', novo.updatedAt, 999);
 }
 
@@ -228,6 +230,40 @@ const dmrSs = PIP('dmr_ss', ['ss']);
   ok('S: construir num mês errado não devia ser chamado, mas grava T1', construirObrigacaoDaCelula(
     { clienteId: 'c1', mapa: 'quadro', refId: 'iva_tri', ano: 2026, mes: 1 }, tri, { id: 'c1', nome: 'C' },
   ).periodo === '2026-T1');
+}
+
+// ── T: índice de células ≡ procura por célula (mesma obrigação efectiva)
+{
+  const refs = [salarios, pagamentos, dmrAt, dmrSs];
+  const lista = [
+    // explícita de mapa/pilar (salários, março)
+    obr({ id: 't1', clienteId: 'c1', tipo: 'ss', vencimento: new Date(2026, 3, 20).getTime(), periodo: '2026-03', mapa: 'rh', pilarId: 'salarios', estado: 'entregue', updatedAt: 10 }),
+    // duplicada da mesma célula, mais antiga → perde (LWW)
+    obr({ id: 't2', clienteId: 'c1', tipo: 'ss', vencimento: new Date(2026, 3, 20).getTime(), periodo: '2026-03', mapa: 'rh', pilarId: 'salarios', estado: 'pendente', updatedAt: 5 }),
+    // legado sem identidade: vai para dmr_ss (o mais específico) via mapa de legado
+    obr({ id: 't3', clienteId: 'c1', tipo: 'ss', vencimento: new Date(2026, 2, 20).getTime(), periodo: '2026-02', estado: 'atrasada', updatedAt: 7 }),
+    // trimestral: período T1 → março
+    obr({ id: 't4', clienteId: 'c1', tipo: 'iva', vencimento: new Date(2026, 4, 20).getTime(), periodo: '2026-T1', catalogoId: 'iva_trimestral', estado: 'entregue', updatedAt: 9 }),
+    // apagada: nunca entra
+    obr({ id: 't5', clienteId: 'c1', tipo: 'ss', vencimento: new Date(2026, 3, 20).getTime(), periodo: '2026-03', mapa: 'rh', pilarId: 'salarios', estado: 'entregue', updatedAt: 99, deletedAt: 123 }),
+  ] as Obrigacao[];
+  const legado = resolverPilarLegado(lista.filter(o => o.clienteId === 'c1'), refs);
+  const legadoPorCliente = new Map([['c1', legado]]);
+  const indiceRh = construirIndiceCelulas(lista, 'rh', refs, legadoPorCliente);
+  const indiceQ = construirIndiceCelulas(lista, 'quadro', [PIP('iva_trimestral', ['iva'])], legadoPorCliente);
+  const casos: Array<[CellKey, readonly Obrigacao['tipo'][], Map<string, string> | undefined, Map<string, Obrigacao>]> = [
+    [{ clienteId: 'c1', mapa: 'rh', refId: 'salarios', ano: 2026, mes: 3 }, ['ss', 'retencao'], legado, indiceRh],
+    [{ clienteId: 'c1', mapa: 'rh', refId: 'dmr_ss', ano: 2026, mes: 2 }, ['ss'], legado, indiceRh],
+    [{ clienteId: 'c1', mapa: 'rh', refId: 'pagamentos', ano: 2026, mes: 3 }, ['ss', 'retencao'], legado, indiceRh],
+    [{ clienteId: 'c1', mapa: 'quadro', refId: 'iva_trimestral', ano: 2026, mes: 3 }, ['iva'], legado, indiceQ],
+  ];
+  for (const [k, tipos, leg, indice] of casos) {
+    const esperado = obterObrigacaoCelula(lista, k, tipos, leg)?.id ?? null;
+    const got = indice.get(chaveCelula(k))?.id ?? null;
+    ok(`T: índice ≡ procura ${k.mapa}/${k.refId}/${k.mes} (${esperado})`, got === esperado);
+  }
+  ok('T: duplicada antiga perde para a mais recente', indiceRh.get(chaveCelula(casos[0][0]))?.id === 't1');
+  ok('T: apagada nunca entra no índice', ![...indiceRh.values()].some(o => o.id === 't5'));
 }
 
 if (fails > 0) { console.error(`\n${fails} falha(s)`); process.exit(1); }

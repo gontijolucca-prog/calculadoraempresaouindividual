@@ -730,7 +730,6 @@ export default function VisaoGeralView({ cliente, contactos, alertas, ocorrencia
                     <label key={def.id} className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-[12px] cursor-pointer transition-all ${on ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-zinc-50 border-zinc-200 text-zinc-400'}`}>
                       <input type="checkbox" checked={on} onChange={()=>{
                         const next = on ? cur.filter(x=>x!==def.id) : [...cur, def.id];
-                        if (next.length === 0) { toast('O cliente tem de ter pelo menos uma obrigação.', 'erro'); return; }
                         setFormCliente({...formCliente, obrigacoesAtivas: next});
                       }} className="w-3.5 h-3.5 accent-emerald-600" />
                       {def.label}
@@ -977,7 +976,6 @@ function ObrigacoesCard({ cliente, catalogo, readOnly }: { cliente: GabineteClie
   const gerar = (cli: GabineteCliente) => { try { gerarObrigacoesParaCliente(cli); } catch {} };
   const toggle = async (id: string) => {
     const next = ativas.includes(id) ? ativas.filter(x => x !== id) : [...ativas, id];
-    if (next.length === 0) { toast('O cliente tem de ter pelo menos uma obrigação.', 'erro'); return; }
     setSaving(id);
     try {
       await setObrigacoesAtivas(cliente, next);

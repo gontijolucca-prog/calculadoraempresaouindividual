@@ -3,6 +3,7 @@ import type { PreviSaState } from '../previSaState';
 import { calculate, reavaliar3PPC } from './previsaCalc';
 import { sanitizePdf, slugFicheiro } from './reportPdf';
 import { paletaRgb } from './pdfTheme';
+import { loadOfficeSettings } from './officeSettings';
 
 export interface PrevisãoEscritorio {
   nome?: string;
@@ -28,6 +29,12 @@ function fmt(n: number): string {
  * Sem Excel: o documento é este PDF.
  */
 export function criarPrevisãoPdf(state: PreviSaState, nome: string, escritorio: PrevisãoEscritorio = {}): jsPDF {
+  // O que o chamador não passar vem das Definições do Escritório (logo incluído).
+  try {
+    const g = loadOfficeSettings();
+    const definido = Object.fromEntries(Object.entries(escritorio).filter(([, v]) => v !== undefined && v !== ''));
+    escritorio = { ...g, ...definido } as PrevisãoEscritorio;
+  } catch { /* sem definições locais: usa o que veio */ }
   const r = calculate(state) as any;
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const W = 210;

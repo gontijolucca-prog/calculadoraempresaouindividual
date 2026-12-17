@@ -6,7 +6,7 @@
  * todo o lado e cala a notificação de atraso.
  */
 import {
-  listObrigacoesCache, upsertObrigacao, listTarefasCache, upsertTarefa,
+  listObrigacoesCache, listTarefasCache, aplicarObrigacoesLote, aplicarTarefasLote,
   type Obrigacao, type ObrigacaoEstado, type Tarefa,
 } from './gabinete';
 import { logAudit } from './audit';
@@ -22,41 +22,51 @@ export interface ResultadoMarcar {
 const estadoDaTarefa = (estado: ObrigacaoEstado): Tarefa['estado'] =>
   (estado === 'entregue' || estado === 'dispensada') ? 'done' : 'todo';
 
-async function aplicarTarefas(tarefas: Tarefa[], estado: ObrigacaoEstado): Promise<number> {
+function aplicarTarefas(tarefas: Tarefa[], estado: ObrigacaoEstado): number {
   const alvo = estadoDaTarefa(estado);
-  let n = 0;
-  for (const t of tarefas) {
-    if (t.estado === alvo) continue;
-    await upsertTarefa({
+  const mudadas = tarefas
+    .filter(t => t.estado !== alvo)
+    .map(t => ({
       ...t,
       estado: alvo,
       dataConclusao: alvo === 'done' ? (t.dataConclusao || Date.now()) : undefined,
-    });
-    n++;
-  }
-  return n;
+    }));
+  if (mudadas.length) aplicarTarefasLote(mudadas);
+  return mudadas.length;
 }
 
-/** Marca a obrigação `alvo` (e tudo o que é a mesma obrigação real) com `estado`. */
+/**
+ * Marca a obrigação `alvo` (e tudo o que é a mesma obrigação real) com `estado`.
+ * Escrita em lote: 1 leitura/escrita da cache local para obrigações (+1 para
+ * tarefas) e 1 redesenho — antes era 1 por registo. `apagarIds` apaga
+ * (soft-delete) duplicados da mesma célula no mesmo lote.
+ */
 export async function marcarObrigacaoEmTodoLado(
   alvo: Obrigacao,
   estado: ObrigacaoEstado,
+  opts?: { apagarIds?: string[] },
 ): Promise<ResultadoMarcar> {
   if (!alvo?.id) return { obrigacoes: 0, tarefas: 0 };
   const registos = registosDaChave(listObrigacoesCache(), alvo);
-  const mudar = registos.filter(o => o.estado !== estado);
-  for (const o of mudar) await upsertObrigacao({ ...o, estado });
+  const apagar = new Set(opts?.apagarIds ?? []);
+  const upserts: Obrigacao[] = [{ ...alvo, estado }];
+  let mudar = 0;
+  for (const o of registos) {
+    if (o.id === alvo.id || apagar.has(o.id)) continue;
+    if (o.estado !== estado) { upserts.push({ ...o, estado }); mudar++; }
+  }
+  aplicarObrigacoesLote({ upserts, apagarIds: opts?.apagarIds });
 
   const tarefas = tarefasEspelho(listTarefasCache(), registos);
-  const nTarefas = await aplicarTarefas(tarefas, estado);
+  const nTarefas = aplicarTarefas(tarefas, estado);
 
   try {
     logAudit('marcar_obrigacao_todo_lado', alvo.titulo || alvo.id, {
-      chave: chaveObrigacao(alvo), estado, obrigacoes: mudar.length, tarefas: nTarefas,
+      chave: chaveObrigacao(alvo), estado, obrigacoes: mudar, tarefas: nTarefas,
     }, alvo.clienteId);
   } catch { /* auditoria nunca bloqueia */ }
 
-  return { obrigacoes: mudar.length, tarefas: nTarefas };
+  return { obrigacoes: mudar, tarefas: nTarefas };
 }
 
 /**

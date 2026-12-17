@@ -33,7 +33,7 @@ describe('contextoVista — barra fina do topo', () => {
   });
 
   it('todas as tabs do gabinete têm etiqueta', () => {
-    const tabs = ['visao-geral', 'dashboard', 'mapa-controlo', 'mapa-rh', 'equipa', 'tarefas', 'agenda', 'obrigacoes', 'cofre', 'lixeira'];
+    const tabs = ['visao-geral', 'mapa-geral', 'dashboard', 'mapa-controlo', 'mapa-rh', 'equipa', 'tarefas', 'agenda', 'obrigacoes', 'cofre', 'lixeira'];
     for (const t of tabs) assert.ok(ETIQUETAS_GABINETE[t], `sem etiqueta: ${t}`);
   });
 

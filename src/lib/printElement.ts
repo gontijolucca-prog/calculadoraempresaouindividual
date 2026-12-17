@@ -6,9 +6,13 @@
  * só o `@page` é injetado aqui, porque depende da orientação.
  */
 
+import { loadOfficeSettings } from './officeSettings';
+
 type OpcoesImpressao = {
   /** `true` (omissão) para mapas largos; `false` para documentos verticais. */
   paisagem?: boolean;
+  /** Prefixa o cabeçalho com logo + nome do escritório (ex.: impressão de mapas). */
+  cabecalhoEscritorio?: boolean;
 };
 
 let limparEmCurso: (() => void) | null = null;
@@ -32,6 +36,26 @@ export function imprimirElemento(
   // Só sai o que é chrome de interface. Nada de apagar `button`: o nome do
   // cliente e os símbolos ✓/✕ do quadro estão lá dentro.
   clone.querySelectorAll('.no-print, [data-print-hide]').forEach((n) => n.remove());
+
+  if (opcoes.cabecalhoEscritorio) {
+    try {
+      const off = loadOfficeSettings();
+      const cab = document.createElement('div');
+      cab.setAttribute('style', 'display:flex;align-items:center;gap:10px;padding:2px 2px 8px;margin-bottom:10px;border-bottom:2px solid #0B1D2D;');
+      if (off.logoDataUrl?.startsWith('data:image')) {
+        const img = document.createElement('img');
+        img.src = off.logoDataUrl;
+        img.alt = '';
+        img.setAttribute('style', 'height:34px;width:auto;max-width:170px;object-fit:contain;');
+        cab.appendChild(img);
+      }
+      const nome = document.createElement('span');
+      nome.textContent = off.nome?.trim() || 'Estudo 360';
+      nome.setAttribute('style', 'font:700 15px Georgia,serif;color:#0B1D2D;');
+      cab.appendChild(nome);
+      holder.appendChild(cab);
+    } catch { /* sem definições do escritório: imprime só o bloco */ }
+  }
 
   holder.appendChild(clone);
 

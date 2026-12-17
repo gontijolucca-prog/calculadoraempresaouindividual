@@ -236,7 +236,10 @@ function cabecalho(c: Ctx, titulo: string, emEuros = true): string {
     c.cedula ? `Cédula ${esc(c.cedula)}` : '',
     contacto,
   ].filter(Boolean).join(' · ');
-  return `<div class="hdr"><span class="l">${esc(c.nome.toUpperCase())}</span><span class="r">NIF: ${esc(c.nif) || FILL}</span></div>
+  const logo = c.office.logoDataUrl?.startsWith('data:image')
+    ? `<img src="${c.office.logoDataUrl}" alt="" style="display:block;max-height:16mm;max-width:52mm;object-fit:contain;margin-bottom:3pt" />`
+    : '';
+  return `${logo}<div class="hdr"><span class="l">${esc(c.nome.toUpperCase())}</span><span class="r">NIF: ${esc(c.nif) || FILL}</span></div>
 ${identidade ? `<div class="office-meta">${identidade}</div>` : ''}
 <h1 class="title">${titulo}</h1>
 ${emEuros ? '<div class="em-euros">(em euros)</div>' : ''}

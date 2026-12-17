@@ -330,6 +330,64 @@ export async function upsertObrigacao(o: Obrigacao): Promise<Obrigacao> {
   logAudit('save_obrigacao', o.titulo?.slice(0, 80) || o.id, { estado: (next as Obrigacao).estado }, o.clienteId);
   return next;
 }
+/**
+ * Aplica várias obrigações de uma vez: 1 leitura + 1 escrita da cache local
+ * e 1 aviso à UI (o caminho antigo fazia isso por registo, com redesenho
+ * completo da grelha a cada um). A Firestore continua em segundo plano,
+ * um setDoc por registo alterado.
+ */
+export function aplicarObrigacoesLote(lote: { upserts?: Obrigacao[]; apagarIds?: string[] }): void {
+  const upserts = lote.upserts ?? [];
+  const apagar = new Set(lote.apagarIds ?? []);
+  if (!upserts.length && !apagar.size) return;
+  const agora = Date.now();
+  const porId = new Map<string, Obrigacao>();
+  for (const o of upserts) porId.set(o.id, stamp({ ...o }));
+  const vistos = new Set<string>();
+  const next = listObrigacoesCache().map(r => {
+    if (apagar.has(r.id)) {
+      vistos.add(r.id);
+      const del = stamp({ ...r, deletedAt: r.deletedAt ?? agora });
+      queueSet(colPath('obrigacoes'), r.id, del);
+      return del;
+    }
+    const up = porId.get(r.id);
+    if (!up) return r;
+    vistos.add(r.id);
+    queueSet(colPath('obrigacoes'), r.id, up);
+    return up;
+  });
+  for (const [id, up] of porId) {
+    if (vistos.has(id) || apagar.has(id)) continue;
+    next.push(up);
+    queueSet(colPath('obrigacoes'), id, up);
+  }
+  saveObrigacoesCache(next);
+  notificarAtualizacaoLocal('obrigacoes');
+}
+
+/** Várias tarefas de uma vez: 1 leitura + 1 escrita da cache, 1 aviso à UI. */
+export function aplicarTarefasLote(upserts: Tarefa[]): void {
+  if (!upserts.length) return;
+  const porId = new Map<string, Tarefa>();
+  for (const t of upserts) porId.set(t.id, stamp({ ...t }));
+  const vistos = new Set<string>();
+  const next = listTarefasCache().map(r => {
+    const up = porId.get(r.id);
+    if (!up) return r;
+    vistos.add(r.id);
+    queueSet(colPath('tarefas'), r.id, up);
+    return up;
+  });
+  for (const [id, up] of porId) {
+    if (vistos.has(id)) continue;
+    next.unshift(up);
+    queueSet(colPath('tarefas'), id, up);
+  }
+  saveTarefasCache(next);
+  notificarAtualizacaoLocal('tarefas');
+}
+
 export async function deleteObrigacao(id: string): Promise<void> {
   const alvo = listObrigacoesCache().find(x => x.id === id);
   auditDelete('delete_obrigacao', id, alvo && { titulo: alvo.titulo }, alvo?.clienteId);

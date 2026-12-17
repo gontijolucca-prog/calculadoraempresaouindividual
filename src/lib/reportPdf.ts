@@ -11,6 +11,7 @@
  */
 import { jsPDF } from 'jspdf';
 import { paletaRgb } from './pdfTheme';
+import { loadOfficeSettings } from './officeSettings';
 
 export interface EscritorioPdf {
   nome?: string;
@@ -102,14 +103,25 @@ export class RelatorioPdf {
   private nSec = 0;
 
   constructor(opts: PdfOptions, fator = 1) {
-    this.opts = opts;
+    // Todo o documento exportável sai com a identidade do escritório: o que o
+    // chamador não passar (nome/cor/logo) vem das Definições do Escritório.
+    let guardado: ReturnType<typeof loadOfficeSettings> | null = null;
+    try { guardado = loadOfficeSettings(); } catch { /* sem definições locais */ }
+    this.opts = {
+      ...opts,
+      escritorio: {
+        nome: opts.escritorio?.nome?.trim() || guardado?.nome?.trim() || undefined,
+        corPrimaria: opts.escritorio?.corPrimaria?.trim() || guardado?.corPrimaria?.trim() || undefined,
+        logoDataUrl: opts.escritorio?.logoDataUrl || guardado?.logoDataUrl || undefined,
+      },
+    };
     this.f = Math.min(1, Math.max(0.72, fator));
     this.forcarUmaFolha = this.f <= 0.7201;
     this.doc = new jsPDF({ orientation: opts.paisagem ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
     this.largura = this.doc.internal.pageSize.getWidth();
     this.altura = this.doc.internal.pageSize.getHeight();
     this.y = MM.topo;
-    const hex = String(opts.escritorio?.corPrimaria || '').trim();
+    const hex = String(this.opts.escritorio?.corPrimaria || '').trim();
     const pal = paletaRgb(hex);
     this.pal = pal;
     const m = /^#?([0-9a-f]{6})$/i.exec(hex);
@@ -121,7 +133,7 @@ export class RelatorioPdf {
       this.doc.setProperties({
         title: opts.titulo,
         subject: opts.subtitulo || 'Relatório Estudo 360',
-        author: (opts.escritorio?.nome || 'Estudo 360').trim(),
+        author: (this.opts.escritorio?.nome || 'Estudo 360').trim(),
         creator: 'Estudo 360',
         keywords: 'Estudo 360, relatório, PDF',
       });
@@ -147,7 +159,8 @@ export class RelatorioPdf {
     // Cabeça: logo do escritório (se existir) ou a marca, data à direita.
     const logo = String(esc.logoDataUrl || '');
     if (logo.startsWith('data:image')) {
-      try { d.addImage(logo, 'PNG', this.margem, this.y, 13, 13); } catch { /* svg/formatos estranhos */ }
+      const formato = logo.includes('image/jpeg') || logo.includes('image/jpg') ? 'JPEG' : 'PNG';
+      try { d.addImage(logo, formato, this.margem, this.y, 13, 13); } catch { /* svg/formatos estranhos */ }
     } else {
       d.setFillColor(...this.cor);
       d.roundedRect(this.margem, this.y, 13, 13, 2.5, 2.5, 'F');

@@ -854,8 +854,8 @@ export default function ClientProfile({
               <option value="servicos_outros">Outros serviços (35%)</option>
               <option value="vendas_restauracao">Vendas, restauração, hotelaria (15%)</option>
               <option value="mining_cripto">Mining de criptoativos (95%)</option>
-              <option value="servicos">Serviços (legacy — usa 75%)</option>
-              <option value="bens">Bens (legacy — usa 15%)</option>
+              <option value="servicos">Serviços (usa 75%)</option>
+              <option value="bens">Bens (usa 15%)</option>
             </select>
           </div>
           <label className="flex items-center gap-3 p-3 bg-slate-50 border border-slate-200 rounded-[8px] cursor-pointer">
@@ -1546,8 +1546,8 @@ export default function ClientProfile({
                   <option value="servicos_outros">Outros serviços (35%)</option>
                   <option value="vendas_restauracao">Vendas, restauração, hotelaria (15%)</option>
                   <option value="mining_cripto">Mining de criptoativos (95%)</option>
-                  <option value="servicos">Serviços (legacy — usa 75%)</option>
-                  <option value="bens">Bens (legacy — usa 15%)</option>
+                  <option value="servicos">Serviços (usa 75%)</option>
+                  <option value="bens">Bens (usa 15%)</option>
                 </select>
               </div>
               <label className="flex items-center gap-3 p-3 bg-slate-50 border border-slate-200 rounded-[8px] cursor-pointer">

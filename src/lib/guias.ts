@@ -13,7 +13,7 @@ export type ViewKey =
   | 'legal' | 'office-settings' | 'historico' | 'exportar' | 'hub'
   | 'gabinete' | 'gab-visao-geral' | 'gab-equipa' | 'gab-agenda' | 'gab-tarefas' | 'gab-obrigacoes' | 'gab-cofre'
   | 'aquisicao' | 'custos' | 'proposta'
-  | 'gab-dashboard' | 'gab-mapa-controlo' | 'gab-mapa-rh' | 'gab-lixeira';
+  | 'gab-dashboard' | 'gab-mapa-controlo' | 'gab-mapa-rh' | 'gab-mapa-geral' | 'gab-lixeira';
 
 export interface GuiaPasso {
   titulo: string;
@@ -371,7 +371,7 @@ export const GUIAS: Record<ViewKey, Guia> = {
     acao: 'Marque um mês como concluído e confirme que fica gravado.',
     passos: [
       { titulo: 'Uma linha por cliente', corpo: 'Cada cliente tem a sua linha; as colunas são os 12 meses do ano.', alvo: { sel: '[data-guia="dashboard-mapa"]' } },
-      { titulo: 'Marcar o mês', corpo: 'Clicar na célula alterna entre concluído e não concluído. Grava logo no gabinete.', alvo: { texto: 'JAN' } },
+      { titulo: 'Marcar o mês', corpo: 'Clicar na célula alterna: — neutro, ✓ concluído (verde) e ⊘ não se aplica. Grava logo no gabinete.', alvo: { texto: 'JAN' } },
       { titulo: 'Gerir as obrigações do quadro', corpo: 'Escolha que obrigações aparecem como colunas do quadro.', alvo: { texto: 'Gerir obrigações' } },
     ],
   },
@@ -382,7 +382,7 @@ export const GUIAS: Record<ViewKey, Guia> = {
     acao: 'Percorra o mapa de um cliente e marque a primeira fase como concluída.',
     passos: [
       { titulo: 'Filtros', corpo: 'Ano, trimestre, cliente, gestor e grupo reduzem o mapa ao que quer ver.', alvo: { texto: 'Trimestre' } },
-      { titulo: 'As 7 fases', corpo: 'Cada linha é um pilar; cada célula tem três estados (—, ✓, ✕).', alvo: { texto: 'Tipo de tarefa' } },
+      { titulo: 'As 7 fases', corpo: 'Cada linha é um pilar; cada célula tem três estados (—, ✓, ⊘).', alvo: { texto: 'Tipo de tarefa' } },
       { titulo: 'Pilares à medida', corpo: 'Gerir pilares permite acrescentar ou remover fases do mapa.', alvo: { texto: 'Gerir pilares' } },
       { titulo: 'Exportar', corpo: 'Imprimir e Exportar CSV levam o mapa tal como está no ecrã.', alvo: { texto: 'Exportar CSV' } },
     ],
@@ -396,6 +396,18 @@ export const GUIAS: Record<ViewKey, Guia> = {
       { titulo: 'Filtros', corpo: 'Ano, trimestre, cliente e responsável reduzem a lista.', alvo: { texto: 'Pesquisar cliente' } },
       { titulo: 'As 6 colunas', corpo: 'Cada coluna é uma entrega de RH e a célula regista se está feita.', alvo: { texto: 'Gerir pilares' } },
       { titulo: 'Exportar', corpo: 'Imprimir e Exportar CSV levam o mapa como está.', alvo: { texto: 'Exportar CSV' } },
+    ],
+  },
+
+  'gab-mapa-geral': {
+    titulo: 'Mapa Geral',
+    intro: 'Os 3 mapas juntos numa página: Fiscal, contabilidade e RH, pela mesma ordem das tabs separadas.',
+    acao: 'Salte entre os mapas com os atalhos no topo e marque uma célula.',
+    passos: [
+      { titulo: 'Os 3 mapas juntos', corpo: 'Mapa Fiscal, Mapa de contabilidade e Mapa RH na mesma página, com os mesmos dados das tabs separadas.', alvo: { texto: 'Mapa Geral' } },
+      { titulo: 'Saltar entre mapas', corpo: 'Os atalhos no topo levam-no diretamente a cada mapa, sem trocar de tab.', alvo: { texto: 'Mapa Fiscal' } },
+      { titulo: 'Estados das células', corpo: 'Cada célula alterna: — neutro, ✓ concluído (verde) e ⊘ não se aplica. Nos meses trimestrais que não se aplicam, o ⊘ aparece automaticamente.', alvo: { texto: 'Mapa RH' } },
+      { titulo: 'Filtros recolhíveis', corpo: 'O botão Filtros recolhe e expande os filtros de cada mapa; o número mostra quantos estão ativos.', alvo: { texto: 'Filtros' } },
     ],
   },
 

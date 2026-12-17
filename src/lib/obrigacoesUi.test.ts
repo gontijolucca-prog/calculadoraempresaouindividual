@@ -27,8 +27,8 @@ describe('obrigacoesUi — filtro das linhas do quadro', () => {
     );
   });
 
-  it('lista de visíveis vazia não esconde tudo', () => {
-    assert.equal(filtrarLinhasObrigacao(linhas, { todas: false, visiveis: [] }).length, 3);
+  it('lista de visíveis vazia explícita esconde tudo (zero obrigações)', () => {
+    assert.equal(filtrarLinhasObrigacao(linhas, { todas: false, visiveis: [] }).length, 0);
   });
 
   it('uma escolha que não existe devolve vazio (sem inventar)', () => {
@@ -78,7 +78,7 @@ describe('obrigacoesUi — visíveis ou todas', () => {
   });
   it('cai para todas quando não há lista', () => {
     assert.deepEqual(visiveisOuTodas(null, ['a', 'b']), ['a', 'b']);
-    assert.deepEqual(visiveisOuTodas([], ['a', 'b']), ['a', 'b']);
+    assert.deepEqual(visiveisOuTodas([], ['a', 'b']), []);
   });
 });
 

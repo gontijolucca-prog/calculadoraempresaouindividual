@@ -250,6 +250,7 @@ export const ARVORE: Record<string, NoAjuda> = {
       { rotulo: 'Mapa Fiscal', proximo: 'gab-quadro' },
       { rotulo: 'Mapa de contabilidade', proximo: 'gab-controlo' },
       { rotulo: 'Mapa RH', proximo: 'gab-rh' },
+      { rotulo: 'Mapa Geral', proximo: 'gab-geral' },
       { rotulo: 'Tarefas', proximo: 'gab-tarefas' },
       { rotulo: 'Agenda', proximo: 'gab-agenda' },
       { rotulo: 'Lista de obrigações', proximo: 'gab-obrig' },
@@ -283,6 +284,11 @@ export const ARVORE: Record<string, NoAjuda> = {
     id: 'gab-rh',
     texto: 'O Mapa RH controla as entregas mensais de pessoal: salários, tickets, IRS, DMR-AT, DMR-SS e encargos.',
     destino: { view: 'gab-mapa-rh', guia: 'gab-mapa-rh' },
+  },
+  'gab-geral': {
+    id: 'gab-geral',
+    texto: 'O Mapa Geral junta os três mapas numa página: Fiscal, contabilidade e RH, com os mesmos dados das tabs separadas.',
+    destino: { view: 'gab-mapa-geral', guia: 'gab-mapa-geral' },
   },
   'gab-tarefas': {
     id: 'gab-tarefas',

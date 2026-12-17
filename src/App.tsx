@@ -117,7 +117,7 @@ const AIContabilista = lazy(() => import('./ai/AIContabilista'));
 // O URL é um espelho do estado: #/empresas, #/gabinete/mapa-controlo,
 // #/cliente/<idEmpresa>/<vista>. Sem isto, Back saía da app e era impossível
 // voltar a uma etapa anterior.
-const GAB_TABS_ROTA = new Set(['dashboard','mapa-controlo','mapa-rh','visao-geral','equipa','tarefas','cofre','gallery','agenda','obrigacoes','lixeira']);
+const GAB_TABS_ROTA = new Set(['mapa-geral','dashboard','mapa-controlo','mapa-rh','visao-geral','equipa','tarefas','cofre','gallery','agenda','obrigacoes','lixeira']);
 
 function hashDaVista(view: string, tab: string, empresaId: string | null): string {
   if (view === 'gabinete') return `#/gabinete${tab ? '/' + tab : ''}`;
@@ -325,7 +325,7 @@ function AppContent() {
   // mudanças de vista sem perder o deck em edição.
   const [propostaEdit, setPropostaEdit] = useState<{ deck: DeckDoc; cliente: DeckCliente | null; autoAi: boolean } | null>(null);
   // Gabinete: tab ativa dentro do dropdown da sidebar
-  const VALID_GAB_TABS = new Set(['dashboard','mapa-controlo','mapa-rh','visao-geral','equipa','tarefas','cofre','gallery','agenda','obrigacoes','lixeira']);
+  const VALID_GAB_TABS = new Set(['mapa-geral','dashboard','mapa-controlo','mapa-rh','visao-geral','equipa','tarefas','cofre','gallery','agenda','obrigacoes','lixeira']);
   const [gabineteTab, setGabineteTab] = useState<string>(() => {
     const raw = loadFromStorage<string>('gabineteTab', 'dashboard') || 'dashboard';
     return VALID_GAB_TABS.has(raw) ? raw : 'gallery';

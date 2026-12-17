@@ -26,11 +26,12 @@ export interface FiltroLinhas {
 export function filtrarLinhasObrigacao<T extends LinhaObrigacao>(linhas: T[], f: FiltroLinhas): T[] {
   if (f.filtroObrigacao) return linhas.filter(l => l.id === f.filtroObrigacao);
   if (f.todas) return linhas;
-  if (f.visiveis && f.visiveis.length) return linhas.filter(l => f.visiveis!.includes(l.id));
+  // visiveis null = todas; visiveis [] = nenhuma (zero explícito)
+  if (f.visiveis) return linhas.filter(l => f.visiveis!.includes(l.id));
   return linhas;
 }
 
-/** Liga/desliga uma obrigação numa lista, sem deixar a lista vazia. */
+/** Liga/desliga uma obrigação numa lista (pode ficar vazia = nenhuma). */
 export function alternarId(ativos: string[], id: string): string[] {
   const set = new Set(ativos);
   if (set.has(id)) set.delete(id); else set.add(id);
@@ -60,7 +61,7 @@ export function fantasmasSemSenha<T extends { id: string }>(
   return grupos.flatMap(g => g.apagar).filter(c => !comSenha.has(c.id));
 }
 
-/** Opta entre a lista persistida e a lista completa (usado nos "Gerir"). */
+/** Opta entre a lista persistida e a lista completa (usado nos "Gerir"). null/undefined = todas; [] = nenhuma. */
 export function visiveisOuTodas(visiveis: string[] | null | undefined, todas: string[]): string[] {
-  return visiveis && visiveis.length ? visiveis : todas;
+  return visiveis ? visiveis : todas;
 }

@@ -101,6 +101,7 @@ const ECRAS: Array<{ id: string; titulo: string; detalhe: string }> = [
 
 const TABS_GABINETE: Array<{ id: string; titulo: string; detalhe: string; perm?: PermissionAction }> = [
   { id: 'visao-geral', titulo: 'Visão geral', detalhe: 'Ficha 360 do cliente' },
+  { id: 'mapa-geral', titulo: 'Mapa Geral', detalhe: 'Fiscal · Contabilidade · RH juntos' },
   { id: 'dashboard', titulo: 'Mapa Fiscal', detalhe: 'Janeiro a dezembro' },
   { id: 'mapa-controlo', titulo: 'Mapa de contabilidade', detalhe: '7 fases por cliente' },
   { id: 'mapa-rh', titulo: 'Mapa RH', detalhe: 'Salários, IRS, DMR' },

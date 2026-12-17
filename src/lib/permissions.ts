@@ -99,7 +99,7 @@ export function deriveRole(meta: RoleSource | null | undefined, uid: string | nu
  */
 export function tabsGabinete(role: GabineteRole | null | undefined): string[] | null {
   if (!role) return [];
-  const tabs = ['visao-geral', 'dashboard', 'mapa-controlo', 'mapa-rh', 'tarefas', 'agenda', 'obrigacoes'];
+  const tabs = ['visao-geral', 'mapa-geral', 'dashboard', 'mapa-controlo', 'mapa-rh', 'tarefas', 'agenda', 'obrigacoes'];
   if (can(role, 'ver-cofre')) tabs.push('cofre');
   if (can(role, 'gerir-equipa') || can(role, 'gerir-acessos')) tabs.push('equipa');
   if (can(role, 'restaurar')) tabs.push('lixeira');
