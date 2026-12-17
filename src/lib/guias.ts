@@ -401,13 +401,13 @@ export const GUIAS: Record<ViewKey, Guia> = {
 
   'gab-mapa-geral': {
     titulo: 'Mapa Geral',
-    intro: 'Os 3 mapas juntos numa página: Fiscal, contabilidade e RH, pela mesma ordem das tabs separadas.',
-    acao: 'Salte entre os mapas com os atalhos no topo e marque uma célula.',
+    intro: 'Uma tabela por mês com Fiscal, contabilidade e RH juntos.',
+    acao: 'Escolha um mês, marque uma célula e confirme que fica gravado.',
     passos: [
-      { titulo: 'Os 3 mapas juntos', corpo: 'Mapa Fiscal, Mapa de contabilidade e Mapa RH na mesma página, com os mesmos dados das tabs separadas.', alvo: { texto: 'Mapa Geral' } },
-      { titulo: 'Saltar entre mapas', corpo: 'Os atalhos no topo levam-no diretamente a cada mapa, sem trocar de tab.', alvo: { texto: 'Mapa Fiscal' } },
-      { titulo: 'Estados das células', corpo: 'Cada célula alterna: — neutro, ✓ concluído (verde) e ⊘ não se aplica. Nos meses trimestrais que não se aplicam, o ⊘ aparece automaticamente.', alvo: { texto: 'Mapa RH' } },
-      { titulo: 'Filtros recolhíveis', corpo: 'O botão Filtros recolhe e expande os filtros de cada mapa; o número mostra quantos estão ativos.', alvo: { texto: 'Filtros' } },
+      { titulo: 'Fiscal, Contabilidade e RH numa tabela', corpo: 'Clientes nas linhas; obrigações escolhidas do mês nas colunas, com os mesmos dados das tabs separadas.', alvo: { texto: 'Mapa Geral' } },
+      { titulo: 'Um mês de cada vez', corpo: 'A tabela mostra só o mês escolhido; as setas e o seletor mudam de mês sem sair da página.', alvo: { texto: 'Janeiro' } },
+      { titulo: 'Estados das células', corpo: 'Cada célula alterna: — neutro, ✓ concluído (verde) e ⊘ não se aplica. Nos meses trimestrais que não se aplicam, o ⊘ aparece automaticamente.', alvo: { texto: 'Sem registo' } },
+      { titulo: 'Escolher obrigações', corpo: 'Os Filtros abrem a lista de obrigações a mostrar como colunas; a escolha fica gravada.', alvo: { texto: 'Filtros' } },
     ],
   },
 

@@ -129,7 +129,7 @@ function Logo({ className = 'w-7 h-7' }: { className?: string }) {
 
 const GAB_TABS = [
 { id: 'visao-geral', label: 'Visão geral', Icon: LayoutDashboard, desc: 'Ficha 360' },
-{ id: 'mapa-geral', label: 'Mapa Geral', Icon: LayoutGrid, desc: 'Os 3 mapas juntos: Fiscal · Contabilidade · RH' },
+{ id: 'mapa-geral', label: 'Mapa Geral', Icon: LayoutGrid, desc: 'Tabela por mês: Fiscal · Contabilidade · RH' },
 { id: 'dashboard', label: 'Mapa Fiscal', Icon: Calendar, desc: 'JAN-DEZ: ✓ Concluído · ⊘ Não se aplica · — Sem registo' },
 { id: 'mapa-controlo', label: 'Mapa de contabilidade', Icon: Table2, desc: '7 fases · JAN-DEZ colorido - Doc. Falta -> Balancete' },
 { id: 'mapa-rh', label: 'Mapa RH', Icon: Users, desc: '6 colunas RH - Salários, Ticket, IRS, DMR-AT/SS, Encargos' },

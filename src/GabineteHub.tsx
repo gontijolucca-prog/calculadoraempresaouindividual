@@ -40,7 +40,7 @@ export interface GabineteIntroDef {
 /** Ordem e texto partilhados pela galeria, pelo header e pela navegação. */
 export const GABINET_FUNCTIONS: GabineteFunction[] = [
   { id: 'visao-geral', label: 'Visão geral', icon: LayoutDashboard, desc: 'Ficha 360' },
-  { id: 'mapa-geral', label: 'Mapa Geral', icon: LayoutGrid, desc: 'Os 3 mapas juntos: Fiscal · Contabilidade · RH' },
+  { id: 'mapa-geral', label: 'Mapa Geral', icon: LayoutGrid, desc: 'Tabela por mês: Fiscal · Contabilidade · RH' },
   { id: 'dashboard', label: 'Mapa Fiscal', icon: Calendar, desc: 'JAN-DEZ por cliente: ✓ Concluído · ⊘ Não se aplica · — Sem registo' },
   { id: 'mapa-controlo', label: 'Mapa de contabilidade', icon: Table2, desc: '7 fases · JAN-DEZ colorido — Doc. Falta → Balancete' },
   { id: 'mapa-rh', label: 'Mapa RH', icon: Users, desc: '6 colunas RH - Salários, Ticket, IRS, DMR-AT/SS, Encargos' },
@@ -61,9 +61,9 @@ export const GABINET_INTROS: Record<GabTab, GabineteIntroDef> = {
   'mapa-geral': {
     titulo: 'Mapa Geral',
     Icon: LayoutGrid,
-    resumo: 'Os 3 mapas juntos numa só página: Mapa Fiscal, Mapa de contabilidade e Mapa RH, por esta ordem. São os mesmos mapas das tabs separadas — editar aqui edita lá.',
+    resumo: 'Uma tabela por mês: clientes nas linhas e obrigações do Fiscal, Contabilidade e RH nas colunas. Editar aqui edita os mapas separados — são as mesmas células.',
     dados: ['Cliente + NIF', 'Mês e ano', 'Estados dos 3 mapas'],
-    resultado: 'Fiscal, contabilidade e RH no mesmo ecrã, com atalhos no topo para saltar entre mapas.',
+    resultado: 'Fiscal, contabilidade e RH numa só tabela mensal, pronta a imprimir.',
   },
   'mapa-rh': {
     titulo: 'Mapa RH',
