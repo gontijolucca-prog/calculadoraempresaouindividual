@@ -298,7 +298,6 @@ export function MapaGeralView({ clientes, obrigacoes, canEdit = true }: { client
                   <tr key={cli.id} className="border-t border-zinc-200 hover:bg-zinc-50/70">
                     <td className="px-3 py-1.5 sticky left-0 bg-white z-[5] border-r border-zinc-200">
                       <span className="block truncate font-medium text-zinc-800">{cli.nome}</span>
-                      {cli.nif && <span className="block text-[11px] text-zinc-400">{cli.nif}</span>}
                     </td>
                     {colunas.map(col => {
                       const st = statusCelula(cli, col);
