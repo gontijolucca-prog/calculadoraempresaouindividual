@@ -37,6 +37,14 @@ export async function onRequestGet({ request, env }: { request: Request; env: En
         vista: d.data.vista ? String(d.data.vista) : null,
         createdAt: typeof d.data.createdAt === 'number' ? d.data.createdAt : null,
         status: String(d.data.status ?? 'novo'),
+        anexos: Array.isArray(d.data.anexos)
+          ? (d.data.anexos as Array<Record<string, unknown>>).slice(0, 3).map((a) => ({
+              nome: String(a?.nome ?? 'anexo'),
+              tipo: String(a?.tipo ?? ''),
+              tamanho: typeof a?.tamanho === 'number' ? a.tamanho : null,
+              dataUrl: String(a?.dataUrl ?? ''),
+            }))
+          : [],
       }))
       .sort((x, y) => (y.createdAt ?? 0) - (x.createdAt ?? 0))
       .slice(0, 200);

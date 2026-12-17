@@ -123,6 +123,21 @@ export default function SuggestionsAdmin() {
                     </div>
                     <h3 className="text-[15px] font-[800] text-[#0F172A] leading-snug">{s.title}</h3>
                     {s.detail && <p className="text-[13px] font-[500] text-[#475569] leading-relaxed mt-1 whitespace-pre-wrap">{s.detail}</p>}
+                    {!!s.anexos?.length && (
+                      <div className="flex flex-wrap gap-2 mt-2">
+                        {s.anexos.map((a, j) => (
+                          <a key={`${a.nome}-${j}`} href={a.dataUrl} download={a.nome} className="block group" title={a.nome}>
+                            {a.tipo.startsWith('image/') ? (
+                              <img src={a.dataUrl} alt={a.nome} className="h-28 w-auto max-w-[220px] object-cover rounded-[10px] border border-slate-200 group-hover:border-[var(--accent)]/50" />
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[10px] bg-slate-100 border border-slate-200 text-[12px] font-[700] text-[#334155] group-hover:border-[var(--accent)]/50">
+                                Descarregar {a.nome}
+                              </span>
+                            )}
+                          </a>
+                        ))}
+                      </div>
+                    )}
                     <div className="flex items-center gap-3 mt-2 text-[11px] font-[600] text-[#94A3B8]">
                       <span>{fmtDate(s.createdAt)}</span>
                       {s.autor && <span>· {s.autor}</span>}

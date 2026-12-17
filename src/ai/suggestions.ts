@@ -9,6 +9,13 @@ import {
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 
+export interface AnexoSuggestion {
+  nome: string;
+  tipo: string;          // mime (image/jpeg, application/pdf…)
+  tamanho: number;       // bytes do ficheiro (imagem comprimida)
+  dataUrl: string;       // conteúdo em base64 (documento Firestore ≤ 1 MiB)
+}
+
 export interface Suggestion {
   id?: string;
   /** 'problema' = relatório de problema (ticket); 'sugestao' = melhoria pedida. */
@@ -21,6 +28,29 @@ export interface Suggestion {
   createdAt: number;
   status: 'novo' | 'visto' | 'feito';
   origem: 'cloud' | 'local';
+  anexos?: AnexoSuggestion[];
+}
+
+const MAX_ANEXOS = 3;
+const MAX_ANEXO_CHARS = 820_000;
+const MAX_TOTAL_ANEXOS_CHARS = 800_000;
+
+function saneAnxos(anexos?: AnexoSuggestion[]): AnexoSuggestion[] | undefined {
+  if (!anexos?.length) return undefined;
+  const out: AnexoSuggestion[] = [];
+  let total = 0;
+  for (const a of anexos.slice(0, MAX_ANEXOS)) {
+    if (!a?.dataUrl || a.dataUrl.length > MAX_ANEXO_CHARS) continue;
+    if (total + a.dataUrl.length > MAX_TOTAL_ANEXOS_CHARS) continue;
+    total += a.dataUrl.length;
+    out.push({
+      nome: String(a.nome || 'anexo').slice(0, 120),
+      tipo: String(a.tipo || '').slice(0, 60),
+      tamanho: typeof a.tamanho === 'number' && a.tamanho > 0 ? Math.round(a.tamanho) : a.dataUrl.length,
+      dataUrl: a.dataUrl,
+    });
+  }
+  return out.length ? out : undefined;
 }
 
 const LOCAL_KEY = 'estudo360:ai_suggestions_queue';
@@ -44,8 +74,9 @@ function saveLocalQueue(list: Suggestion[]) {
 
 /** Regista uma sugestão. Devolve true se foi para a cloud, false se ficou local. */
 export async function registerSuggestion(input: {
-  title: string; detail: string; area?: string; autor?: string; vista?: string; tipo?: 'sugestao' | 'problema';
+  title: string; detail: string; area?: string; autor?: string; vista?: string; tipo?: 'sugestao' | 'problema'; anexos?: AnexoSuggestion[];
 }): Promise<{ cloud: boolean }> {
+  const anexos = saneAnxos(input.anexos);
   const base: Suggestion = {
     tipo: input.tipo ?? 'sugestao',
     title: input.title.slice(0, 200),
@@ -56,6 +87,7 @@ export async function registerSuggestion(input: {
     createdAt: Date.now(),
     status: 'novo',
     origem: 'cloud',
+    ...(anexos ? { anexos } : {}),
   };
 
   try {
@@ -66,6 +98,7 @@ export async function registerSuggestion(input: {
     if (base.area) doc.area = base.area;
     if (base.autor) doc.autor = base.autor;
     if (base.vista) doc.vista = base.vista;
+    if (anexos) doc.anexos = anexos;
     await addDoc(collection(db, 'ai_suggestions'), doc);
     return { cloud: true };
   } catch {
@@ -102,6 +135,7 @@ export async function listSuggestions(): Promise<{ items: Suggestion[]; cloudOk:
         createdAt: typeof data.createdAt === 'number' ? data.createdAt : 0,
         status: (data.status as Suggestion['status']) ?? 'novo',
         origem: 'cloud' as const,
+        anexos: Array.isArray(data.anexos) ? saneAnxos(data.anexos as AnexoSuggestion[]) : undefined,
       };
     });
   } catch {
@@ -124,7 +158,7 @@ export async function setSuggestionStatus(id: string, status: Suggestion['status
 /** Regista um relatório de problema (ticket) do chat. Mesmo destino das
  *  sugestões, com tipo='problema' — a equipa lê via GET /api/ai-tickets. */
 export async function registerTicketReport(input: {
-  detail: string; autor?: string; vista?: string; contexto?: string;
+  detail: string; autor?: string; vista?: string; contexto?: string; anexos?: AnexoSuggestion[];
 }): Promise<{ cloud: boolean }> {
   const detail = input.detail.trim();
   const primeiraLinha = detail.split('\n').map((l) => l.trim()).find(Boolean) ?? 'Problema reportado';
@@ -136,5 +170,6 @@ export async function registerTicketReport(input: {
     area: 'problema',
     autor: input.autor,
     vista: input.vista,
+    anexos: input.anexos,
   });
 }

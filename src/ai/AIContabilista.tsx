@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect, useCallback, useImperativeHandle } from 'react';
-import { X, Trash2, ChevronLeft, Home, PlayCircle, FileUp, Download, Lightbulb, Check, Bug } from 'lucide-react';
+import { X, Trash2, ChevronLeft, Home, PlayCircle, FileUp, Download, Lightbulb, Check, Bug, Paperclip } from 'lucide-react';
 import { ARVORE, NO_RAIZ, type NoAjuda } from './arvoreAjuda';
-import { registerSuggestion, registerTicketReport } from './suggestions';
+import { registerSuggestion, registerTicketReport, type AnexoSuggestion } from './suggestions';
+import { comprimirImagem, validarFicheiroImagem } from '../lib/cofreImagem';
 import type { FillField } from './actions';
 import { useHideOnScroll } from '../lib/useHideOnScroll';
 import { useAuth } from '../lib/auth';
@@ -51,6 +52,84 @@ function Folha({ no, bridge, onFechar, onReportProblem }: {
   const [enviada, setEnviada] = useState<'cloud' | 'local' | null>(null);
   const [problema, setProblema] = useState('');
   const [problemaEnviado, setProblemaEnviado] = useState<'cloud' | 'local' | null>(null);
+  const [anexos, setAnexos] = useState<AnexoSuggestion[]>([]);
+  const [anexoErro, setAnexoErro] = useState<string | null>(null);
+  const ficheiroRef = useRef<HTMLInputElement | null>(null);
+
+  const escolherFicheiros = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setAnexoErro(null);
+    let lista = [...anexos];
+    for (const file of Array.from(files)) {
+      if (lista.length >= 3) { setAnexoErro('Máximo 3 anexos.'); break; }
+      try {
+        let anexo: AnexoSuggestion;
+        if (file.type.startsWith('image/')) {
+          const erro = validarFicheiroImagem(file);
+          if (erro) throw new Error(erro);
+          const comp = await comprimirImagem(file);
+          let bin = '';
+          for (let i = 0; i < comp.bytes.length; i += 0x8000) bin += String.fromCharCode(...comp.bytes.subarray(i, i + 0x8000));
+          anexo = { nome: file.name, tipo: comp.mime, tamanho: comp.bytes.length, dataUrl: `data:${comp.mime};base64,${btoa(bin)}` };
+        } else if (file.type === 'application/pdf') {
+          if (file.size > 450_000) throw new Error(`“${file.name}” é demasiado grande para anexo (máx. ~450 KB).`);
+          const dataUrl = await new Promise<string>((resolve, reject) => {
+            const r = new FileReader();
+            r.onload = () => resolve(String(r.result));
+            r.onerror = () => reject(new Error('Não consegui ler o ficheiro.'));
+            r.readAsDataURL(file);
+          });
+          anexo = { nome: file.name, tipo: file.type, tamanho: file.size, dataUrl };
+        } else {
+          throw new Error(`“${file.name}”: só imagens ou PDF.`);
+        }
+        const total = lista.reduce((s, a) => s + a.dataUrl.length, 0);
+        if (total + anexo.dataUrl.length > 800_000) { setAnexoErro('Conjunto de anexos demasiado grande. Tira um ou reduz o tamanho.'); continue; }
+        lista = [...lista, anexo];
+      } catch (e) {
+        setAnexoErro(e instanceof Error ? e.message : 'Não consegui anexar o ficheiro.');
+      }
+    }
+    setAnexos(lista);
+  };
+
+  const blocoAnexos = (
+    <div className="flex flex-col gap-1.5">
+      <input
+        ref={ficheiroRef}
+        type="file"
+        accept="image/*,application/pdf"
+        multiple
+        className="hidden"
+        aria-hidden="true"
+        tabIndex={-1}
+        onChange={(e) => { void escolherFicheiros(e.target.files); e.target.value = ''; }}
+      />
+      {anexos.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {anexos.map((a, i) => (
+            <span key={`${a.nome}-${i}`} className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11.5px] font-[600] text-[#334155] max-w-full">
+              <Paperclip className="w-3 h-3 shrink-0" /> <span className="truncate max-w-[180px]">{a.nome}</span>
+              <button type="button" aria-label={`Remover ${a.nome}`} onClick={() => setAnexos((prev) => prev.filter((_, j) => j !== i))} className="p-0.5 rounded-full hover:bg-slate-200 text-slate-500">
+                <X className="w-3 h-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="flex items-center gap-2 flex-wrap">
+        <button
+          type="button"
+          onClick={() => ficheiroRef.current?.click()}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[9px] text-[11.5px] font-[700] bg-white border border-slate-300 text-[#334155] hover:bg-slate-50 active:scale-[0.97] transition-all"
+        >
+          <Paperclip className="w-3.5 h-3.5" strokeWidth={2.4} /> Anexar print/PDF
+        </button>
+        <span className="text-[10.5px] text-[#94A3B8]">imagem ou PDF · máx. 3</span>
+      </div>
+      {anexoErro && <p className="text-[11.5px] font-[600] text-red-600" role="alert">{anexoErro}</p>}
+    </div>
+  );
   const [pediuProblema, setPediuProblema] = useState<boolean>(() => {
     try { return !!sessionStorage.getItem(PEDIU_PROBLEMA_KEY); } catch { return false; }
   });
@@ -84,16 +163,18 @@ function Folha({ no, bridge, onFechar, onReportProblem }: {
 
   const enviarProblema = async () => {
     const texto = problema.trim();
-    if (!texto) return;
+    if (!texto && !anexos.length) return;
     let contexto = '';
     try { contexto = bridge.getContext?.() ?? ''; } catch { /* contexto opcional */ }
     const res = await registerTicketReport({
-      detail: texto,
+      detail: texto || 'Problema reportado com anexo(s) pelo utilizador.',
       autor: bridge.currentUser,
       vista: bridge.currentView,
       contexto,
+      anexos: anexos.length ? anexos : undefined,
     });
     setProblema('');
+    setAnexos([]);
     setProblemaEnviado(res.cloud ? 'cloud' : 'local');
   };
 
@@ -105,15 +186,17 @@ function Folha({ no, bridge, onFechar, onReportProblem }: {
 
   const enviarSugestao = async () => {
     const texto = sugestao.trim();
-    if (!texto) return;
+    if (!texto && !anexos.length) return;
     const res = await registerSuggestion({
-      title: texto.slice(0, 90),
-      detail: texto,
+      title: (texto || 'Sugestão com anexo(s)').slice(0, 90),
+      detail: texto || 'Sugestão enviada com anexo(s) pelo utilizador.',
       area: 'assistente',
       autor: bridge.currentUser,
       vista: bridge.currentView,
+      anexos: anexos.length ? anexos : undefined,
     });
     setSugestao('');
+    setAnexos([]);
     setEnviada(res.cloud ? 'cloud' : 'local');
   };
 
@@ -182,10 +265,11 @@ function Folha({ no, bridge, onFechar, onReportProblem }: {
               className="resize-none px-3 py-2.5 rounded-[10px] bg-white border border-slate-200 text-[13px] font-[500] text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15 transition-all"
               style={{ fontSize: 16 }}
             />
+            {blocoAnexos}
             <button
               type="button"
               onClick={() => { void enviarSugestao(); }}
-              disabled={!sugestao.trim()}
+              disabled={!sugestao.trim() && !anexos.length}
               className="self-start px-3.5 py-2 rounded-[10px] text-[12.5px] font-[800] text-white disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98] transition-all"
               style={{ background: 'linear-gradient(135deg, var(--accent) 0%, var(--accent-strong) 100%)' }}
             >
@@ -218,10 +302,11 @@ function Folha({ no, bridge, onFechar, onReportProblem }: {
               className="resize-none px-3 py-2.5 rounded-[10px] bg-white border border-slate-200 text-[13px] font-[500] text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15 transition-all"
               style={{ fontSize: 16 }}
             />
+            {blocoAnexos}
             <button
               type="button"
               onClick={() => { void enviarProblema(); }}
-              disabled={!problema.trim()}
+              disabled={!problema.trim() && !anexos.length}
               className="self-start inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] text-[12.5px] font-[800] text-white disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.98] transition-all"
               style={{ background: 'linear-gradient(135deg, var(--accent) 0%, var(--accent-strong) 100%)' }}
             >

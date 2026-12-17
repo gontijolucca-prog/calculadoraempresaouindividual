@@ -316,11 +316,20 @@ service cloud.firestore {
 }
 
 function isValidSuggestion(d) {
-  return d.keys().hasOnly(['title', 'detail', 'area', 'autor', 'vista', 'createdAt', 'status'])
+  return d.keys().hasOnly(['title', 'detail', 'area', 'autor', 'vista', 'createdAt', 'status', 'tipo', 'anexos'])
       && d.title is string && d.title.size() > 0 && d.title.size() < 300
       && d.detail is string && d.detail.size() < 3000
       && d.createdAt is number
       && d.status is string && (d.status == 'novo' || d.status == 'visto' || d.status == 'feito')
+      && (!('tipo' in d) || (d.tipo is string && (d.tipo == 'sugestao' || d.tipo == 'problema')))
+      && (!('anexos' in d) || (d.anexos is list
+          && d.anexos.size() <= 3
+          && d.anexos.forall(a => a is map
+              && a.keys().hasOnly(['nome', 'tipo', 'tamanho', 'dataUrl'])
+              && a.nome is string && a.nome.size() > 0 && a.nome.size() < 200
+              && a.tipo is string && a.tipo.size() < 80
+              && a.tamanho is number && a.tamanho > 0
+              && a.dataUrl is string && a.dataUrl.size() > 0 && a.dataUrl.size() < 820000)))
       && (!('area' in d) || (d.area is string && d.area.size() < 200))
       && (!('autor' in d) || (d.autor is string && d.autor.size() < 200))
       && (!('vista' in d) || (d.vista is string && d.vista.size() < 100));
