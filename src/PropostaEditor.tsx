@@ -438,7 +438,7 @@ export default function PropostaEditor({ deck: initial, office, honorarios, clie
       {/* Modal de publicação */}
       {pubOpen && deck.slug && (
         <div className="no-print fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setPubOpen(false)}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[520px] p-5" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[520px] p-5 max-h-[calc(100dvh-2rem)] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-[16px] font-[800] text-[#0F172A]">Proposta publicada</h3>

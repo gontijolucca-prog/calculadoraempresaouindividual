@@ -183,7 +183,7 @@ export default function TopBarGlobal({ title, subtitle, onGo, onOpenMenu, nav, a
       )}
       {passwordOpen && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm print:hidden" onClick={closePassword}>
-          <div role="dialog" aria-modal="true" aria-label="Alterar password" className="w-full max-w-[430px] rounded-2xl border border-zinc-200 bg-white p-6 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+          <div role="dialog" aria-modal="true" aria-label="Alterar password" className="w-full max-w-[430px] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-6 shadow-2xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-[18px] font-[800] text-[#0F172A]">Alterar password</h2>

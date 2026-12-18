@@ -738,7 +738,7 @@ export default function GabineteEquipa({ role }: { role: GabineteRole }) {
 
       {resetTarget && (
         <div role="dialog" aria-modal="true" aria-label="Repor password" className="fixed inset-0 z-[61] flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" onClick={() => !resetSaving && setResetTarget(null)}>
-          <div className="w-full max-w-[450px] rounded-2xl border bg-white p-6 shadow-xl" onClick={(event) => event.stopPropagation()}>
+          <div className="w-full max-w-[450px] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border bg-white p-6 shadow-xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-center justify-between">
               <h3 className="text-[17px] font-[700] text-[#0F172A]">Repor password</h3>
               <button onClick={() => setResetTarget(null)} disabled={resetSaving} className="rounded-lg p-1 hover:bg-zinc-100"><X className="h-4 w-4" /></button>
@@ -781,7 +781,7 @@ export default function GabineteEquipa({ role }: { role: GabineteRole }) {
 
       {removerTarget && (
         <div role="dialog" aria-modal="true" aria-label="Remover acesso" className="fixed inset-0 z-[62] flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" onClick={() => !removendo && setRemoverTarget(null)}>
-          <div className="w-full max-w-[430px] rounded-2xl border bg-white p-6 shadow-xl" onClick={(event) => event.stopPropagation()}>
+          <div className="w-full max-w-[430px] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border bg-white p-6 shadow-xl" onClick={(event) => event.stopPropagation()}>
             <h3 className="text-[17px] font-[700] text-[#0F172A]">Remover acesso</h3>
             <p className="mt-2 text-[13px] leading-6 text-[#475569]">
               <b>{removerTarget.nome}</b> deixa de conseguir consultar ou alterar este gabinete. O login pode continuar a existir, mas apresenta um aviso de acesso removido.
@@ -799,7 +799,7 @@ export default function GabineteEquipa({ role }: { role: GabineteRole }) {
 
       {credenciais && (
         <div className="fixed inset-0 z-[65] flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
-          <div role="dialog" aria-modal="true" aria-label={credenciais.titulo} className="w-full max-w-[500px] rounded-2xl border bg-white p-6 shadow-2xl">
+          <div role="dialog" aria-modal="true" aria-label={credenciais.titulo} className="w-full max-w-[500px] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border bg-white p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-[18px] font-[700] text-[#0F172A]">{credenciais.titulo}</h3>

@@ -649,7 +649,7 @@ export default function VisaoGeralView({ cliente, contactos, alertas, ocorrencia
       {/* ——— Modais funcionais ——— */}
       {showEditCliente && cliente && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4" onClick={()=>setShowEditCliente(false)}>
-          <div className="w-full max-w-[560px] bg-white rounded-2xl p-6 border shadow-xl space-y-3" onClick={e=>e.stopPropagation()}>
+          <div className="w-full max-w-[560px] max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white rounded-2xl p-6 border shadow-xl space-y-3" onClick={e=>e.stopPropagation()}>
             <div className="flex items-center justify-between"><h3 className="font-semibold">Editar cliente</h3><button onClick={()=>setShowEditCliente(false)} className="p-1 hover:bg-zinc-100 rounded"><X className="w-4 h-4" /></button></div>
             <div className="grid grid-cols-2 gap-3">
               <input value={formCliente.nome||''} onChange={e=>setFormCliente({...formCliente, nome:e.target.value})} required placeholder="Nome *" className="col-span-2 px-3 py-2 rounded-xl border text-sm" />
@@ -744,7 +744,7 @@ export default function VisaoGeralView({ cliente, contactos, alertas, ocorrencia
       )}
       {showAddAlerta && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-40 bg-black/40 flex items-center justify-center p-4" onClick={()=>setShowAddAlerta(false)}>
-          <div className="w-full max-w-[480px] bg-white rounded-2xl p-6 border shadow-xl space-y-3" onClick={e=>e.stopPropagation()}>
+          <div className="w-full max-w-[480px] max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white rounded-2xl p-6 border shadow-xl space-y-3" onClick={e=>e.stopPropagation()}>
             <div className="flex items-center justify-between"><h3 className="font-semibold">Novo alerta</h3><button onClick={()=>setShowAddAlerta(false)} className="p-1 hover:bg-zinc-100 rounded"><X className="w-4 h-4" /></button></div>
             <textarea value={alertaTexto} onChange={e=>setAlertaTexto(e.target.value)} required placeholder="Texto do alerta... *" rows={3} className="w-full px-3 py-2 rounded-xl border text-sm" />
             <label className="block text-[12px] text-zinc-600">Vencimento (opcional — entra nos próximos prazos)
@@ -756,7 +756,7 @@ export default function VisaoGeralView({ cliente, contactos, alertas, ocorrencia
       )}
       {showAddTarefa && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-40 bg-black/40 flex items-center justify-center p-4" onClick={()=>setShowAddTarefa(false)}>
-          <div className="w-full max-w-[480px] bg-white rounded-2xl p-6 border shadow-xl space-y-3" onClick={e=>e.stopPropagation()}>
+          <div className="w-full max-w-[480px] max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white rounded-2xl p-6 border shadow-xl space-y-3" onClick={e=>e.stopPropagation()}>
             <div className="flex items-center justify-between"><h3 className="font-semibold">Nova tarefa</h3><button onClick={()=>setShowAddTarefa(false)} className="p-1 hover:bg-zinc-100 rounded"><X className="w-4 h-4" /></button></div>
             <input value={tarefaTitulo} onChange={e=>setTarefaTitulo(e.target.value)} required placeholder="Título da tarefa *" className="w-full px-3 py-2 rounded-xl border text-sm" />
             <div className="grid grid-cols-2 gap-3">
@@ -774,7 +774,7 @@ export default function VisaoGeralView({ cliente, contactos, alertas, ocorrencia
       )}
       {showAddContacto && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-40 bg-black/40 flex items-center justify-center p-4" onClick={()=>setShowAddContacto(false)}>
-          <div className="w-full max-w-[480px] bg-white rounded-2xl p-6 border shadow-xl space-y-3" onClick={e=>e.stopPropagation()}>
+          <div className="w-full max-w-[480px] max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white rounded-2xl p-6 border shadow-xl space-y-3" onClick={e=>e.stopPropagation()}>
             <div className="flex items-center justify-between"><h3 className="font-semibold">Novo contacto</h3><button onClick={()=>setShowAddContacto(false)} className="p-1 hover:bg-zinc-100 rounded"><X className="w-4 h-4" /></button></div>
             <input value={contactoForm.nome||''} onChange={e=>setContactoForm({...contactoForm, nome:e.target.value})} required placeholder="Nome *" className="w-full px-3 py-2 rounded-xl border text-sm" />
             <div className="grid grid-cols-2 gap-3"><input value={contactoForm.cargo||''} onChange={e=>setContactoForm({...contactoForm, cargo:e.target.value})} placeholder="Cargo" className="px-3 py-2 rounded-xl border text-sm" /><input value={contactoForm.telefone||''} onChange={e=>setContactoForm({...contactoForm, telefone:e.target.value})} required placeholder="Telefone *" className="px-3 py-2 rounded-xl border text-sm" /></div>
@@ -785,7 +785,7 @@ export default function VisaoGeralView({ cliente, contactos, alertas, ocorrencia
       )}
       {showAddDoc && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-40 bg-black/40 flex items-center justify-center p-4" onClick={()=>setShowAddDoc(false)}>
-          <div className="w-full max-w-[480px] bg-white rounded-2xl p-6 border shadow-xl space-y-3" onClick={e=>e.stopPropagation()}>
+          <div className="w-full max-w-[480px] max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white rounded-2xl p-6 border shadow-xl space-y-3" onClick={e=>e.stopPropagation()}>
             <div className="flex items-center justify-between"><h3 className="font-semibold">Novo documento</h3><button onClick={()=>setShowAddDoc(false)} className="p-1 hover:bg-zinc-100 rounded"><X className="w-4 h-4" /></button></div>
             <label className="block text-[12px] font-[600] text-[#475569]">Ficheiro (opcional, até 25 MB)
               <input type="file" onChange={e=>{ const f=e.target.files?.[0]||null; setDocFile(f); if (f && !docNome.trim()) setDocNome(f.name); }} className="mt-1 w-full text-[12px] file:mr-2 file:px-3 file:py-1.5 file:rounded-full file:border-0 file:bg-[#F1F5F9] file:text-[12px] file:font-[600]" />
@@ -797,7 +797,7 @@ export default function VisaoGeralView({ cliente, contactos, alertas, ocorrencia
       )}
       {showAddOcorr && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-40 bg-black/40 flex items-center justify-center p-4" onClick={()=>setShowAddOcorr(false)}>
-          <div className="w-full max-w-[480px] bg-white rounded-2xl p-6 border shadow-xl space-y-3" onClick={e=>e.stopPropagation()}>
+          <div className="w-full max-w-[480px] max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white rounded-2xl p-6 border shadow-xl space-y-3" onClick={e=>e.stopPropagation()}>
             <div className="flex items-center justify-between"><h3 className="font-semibold">Nova ocorrência</h3><button onClick={()=>setShowAddOcorr(false)} className="p-1 hover:bg-zinc-100 rounded"><X className="w-4 h-4" /></button></div>
             <textarea value={ocorrDesc} onChange={e=>setOcorrDesc(e.target.value)} required placeholder="Descrição... *" rows={3} className="w-full px-3 py-2 rounded-xl border text-sm" />
             <div className="flex justify-end gap-2"><button onClick={()=>setShowAddOcorr(false)} className="px-4 py-2 rounded-xl border text-sm">Cancelar</button><button onClick={handleAddOcorr} disabled={!ocorrDesc.trim()} title={ocorrDesc.trim() ? undefined : 'Descreve a ocorrência ( * )'} className="px-4 py-2 rounded-xl bg-[#0F172A] text-white text-sm disabled:opacity-40 disabled:cursor-not-allowed">Adicionar</button></div>
@@ -806,7 +806,7 @@ export default function VisaoGeralView({ cliente, contactos, alertas, ocorrencia
       )}
       {showEditSituacao && cliente && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-40 bg-black/40 flex items-center justify-center p-4" onClick={()=>setShowEditSituacao(false)}>
-          <div className="w-full max-w-[520px] bg-white rounded-2xl p-6 border shadow-xl space-y-3" onClick={e=>e.stopPropagation()}>
+          <div className="w-full max-w-[520px] max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white rounded-2xl p-6 border shadow-xl space-y-3" onClick={e=>e.stopPropagation()}>
             <div className="flex items-center justify-between"><h3 className="font-semibold">Editar situação</h3><button onClick={()=>setShowEditSituacao(false)} className="p-1 hover:bg-zinc-100 rounded"><X className="w-4 h-4" /></button></div>
             <div className="space-y-2">
               {situacaoEdit.map((s, i)=>(
@@ -827,7 +827,7 @@ export default function VisaoGeralView({ cliente, contactos, alertas, ocorrencia
       )}
       {showEditOrient && cliente && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-40 bg-black/40 flex items-center justify-center p-4" onClick={()=>setShowEditOrient(false)}>
-          <div className="w-full max-w-[520px] bg-white rounded-2xl p-6 border shadow-xl space-y-3" onClick={e=>e.stopPropagation()}>
+          <div className="w-full max-w-[520px] max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white rounded-2xl p-6 border shadow-xl space-y-3" onClick={e=>e.stopPropagation()}>
             <div className="flex items-center justify-between"><h3 className="font-semibold">Orientações à equipa</h3><button onClick={()=>setShowEditOrient(false)} className="p-1 hover:bg-zinc-100 rounded"><X className="w-4 h-4" /></button></div>
             <textarea value={orientEdit} onChange={e=>setOrientEdit(e.target.value)} rows={6} className="w-full px-3 py-2 rounded-xl border text-sm" />
             <div className="flex justify-end gap-2"><button onClick={()=>setShowEditOrient(false)} className="px-4 py-2 rounded-xl border text-sm">Cancelar</button><button onClick={async()=>{ await upsertCliente({...cliente, orientacoes: orientEdit, updatedAt: Date.now()}); setShowEditOrient(false); }} className="px-4 py-2 rounded-xl bg-[#0F172A] text-white text-sm">Guardar</button></div>

@@ -53,14 +53,29 @@ function measure(el: HTMLElement): Rect {
   return { top: r.top, left: r.left, width: r.width, height: r.height, right: r.right, bottom: r.bottom };
 }
 
-const TIP_W = 390;
+const TIP_W_MAX = 390;
 
-function tipPos(rect: Rect, vw: number, vh: number) {
-  let x = rect.left + rect.width / 2 - TIP_W / 2;
-  let y = rect.bottom + 14;
-  if (y + 260 > vh) y = rect.top - 260 - 14;
-  x = Math.max(12, Math.min(x, vw - TIP_W - 12));
-  y = Math.max(12, Math.min(y, vh - 270));
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(v, hi));
+}
+
+/**
+ * Posição do tooltip com o TAMANHO REAL medido (largura/altura do DOM).
+ * Antes assumia-se ~260px de altura: com textos de passo mais longos, o
+ * cartão crescia por baixo do limite assumido e o botão Seguinte ficava
+ * fora do ecrã, inacessível (bug reportado na Ficha 360). Agora prefere
+ * abaixo do alvo, depois acima, e por fim encosta ao limite do ecrã —
+ * com max-height + scroll no cartão como última rede.
+ */
+function tipPos(rect: Rect, vw: number, vh: number, tipW: number, tipH: number) {
+  const m = 12;
+  const x = clamp(rect.left + rect.width / 2 - tipW / 2, m, vw - tipW - m);
+  const abaixo = rect.bottom + 14;
+  const acima = rect.top - tipH - 14;
+  let y: number;
+  if (abaixo + tipH <= vh - m) y = abaixo;
+  else if (acima >= m) y = acima;
+  else y = clamp(abaixo, m, vh - tipH - m);
   return { x, y };
 }
 
@@ -81,6 +96,7 @@ export default function GuiaSistema({
   const [rect, setRect] = useState<Rect | null>(null);
   const [ready, setReady] = useState(false);
   const [semAlvo, setSemAlvo] = useState(false); // passo sem alvo → tooltip centrado
+  const [tipSize, setTipSize] = useState({ w: TIP_W_MAX, h: 300 }); // tamanho real medido (estimativa até medir)
   const timers = useRef<number[]>([]);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const prevFocus = useRef<HTMLElement | null>(null);
@@ -171,6 +187,17 @@ export default function GuiaSistema({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [passo, tourView]);
 
+  // Mede o tamanho REAL do tooltip renderizado (a largura encolhe em ecrãs
+  // estreitos e a altura muda com o texto) — o clamp usa estes números.
+  useEffect(() => {
+    if (!ready || !tooltipRef.current) return;
+    const w = tooltipRef.current.offsetWidth;
+    const h = tooltipRef.current.offsetHeight;
+    if (w > 0 && h > 0) {
+      setTipSize((prev) => (Math.abs(prev.w - w) > 1 || Math.abs(prev.h - h) > 1 ? { w, h } : prev));
+    }
+  }, [ready, passo, rect, semAlvo]);
+
   // Reposiciona em scroll/resize
   useEffect(() => {
     if (!ready || !guia || !tourView) return;
@@ -230,8 +257,8 @@ export default function GuiaSistema({
     ? undefined
     : `radial-gradient(circle ${R}px at ${cx}px ${cy}px, transparent 0px, transparent ${R}px, black ${R + 70}px)`;
   const tip = semAlvo
-    ? { x: Math.max(12, Math.min(vw / 2 - TIP_W / 2, vw - TIP_W - 12)), y: Math.max(12, Math.min(vh / 2 - 110, vh - 230)) }
-    : tipPos(rect, vw, vh);
+    ? { x: clamp(vw / 2 - tipSize.w / 2, 12, vw - tipSize.w - 12), y: clamp(vh / 2 - tipSize.h / 2, 12, vh - tipSize.h - 12) }
+    : tipPos(rect, vw, vh, tipSize.w, tipSize.h);
 
   return (
     <>
@@ -249,14 +276,16 @@ export default function GuiaSistema({
       )}
       <div
         ref={tooltipRef}
+        data-global-tip-ignore="true"
         role="dialog"
         aria-modal="true"
         aria-labelledby="guia-titulo"
         aria-describedby="guia-corpo"
         tabIndex={-1}
-        className="fixed z-[99] w-[390px] max-w-[calc(100vw-24px)] rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 outline-none"
+        className="fixed z-[99] flex w-[390px] max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] flex-col overflow-hidden rounded-2xl bg-white border border-slate-200 shadow-2xl outline-none"
         style={{ left: tip.x, top: tip.y }}
       >
+        <div className="min-h-0 overflow-y-auto px-5 pt-5">
         <div className="flex items-center justify-between">
           <span id="guia-titulo" className="text-[12px] font-[800] uppercase tracking-[0.5px] text-[#0456C0]">Guia · {guia.titulo}</span>
           <span className="text-[12.5px] font-[700] text-slate-500" aria-label={`Passo ${passo + 1} de ${total}`}>
@@ -270,7 +299,8 @@ export default function GuiaSistema({
             → Agora experimenta: {guia.acao}
           </p>
         )}
-        <div className="mt-4 flex items-center gap-1.5">
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5 border-t border-slate-100 px-5 pb-5 pt-3">
           <button type="button" onClick={() => setPasso((p) => Math.max(0, p - 1))} disabled={passo === 0}
             className="inline-flex items-center gap-1 rounded-[10px] border border-slate-200 text-slate-600 text-[13px] font-[700] px-3 py-2 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent)] transition-all">
             <ChevronLeft className="w-4 h-4" /> Anterior

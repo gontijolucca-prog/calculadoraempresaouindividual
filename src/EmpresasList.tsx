@@ -328,7 +328,7 @@ export default function EmpresasList({ onNavigate, onSelect, onNovaEmpresaManual
             onClick={() => setShowNovaModal(false)}
             className="absolute inset-0 bg-black/50 backdrop-blur-sm cursor-default"
           />
-          <div className="relative bg-white rounded-[22px] shadow-2xl max-w-xl w-full overflow-hidden">
+          <div className="relative bg-white rounded-[22px] shadow-2xl max-w-xl w-full max-h-[calc(100dvh-3rem)] overflow-y-auto">
             <div className="h-1.5 bg-gradient-to-r from-[var(--accent)] to-[#00C2FF] w-full" />
             <div className="p-7">
               <div className="flex items-start justify-between mb-1">
@@ -438,7 +438,7 @@ export default function EmpresasList({ onNavigate, onSelect, onNovaEmpresaManual
             onClick={() => { if (lote.fase === 'fim') setLote(null); }}
             className="absolute inset-0 bg-black/50 backdrop-blur-sm cursor-default"
           />
-          <div className="relative bg-white rounded-[22px] shadow-2xl max-w-lg w-full overflow-hidden">
+          <div className="relative bg-white rounded-[22px] shadow-2xl max-w-lg w-full max-h-[calc(100dvh-3rem)] overflow-y-auto">
             <div className="h-1.5 bg-gradient-to-r from-[var(--accent)] to-[#00C2FF] w-full" />
             <div className="p-7">
               <h2 id="lote-saft-title" className="text-[22px] font-[800] text-[#0B1D2D] leading-tight mb-1">
@@ -825,7 +825,7 @@ function DeleteConfirmModal({ name, onConfirm, onCancel }: { name: string; onCon
         onClick={onCancel}
         className="absolute inset-0 bg-black/50 backdrop-blur-sm cursor-default"
       />
-      <div className="relative bg-white rounded-[20px] shadow-2xl max-w-md w-full p-6">
+      <div className="relative bg-white rounded-[20px] shadow-2xl max-w-md w-full p-6 max-h-[calc(100dvh-3rem)] overflow-y-auto">
         <h2 id="delete-titulo" className="text-[18px] font-[800] text-[#0B1D2D] mb-2">
           Eliminar {name}?
         </h2>

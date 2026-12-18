@@ -4,7 +4,7 @@ import { TOAST_EVENT, type ToastKind, type ToastPayload } from '../lib/toast';
 
 interface Item { id: number; msg: string; kind: ToastKind }
 
-/** Mostra os toasts globais (canto inferior direito, 3 no máximo). */
+/** Mostra os toasts globais (por cima do botão flutuante de ajuda, 3 no máximo). */
 export function ToastHost() {
   const [items, setItems] = useState<Item[]>([]);
   const seq = useRef(0);
@@ -24,7 +24,7 @@ export function ToastHost() {
   if (items.length === 0) return null;
 
   return (
-    <div aria-live="polite" aria-atomic="false" className="fixed bottom-4 right-4 z-[90] flex flex-col gap-2 pointer-events-none">
+    <div aria-live="polite" aria-atomic="false" className="fixed bottom-24 right-4 z-[90] flex max-w-[calc(100vw-2rem)] flex-col items-end gap-2 pointer-events-none">
       {items.map(it => (
         <div
           key={it.id}
@@ -38,7 +38,7 @@ export function ToastHost() {
           {it.kind === 'erro' ? <AlertTriangle className="w-4 h-4 shrink-0" />
             : it.kind === 'info' ? <Info className="w-4 h-4 shrink-0" />
               : <CheckCircle2 className="w-4 h-4 shrink-0" />}
-          <span className="max-w-[420px]">{it.msg}</span>
+          <span className="min-w-0 max-w-[420px] break-words">{it.msg}</span>
         </div>
       ))}
     </div>

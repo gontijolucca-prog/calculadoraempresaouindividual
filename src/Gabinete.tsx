@@ -769,7 +769,7 @@ function TarefasView({ tarefas, clientes, obrigacoes, activeEmpresaId, activeEmp
 
       {showNew && (
         <div className="fixed inset-0 z-30 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4" onClick={()=>setShowNew(false)}>
-          <div className="w-full max-w-[560px] bg-white rounded-2xl p-6 border border-zinc-200 shadow-xl" onClick={e=>e.stopPropagation()}>
+          <div className="w-full max-w-[560px] max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white rounded-2xl p-6 border border-zinc-200 shadow-xl" onClick={e=>e.stopPropagation()}>
             <h3 className="font-semibold">{form.id ? 'Editar tarefa' : 'Nova tarefa'}</h3>
             <p className="text-sm text-zinc-500">Preenche os campos. Fica guardada no gabinete e aparece na lista.</p>
             <div className="grid grid-cols-1 gap-3 mt-4">
@@ -1829,7 +1829,7 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
       )}
       {passModal && (
         <div role="dialog" aria-modal="true" aria-label="Desbloquear cofre" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setPassModal(false)}>
-          <div onClick={e => e.stopPropagation()} className="bg-white rounded-2xl p-6 w-full max-w-sm">
+          <div onClick={e => e.stopPropagation()} className="bg-white rounded-2xl p-6 w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto">
             <h3 className="font-semibold">{passTarget === 'password' ? 'Desbloquear cofre' : 'Desbloquear imagem'}</h3>
             <p className="text-xs text-zinc-600 mt-1">Sem esta passphrase ninguém lê. Se a perder, perde o cofre.</p>
             <input

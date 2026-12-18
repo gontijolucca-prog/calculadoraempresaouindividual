@@ -771,7 +771,7 @@ export default function AIContabilista({ ref, bridge, liftBottom = false }: {
         <div
           role="alertdialog"
           aria-label="Está tudo a correr bem?"
-          className="no-print fixed z-[92] left-4 right-4 sm:right-auto sm:left-6 sm:w-[360px] bottom-24 lg:bottom-20 bg-white rounded-[18px] border border-slate-200 shadow-[0_18px_50px_-12px_rgba(11,29,45,0.35)] p-4"
+          className="no-print fixed z-[92] left-4 right-4 sm:right-auto sm:left-6 sm:w-[360px] bottom-24 lg:bottom-20 max-h-[calc(100dvh-108px)] overflow-y-auto bg-white rounded-[18px] border border-slate-200 shadow-[0_18px_50px_-12px_rgba(11,29,45,0.35)] p-4"
         >
           <button
             type="button"

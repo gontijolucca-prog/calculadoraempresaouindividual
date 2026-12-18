@@ -35,7 +35,7 @@ export function UpdateNotification({
         onClick={onDismiss}
         className="absolute inset-0 bg-[#0B1D2D]/45 backdrop-blur-[2px] cursor-default"
       />
-      <div className="relative w-full max-w-sm rounded-[20px] border border-[var(--accent)]/40 bg-white p-6 shadow-2xl text-center">
+      <div className="relative w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-[20px] border border-[var(--accent)]/40 bg-white p-6 shadow-2xl text-center">
         <button
           type="button"
           onClick={onDismiss}
