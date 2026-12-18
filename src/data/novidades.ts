@@ -85,6 +85,14 @@ export const NOVIDADES: VersaoNovidades[] = [
           'O aviso aparece ao centro do ecrã, com um botão Atualizar agora. A página só recarrega quando carregas no botão.',
         tipo: 'melhoria',
       },
+      {
+        titulo: 'Atualizar agora volta mesmo a carregar a página',
+        antes:
+          'O botão Atualizar agora não respondia: recarregar para o mesmo endereço não fazia nada e ficavas preso na versão antiga.',
+        agora:
+          'O botão força um carregamento novo com cache limpo e a página entra na versão mais recente. O aviso aparece por cima de tudo e mostra “A atualizar…”.',
+        tipo: 'correcao',
+      },
     ],
   },
   {
