@@ -743,7 +743,7 @@ export default function AIContabilista({ ref, bridge, liftBottom = false }: {
 
             {/* Navegação — sem caixa de texto: o caminho faz-se por escolhas */}
             <div className="shrink-0 border-t border-slate-200 bg-white px-3 py-2.5">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={voltar}
