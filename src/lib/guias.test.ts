@@ -43,7 +43,8 @@ for (const v of VIEWS) {
   check(`[${v}] título não vazio`, !!g?.titulo?.trim());
   check(`[${v}] intro não vazia`, !!g?.intro?.trim());
   check(`[${v}] tem "próxima ação" (acao)`, !!g?.acao?.trim());
-  check(`[${v}] ≤7 passos no total (intro+passos)`, (g?.passos.length ?? 0) + 1 <= 7);
+  // Tutoriais completos (pedido do Lucca): até 12 passos por página, não só destaques.
+  check(`[${v}] ≤13 passos no total (intro+passos)`, (g?.passos.length ?? 0) + 1 <= 13);
   check(`[${v}] tem ≥2 passos (tem ${g?.passos.length})`, (g?.passos.length ?? 0) >= 2);
   g?.passos.forEach((p, i) => {
     check(`[${v}] passo ${i + 1} tem título`, !!p.titulo?.trim());
