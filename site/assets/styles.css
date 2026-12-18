@@ -62,6 +62,7 @@
 /* ── Base ─────────────────────────────────────────────────────── */
 *, *::before, *::after { box-sizing: border-box; }
 html, body { height: 100%; }
+html { -webkit-tap-highlight-color: rgba(21, 39, 30, .08); }
 body {
   margin: 0;
   font-family: var(--sans);
@@ -1335,8 +1336,13 @@ button { cursor: pointer; touch-action: manipulation; }
   .empty-card h2 { font-size: 31px; }
   .empty-card p { font-size: 12.5px; margin-bottom: 14px; }
   .toasts { left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); }
+  /* com o editor aberto, os avisos passam para o topo para não tapar os botões do rodapé */
+  .app.is-panel-open .toasts { bottom: auto; top: calc(88px + env(safe-area-inset-top)); }
   .drop-box { margin: 0 16px; padding: 28px 26px; }
   .route-notes, .modal-input { font-size: 16px; }
+}
+@media (max-width: 520px) {
+  .brand-badge { display: none; }
 }
 @media (max-width: 400px) {
   .basemap-btn { padding: 6px 7px; font-size: 10px; }
