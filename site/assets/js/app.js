@@ -7,6 +7,7 @@
   const Geo = window.Geo;
   const GPX = window.GPX;
   const Elevation = window.Elevation;
+  const Routing = window.Routing;
 
   const STORAGE_KEY = 'trilho.v1';
   const MAX_HISTORY = 80;
@@ -17,7 +18,16 @@
     draw: 'Clica no mapa para acrescentar pontos ao fim da rota. Arrasta o mapa para navegar; Ctrl+Z anula.',
     edit: 'Arrastra os pontos para os mover. Clica num ponto «+» para inserir um vértice. Seleciona um ponto e carrega em Delete para o apagar.',
     free: 'Prime e arrasta sobre o mapa para desenhar um troço à mão. Para mover o mapa, muda para Editar ou Desenhar.',
-    mark: 'Clica no mapa para colocares um marco (água, combustível, campismo…). Clica num marco existente para o editares.'
+    mark: 'Clica no mapa para colocares um marco (água, combustível, campismo…). Clica num marco existente para o editares.',
+    route: 'Clica no mapa para marcares A, B, C… A rota é traçada pelas estradas e caminhos entre os pontos. Arrasta um ponto para o mover e traçar outra vez.'
+  };
+
+  const ROUTE_MODE_KEYS = ['offroad', 'mixed', 'paved', 'fast'];
+  const ROUTE_MODE_HELP = {
+    offroad: 'Usa trilhos, caminhos de terra e estradas pequenas — ideal para off-road. Alguns caminhos podem ser estreitos ou não existirem no mapa.',
+    mixed: 'Prefere o caminho mais curto e usa terra quando encurta a rota, mas evita trilhos desnecessários.',
+    paved: 'Evita caminhos de terra. Usa estradas alcatroadas, preferindo as secundárias às autoestradas.',
+    fast: 'Usa estradas principais e autoestradas sempre que existirem. Rede de segurança quando o destino é longe.'
   };
 
   /* ── Ícones e tipos de marco ──────────────────────────────────── */
@@ -78,6 +88,8 @@
     notes: '',
     points: [],       // [{lat, lon, ele}]
     waypoints: [],    // [{id, lat, lon, name, type}]
+    routePoints: [],  // [{id, lat, lon}] pontos A, B, C… da rota automática
+    routeMode: 'offroad',
     tool: 'draw',
     basemap: 'sat',
     selected: null    // índice do vértice selecionado (modo Editar)
@@ -90,6 +102,10 @@
   let currentBaseKey = null;
   let routeGroup = null;
   let waypointGroup = null;
+  let routePinsGroup = null;
+  let routeBusy = false;
+  let routeQueued = false;
+  let routeRequestSeq = 0;
   let casingLine = null;
   let routeLine = null;
   let vertexMarkers = [];
@@ -354,7 +370,9 @@
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         v: 1, name: state.name, notes: state.notes,
-        points: state.points, waypoints: state.waypoints, basemap: state.basemap
+        points: state.points, waypoints: state.waypoints,
+        routePoints: state.routePoints, routeMode: state.routeMode,
+        basemap: state.basemap
       }));
     } catch (e) { /* armazenamento indisponível */ }
   }
@@ -369,7 +387,7 @@
   }
 
   function sanitizeStored(data) {
-    const out = { name: '', notes: '', points: [], waypoints: [], basemap: 'sat' };
+    const out = { name: '', notes: '', points: [], waypoints: [], routePoints: [], routeMode: 'offroad', basemap: 'sat' };
     if (!data) return out;
     if (typeof data.name === 'string') out.name = data.name.slice(0, 80);
     if (typeof data.notes === 'string') out.notes = data.notes.slice(0, 400);
@@ -399,6 +417,19 @@
         });
       }
     }
+    if (Array.isArray(data.routePoints)) {
+      for (let i = 0; i < data.routePoints.length && i < 30; i++) {
+        const rp = data.routePoints[i];
+        if (!rp) continue;
+        const lat = Number(rp.lat), lon = Number(rp.lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+        out.routePoints.push({
+          id: (typeof rp.id === 'string' && rp.id) ? rp.id : uid(),
+          lat: lat, lon: lon
+        });
+      }
+    }
+    if (ROUTE_MODE_KEYS.indexOf(data.routeMode) !== -1) out.routeMode = data.routeMode;
     if (data.basemap === 'sat' || data.basemap === 'topo' || data.basemap === 'map') out.basemap = data.basemap;
     return out;
   }
@@ -467,6 +498,7 @@
 
     routeGroup = L.layerGroup().addTo(map);
     waypointGroup = L.layerGroup().addTo(map);
+    routePinsGroup = L.layerGroup().addTo(map);
 
     baseLayers = {};
     Object.keys(BASE_DEFS).forEach(function (key) {
@@ -580,7 +612,7 @@
       lineCap: 'round', lineJoin: 'round', interactive: false, className: 'route-line'
     }).addTo(routeGroup);
 
-    if (state.tool === 'free') return; // durante o traço à mão o mapa fica limpo
+    if (state.tool === 'free' || state.tool === 'route') return; // sem vértices na mão livre / rota automática
 
     const edit = state.tool === 'edit';
     // Em ecrãs de toque os vértices e os «+» têm uma área de toque maior (30 px).
@@ -826,6 +858,7 @@
     dom.btnRedo.disabled = history.future.length === 0;
     dom.btnReverse.disabled = state.points.length < 2;
     const nothing = state.points.length === 0 && state.waypoints.length === 0 &&
+      state.routePoints.length === 0 &&
       state.name.trim() === '' && state.notes.trim() === '';
     dom.btnClear.disabled = nothing;
   }
@@ -846,7 +879,7 @@
   }
 
   function updateEmptyState() {
-    const empty = state.points.length === 0 && state.waypoints.length === 0;
+    const empty = state.points.length === 0 && state.waypoints.length === 0 && state.routePoints.length === 0;
     dom.emptyCard.hidden = !(empty && !emptyDismissed);
   }
 
@@ -857,10 +890,211 @@
   function afterMutation() {
     renderRoute();
     renderWaypoints();
+    renderRoutePoints();
+    updateRouteUI();
     updateSelectionUI();
     updateMetrics();
     updateEmptyState();
     persist();
+  }
+
+  /* ── Rota automática ──────────────────────────────────────────── */
+
+  function routePointLabel(i) {
+    return i >= 0 && i < 26 ? String.fromCharCode(65 + i) : String(i + 1);
+  }
+
+  function routeModeLabel() {
+    const def = Routing && Routing.MODES ? Routing.MODES[state.routeMode] : null;
+    return def ? def.label : state.routeMode;
+  }
+
+  function setRouteStatus(message) {
+    if (dom.routeStatus) dom.routeStatus.textContent = message || '';
+  }
+
+  function renderRoutePoints() {
+    if (!routePinsGroup) return;
+    routePinsGroup.clearLayers();
+    if (state.tool !== 'route') return;
+    const hit = isCoarse() ? 34 : 30;
+    state.routePoints.forEach(function (p, i) {
+      const label = routePointLabel(i);
+      const cls = i === 0 ? ' is-start' : (i === state.routePoints.length - 1 ? ' is-end' : '');
+      const icon = L.divIcon({
+        className: 'route-pin-wrap',
+        html: '<span class="route-pin' + cls + '">' + label + '</span>',
+        iconSize: [hit, hit],
+        iconAnchor: [hit / 2, hit / 2]
+      });
+      const marker = L.marker([p.lat, p.lon], {
+        icon: icon, pane: 'routeHandles', draggable: true, interactive: true,
+        keyboard: true, bubblingMouseEvents: false, autoPan: false,
+        zIndexOffset: 800
+      });
+      marker.on('drag', function (ev) {
+        const ll = ev.target.getLatLng();
+        p.lat = Geo.round6(ll.lat);
+        p.lon = Geo.round6(Geo.normalizeLon(ll.lng));
+      });
+      marker.on('dragend', function (ev) {
+        const ll = ev.target.getLatLng();
+        p.lat = Geo.round6(ll.lat);
+        p.lon = Geo.round6(Geo.normalizeLon(ll.lng));
+        renderRoutePoints();
+        updateRouteUI();
+        persist();
+        if (state.routePoints.length >= 2) scheduleRouteTrace();
+      });
+      marker.on('contextmenu', function (ev) {
+        if (ev.originalEvent) ev.originalEvent.preventDefault();
+        removeRoutePoint(i);
+      });
+      marker.addTo(routePinsGroup);
+      const el = marker.getElement();
+      if (el) el.setAttribute('aria-label', 'Ponto ' + label + ' da rota (' + Geo.formatPair(p.lat, p.lon) + ')');
+    });
+  }
+
+  function updateRouteUI() {
+    if (!dom.routePanel) return;
+    const show = state.tool === 'route' || state.routePoints.length > 0;
+    dom.routePanel.hidden = !show;
+    if (!show) return;
+    dom.routeMode.value = state.routeMode;
+    dom.routeModeHelp.textContent = ROUTE_MODE_HELP[state.routeMode] || '';
+    const pts = state.routePoints;
+    dom.routePointsList.innerHTML = pts.map(function (p, i) {
+      const cls = i === 0 ? ' is-start' : (i === pts.length - 1 ? ' is-end' : '');
+      return '<li class="route-point">' +
+        '<span class="pin-letter' + cls + '">' + routePointLabel(i) + '</span>' +
+        '<span class="route-point-coords">' + Geo.formatPair(p.lat, p.lon) + '</span>' +
+        '<button type="button" class="pin-remove" data-remove-route-point="' + i + '" aria-label="Remover ponto ' + routePointLabel(i) + '" title="Remover ponto ' + routePointLabel(i) + '">×</button>' +
+        '</li>';
+    }).join('');
+    dom.routePointsEmpty.hidden = pts.length > 0;
+    dom.btnClearRoutePoints.hidden = pts.length === 0;
+    dom.btnTraceRoute.disabled = routeBusy || pts.length < 2;
+  }
+
+  function addRoutePoint(lat, lon) {
+    if (state.routePoints.length >= Routing.MAX_POINTS) {
+      toast('Máximo de ' + Routing.MAX_POINTS + ' pontos de rota.', 'error', 3600);
+      return false;
+    }
+    const p = {
+      id: uid(),
+      lat: Geo.round6(Math.max(-85, Math.min(85, lat))),
+      lon: Geo.round6(Geo.normalizeLon(lon))
+    };
+    const last = state.routePoints[state.routePoints.length - 1];
+    if (last && Geo.haversine(last, p) < 2) return false;
+    state.routePoints.push(p);
+    renderRoutePoints();
+    updateRouteUI();
+    persist();
+    updateEmptyState();
+    updateActionStates();
+    if (state.routePoints.length === 1) {
+      setRouteStatus('Ponto A marcado. Clica no mapa para marcar B.');
+    } else {
+      scheduleRouteTrace();
+    }
+    return true;
+  }
+
+  function removeRoutePoint(i) {
+    if (!state.routePoints[i]) return;
+    state.routePoints.splice(i, 1);
+    renderRoutePoints();
+    updateRouteUI();
+    persist();
+    updateEmptyState();
+    updateActionStates();
+    if (state.routePoints.length >= 2) {
+      scheduleRouteTrace();
+    } else {
+      routeRequestSeq++;
+      routeQueued = false;
+      setRouteStatus(state.routePoints.length === 1 ? 'Só falta outro ponto para traçar a rota.' : 'Pontos de rota apagados.');
+    }
+  }
+
+  function clearRoutePoints() {
+    if (!state.routePoints.length) return;
+    routeRequestSeq++;
+    routeQueued = false;
+    state.routePoints = [];
+    renderRoutePoints();
+    updateRouteUI();
+    setRouteStatus('Pontos de rota limpos. A rota desenhada mantém-se.');
+    persist();
+    updateEmptyState();
+    updateActionStates();
+  }
+
+  function scheduleRouteTrace() {
+    if (state.routePoints.length < 2) return;
+    if (routeBusy) {
+      routeRequestSeq++; // invalida o pedido em curso
+      routeQueued = true;
+      updateRouteUI();
+      return;
+    }
+    traceRoute();
+  }
+
+  async function traceRoute() {
+    if (routeBusy) { routeQueued = true; return; }
+    if (!Routing) {
+      toast('O módulo de rotas não carregou. Recarrega a página.', 'error', 5000);
+      return;
+    }
+    if (state.routePoints.length < 2) return;
+    const seq = ++routeRequestSeq;
+    const before = snapshot();
+    const pts = state.routePoints.map(function (p) { return { lat: p.lat, lon: p.lon }; });
+    const mode = state.routeMode;
+    routeBusy = true;
+    setRouteStatus('A traçar entre ' + routePointLabel(0) + ' e ' + routePointLabel(pts.length - 1) + ' (' + routeModeLabel().toLowerCase() + ')…');
+    updateRouteUI();
+    try {
+      const raw = await Routing.lookup(pts, mode);
+      if (seq !== routeRequestSeq) return;
+      const prep = Geo.simplifyForEditing(raw, EDIT_POINT_LIMIT);
+      const newPoints = prep.points.map(function (p) {
+        return {
+          lat: Geo.round6(p.lat),
+          lon: Geo.round6(Geo.normalizeLon(p.lon)),
+          ele: (typeof p.ele === 'number' && Number.isFinite(p.ele)) ? p.ele : null
+        };
+      });
+      if (newPoints.length < 2) throw new Error('Não foi possível traçar caminho entre estes pontos.');
+      if (JSON.stringify(newPoints) !== JSON.stringify(state.points)) {
+        pushUndo(before);
+        state.points = newPoints;
+        state.selected = null;
+      }
+      afterMutation();
+      const bounds = L.latLngBounds(newPoints.map(function (p) { return [p.lat, p.lon]; }));
+      if (bounds.isValid() && !map.getBounds().contains(bounds)) fitToContent();
+      const dist = Geo.formatDistance(Geo.totalDistance(state.points));
+      setRouteStatus('Rota traçada · ' + dist + ' · ' + plural(state.points.length, 'ponto', 'pontos') + ' (' + routeModeLabel().toLowerCase() + ').');
+      toast('Rota traçada pelas estradas/caminhos · ' + dist, 'success', 3800);
+    } catch (err) {
+      if (seq !== routeRequestSeq) return;
+      const msg = (err && err.message) || 'Não foi possível traçar a rota.';
+      setRouteStatus(msg);
+      toast(msg, 'error', 6400);
+    } finally {
+      const stale = seq !== routeRequestSeq;
+      routeBusy = false;
+      updateRouteUI();
+      if (!stale && routeQueued) {
+        routeQueued = false;
+        if (state.routePoints.length >= 2) traceRoute();
+      }
+    }
   }
 
   /* ── Ferramentas e edição ─────────────────────────────────────── */
@@ -879,13 +1113,17 @@
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     renderRoute();
+    renderRoutePoints();
+    updateRouteUI();
     updateSelectionUI();
     updateHint();
   }
 
   function onMapClick(e) {
     if (!dom.modal || dom.modal.open) return;
-    if (state.tool === 'draw') {
+    if (state.tool === 'route') {
+      addRoutePoint(e.latlng.lat, e.latlng.lng);
+    } else if (state.tool === 'draw') {
       const lat = Geo.round6(Math.max(-85, Math.min(85, e.latlng.lat)));
       const lon = Geo.round6(Geo.normalizeLon(e.latlng.lng));
       const last = state.points[state.points.length - 1];
@@ -931,6 +1169,7 @@
     if (state.points.length < 2) return;
     pushUndo(snapshot());
     state.points.reverse();
+    if (state.routePoints.length >= 2) state.routePoints.reverse();
     state.selected = null;
     afterMutation();
     toast('Sentido da rota invertido.', 'info', 2200);
@@ -949,8 +1188,11 @@
     });
     if (!ok) return;
     pushUndo(snapshot());
+    routeRequestSeq++;
+    routeQueued = false;
     state.points = [];
     state.waypoints = [];
+    state.routePoints = [];
     state.name = '';
     state.notes = '';
     state.selected = null;
@@ -1105,7 +1347,8 @@
 
   function fitToContent() {
     const coords = state.points.map(function (p) { return [p.lat, p.lon]; })
-      .concat(state.waypoints.map(function (w) { return [w.lat, w.lon]; }));
+      .concat(state.waypoints.map(function (w) { return [w.lat, w.lon]; }))
+      .concat(state.routePoints.map(function (p) { return [p.lat, p.lon]; }));
     if (!coords.length) return;
     const bounds = L.latLngBounds(coords);
     if (!bounds.isValid()) return;
@@ -1149,8 +1392,11 @@
     const rawName = (track && track.name ? track.name.trim() : '') || parsed.name || base || 'Rota importada';
 
     pushUndo(snapshot());
+    routeRequestSeq++;
+    routeQueued = false;
     state.points = newPoints;
     state.waypoints = newWps;
+    state.routePoints = [];
     state.name = rawName.slice(0, 80);
     state.notes = String((track && track.desc) || parsed.desc || '').trim().slice(0, 400);
     dom.routeName.value = state.name;
@@ -1289,6 +1535,13 @@
     dom.app.classList.add('is-panel-open');
     dom.mobileToggle.setAttribute('aria-expanded', 'true');
     setTimeout(function () { if (dom.app.classList.contains('is-panel-open')) dom.btnClosePanel.focus(); }, 60);
+    if (state.tool === 'route' && dom.panelScroll && dom.routePanel && !dom.routePanel.hidden) {
+      setTimeout(function () {
+        if (!dom.app.classList.contains('is-panel-open')) return;
+        const top = dom.routePanel.offsetTop - dom.panelScroll.offsetTop - 8;
+        dom.panelScroll.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      }, 340);
+    }
   }
 
   function closePanel() {
@@ -1348,6 +1601,21 @@
       if (file) handleFile(file);
     });
     dom.btnElev.addEventListener('click', handleElevation);
+    dom.routeMode.addEventListener('change', function () {
+      state.routeMode = ROUTE_MODE_KEYS.indexOf(dom.routeMode.value) !== -1 ? dom.routeMode.value : 'offroad';
+      dom.routeMode.value = state.routeMode;
+      persist();
+      updateRouteUI();
+      if (state.routePoints.length >= 2) scheduleRouteTrace();
+      else setRouteStatus('Preferência guardada: ' + routeModeLabel().toLowerCase() + '.');
+    });
+    dom.btnTraceRoute.addEventListener('click', function () { traceRoute(); });
+    dom.btnClearRoutePoints.addEventListener('click', clearRoutePoints);
+    dom.routePointsList.addEventListener('click', function (ev) {
+      const btn = ev.target.closest ? ev.target.closest('[data-remove-route-point]') : null;
+      if (!btn) return;
+      removeRoutePoint(parseInt(btn.getAttribute('data-remove-route-point'), 10));
+    });
     dom.ctxDelete.addEventListener('click', function () {
       if (state.selected !== null) deleteVertex(state.selected);
     });
@@ -1414,7 +1682,8 @@
     if (mod && key === 'y') { ev.preventDefault(); redo(); return; }
     if (mod || ev.altKey) return;
 
-    if (key === 'd') { setTool('draw'); }
+    if (key === 'r') { setTool('route'); }
+    else if (key === 'd') { setTool('draw'); }
     else if (key === 'e') { setTool('edit'); }
     else if (key === 'l') { setTool('free'); }
     else if (key === 'w') { setTool('mark'); }
@@ -1422,6 +1691,9 @@
       if (state.tool === 'edit' && state.selected !== null) {
         ev.preventDefault();
         deleteVertex(state.selected);
+      } else if (state.tool === 'route' && state.routePoints.length) {
+        ev.preventDefault();
+        removeRoutePoint(state.routePoints.length - 1);
       }
     } else if (key === 'escape') {
       if (freehand) { cancelFreehand(); return; }
@@ -1438,9 +1710,11 @@
 
   function cacheDom() {
     const ids = [
-      'app', 'sidebar', 'panelScrim', 'btnClosePanel', 'routeName', 'routeNotes',
+      'app', 'sidebar', 'panelScrim', 'panelScroll', 'btnClosePanel', 'routeName', 'routeNotes',
       'statDist', 'statGain', 'statLoss', 'statPts', 'statWps', 'btnElev', 'elevChart',
       'toolHint', 'contextBar', 'ctxLabel', 'ctxCoords', 'ctxDelete',
+      'routePanel', 'routeMode', 'routeModeHelp', 'routePointsList', 'routePointsEmpty',
+      'btnTraceRoute', 'btnClearRoutePoints', 'routeStatus',
       'btnUndo', 'btnRedo', 'btnReverse', 'btnClear', 'btnExport', 'btnImport', 'fileInput',
       'coordPill', 'emptyCard', 'emptyDraw', 'emptyImport', 'dropOverlay',
       'mobileToggle', 'mtDist', 'modal', 'toasts'
@@ -1458,13 +1732,15 @@
     state.notes = stored.notes;
     state.points = stored.points;
     state.waypoints = stored.waypoints;
+    state.routePoints = stored.routePoints;
+    state.routeMode = stored.routeMode;
     dom.routeName.value = state.name;
     dom.routeNotes.value = state.notes;
 
     setBasemap(stored.basemap || 'sat');
     setTool('draw');
     afterMutation();
-    if (state.points.length || state.waypoints.length) fitToContent();
+    if (state.points.length || state.waypoints.length || state.routePoints.length) fitToContent();
   }
 
   function registerOffline() {

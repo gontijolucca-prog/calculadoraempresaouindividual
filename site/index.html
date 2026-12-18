@@ -88,7 +88,34 @@
           </h2>
         </div>
 
-        <div class="tool-grid" role="group" aria-label="Ferramentas de edição">
+        <button type="button" class="tool tool-route" data-tool="route" aria-pressed="false" title="Rota automática (R): marca A, B, C… e o mapa desenha a rota pelas estradas e caminhos">
+          <kbd>R</kbd>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.2" cy="18.8" r="2.3"/><circle cx="18.8" cy="5.2" r="2.3"/><path d="M7.3 17.2C10 14.4 8.4 10.8 11.4 8.8c1.9-1.3 4-1.7 5.5-1.7" stroke-dasharray="3.2 3.2"/></svg>
+          <span class="tool-route-text"><strong>Rota automática</strong><small>Marca A → B; ele desenha pelas estradas/caminhos</small></span>
+        </button>
+
+<div class="route-panel" id="routePanel" hidden>
+          <label class="field-label" for="routeMode">Superfície preferida</label>
+          <select id="routeMode" class="route-select" aria-describedby="routeModeHelp">
+            <option value="offroad">Terra e caminhos (off-road)</option>
+            <option value="mixed">Misto — terra só quando encurta</option>
+            <option value="paved">Só alcatrão (estradas secundárias)</option>
+            <option value="fast">Asfalto rápido (principais/autoestradas)</option>
+          </select>
+          <p class="route-mode-help" id="routeModeHelp"></p>
+          <ol class="route-points" id="routePointsList"></ol>
+          <p class="route-empty" id="routePointsEmpty">Ainda sem pontos. Clica no mapa para marcar <strong>A</strong>.</p>
+          <div class="route-panel-actions">
+            <button type="button" id="btnTraceRoute" class="btn-primary btn-trace" title="Traçar a rota entre os pontos marcados" disabled>
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.2" cy="18.8" r="2.3"/><circle cx="18.8" cy="5.2" r="2.3"/><path d="M7.3 17.2C10 14.4 8.4 10.8 11.4 8.8c1.9-1.3 4-1.7 5.5-1.7" stroke-dasharray="3.2 3.2"/></svg>
+              Traçar rota
+            </button>
+            <button type="button" id="btnClearRoutePoints" class="btn-quiet" title="Limpar os pontos A, B, C… (mantém a rota desenhada)" hidden>Limpar pontos</button>
+          </div>
+          <p class="route-status" id="routeStatus" aria-live="polite"></p>
+        </div>
+
+                <div class="tool-grid" role="group" aria-label="Ferramentas de edição">
           <button type="button" class="tool" data-tool="draw" aria-pressed="true" title="Desenhar (D): clicar no mapa para acrescentar pontos">
             <kbd>D</kbd>
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4.6-1.1L19.1 8.4a2.2 2.2 0 0 0-3.1-3.1L5.5 15.8 4 20z"/><path d="M13.8 6.6l3.1 3.1"/></svg>
@@ -124,7 +151,7 @@
           </button>
         </div>
 
-        <div class="edit-actions">
+                <div class="edit-actions">
           <button type="button" id="btnUndo" class="text-btn" title="Anular (Ctrl+Z)" disabled>
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
             Anular
@@ -177,7 +204,7 @@
     <div class="empty-card" id="emptyCard">
       <span class="eyebrow">Novo traçado</span>
       <h2>Traça a tua rota.<br>Edita onde quiseres.</h2>
-      <p>Desenha pontos no mapa, arrasta-os para ajustar ou importa um GPX e edita o traçado. No fim, exporta para o telemóvel, GPS ou Wikiloc.</p>
+      <p>Marca <strong>A</strong> e <strong>B</strong> e o mapa desenha a rota pelas estradas e caminhos — ou desenha ponto a ponto e edita à vontade. No fim, exporta para o telemóvel, GPS ou Wikiloc.</p>
       <div class="empty-actions">
         <button type="button" id="emptyDraw" class="btn-primary">Desenhar no mapa</button>
         <button type="button" id="emptyImport" class="btn-secondary">Importar GPX</button>
@@ -208,6 +235,7 @@
 <script src="assets/js/geo.js"></script>
 <script src="assets/js/gpx.js"></script>
 <script src="assets/js/elevation.js"></script>
+<script src="assets/js/routing.js"></script>
 <script src="assets/js/app.js"></script>
 </body>
 </html>

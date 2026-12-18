@@ -524,6 +524,18 @@ button { cursor: pointer; touch-action: manipulation; }
 }
 .tool.is-active svg { color: var(--accent); }
 .tool.is-active kbd { color: #c8d2c6; background: rgba(242, 237, 226, .13); }
+.tool-route { width: 100%; margin-bottom: 8px; }
+.tool-route-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.tool-route-text strong { font-size: 12px; line-height: 1.15; }
+.tool-route-text small {
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: .01em;
+  text-transform: none;
+  color: var(--muted);
+  line-height: 1.25;
+}
+.tool-route.is-active .tool-route-text small { color: #c8d2c6; }
 
 .hint {
   display: flex;
@@ -585,6 +597,103 @@ button { cursor: pointer; touch-action: manipulation; }
   transition: background .15s;
 }
 .ctx-delete:hover { background: #f3cbbd; }
+
+/* ── Rota automática (A → B → C…) ─────────────────────────────── */
+.route-panel {
+  margin-top: 8px;
+  padding: 12px;
+  background: var(--card);
+  background-image: radial-gradient(280px 150px at 105% -10%, rgba(238, 98, 54, .10), transparent 68%);
+  border: 1.5px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 0 12px 24px -18px rgba(21, 39, 30, .55);
+  animation: popIn .18s var(--ease) both;
+}
+.route-select {
+  width: 100%;
+  height: 42px;
+  padding: 0 10px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: var(--white);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.route-select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(238, 98, 54, .18); }
+.route-mode-help {
+  margin: 7px 0 10px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.route-points {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.route-point {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px 5px 8px;
+  background: var(--white);
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.pin-letter {
+  flex: 0 0 24px;
+  width: 24px; height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--ink);
+  border: 1.5px solid var(--white);
+  box-shadow: 0 0 0 1px var(--ink);
+  font-weight: 600;
+  font-size: 11px;
+}
+.pin-letter.is-start { background: var(--green-bright); color: var(--white); }
+.pin-letter.is-end { background: var(--ink); color: var(--paper); }
+.route-point-coords { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pin-remove {
+  flex: 0 0 auto;
+  margin-left: auto;
+  width: 28px; height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(179, 55, 26, .28);
+  border-radius: 8px;
+  background: var(--danger-soft);
+  color: #8b2a12;
+  font-size: 14px;
+  line-height: 1;
+}
+.pin-remove:hover { background: #f3cbbd; }
+.route-empty { margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.route-panel-actions { display: flex; gap: 8px; margin-top: 11px; }
+.btn-trace { flex: 1; height: 42px; padding: 0 12px; }
+.btn-trace:disabled { opacity: .45; cursor: default; transform: none; }
+.route-panel-actions .btn-quiet { flex: 0 0 auto; height: 42px; padding: 0 12px; }
+.route-status {
+  margin: 9px 0 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+.route-status:empty { display: none; }
 
 .edit-actions {
   display: flex;
@@ -877,6 +986,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .trilho-map.leaflet-container[data-tool="draw"],
 .trilho-map.leaflet-container[data-tool="free"] { cursor: crosshair; }
 .trilho-map.leaflet-container[data-tool="mark"] { cursor: copy; }
+.trilho-map.leaflet-container[data-tool="route"] { cursor: crosshair; }
 .trilho-map.leaflet-container[data-tool="edit"] { cursor: grab; }
 .trilho-map.leaflet-container[data-tool="edit"].leaflet-dragging { cursor: grabbing; }
 .trilho-map[data-tool="free"] {
@@ -1034,6 +1144,30 @@ button { cursor: pointer; touch-action: manipulation; }
   box-shadow: 0 4px 10px -6px rgba(0, 0, 0, .45);
   pointer-events: none;
 }
+
+/* Pontos A, B, C… da rota automática */
+.route-pin-wrap { background: none; border: none; cursor: grab; }
+.route-pin-wrap:active { cursor: grabbing; }
+.route-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px; height: 28px;
+  margin: 1px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--ink);
+  border: 2.5px solid var(--white);
+  box-shadow: 0 0 0 1.5px var(--ink), 0 5px 10px -3px rgba(0, 0, 0, .55);
+  font-family: var(--mono);
+  font-weight: 600;
+  font-size: 12.5px;
+  line-height: 1;
+  transition: transform .14s var(--ease);
+}
+.route-pin.is-start { background: var(--green-bright); color: var(--white); }
+.route-pin.is-end { background: var(--ink); color: var(--paper); }
+.route-pin-wrap:hover .route-pin { transform: scale(1.14); }
 
 /* ════════════════════════════════════════════════════════════════
    Diálogos
@@ -1244,12 +1378,14 @@ button { cursor: pointer; touch-action: manipulation; }
   .leaflet-touch .leaflet-control-zoom a {
     width: 42px; height: 42px; line-height: 40px; font-size: 22px;
   }
-  .wp-wrap::after {
+  .wp-wrap::after,
+  .route-pin-wrap::after {
     content: '';
     position: absolute;
     inset: -8px;
     border-radius: 14px;
   }
+  .route-select { font-size: 16px; }
   .route-notes, .modal-input { font-size: 16px; }
 }
 

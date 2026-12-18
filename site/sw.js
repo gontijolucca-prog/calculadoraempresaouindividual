@@ -1,10 +1,10 @@
 /* Trilho — service worker.
    Estratégia: rede primeiro para os ficheiros da aplicação (para nunca ficar preso
    numa versão antiga) com recurso à cache quando não há rede. Os mapas e as
-   elevações vêm sempre da internet e não são guardados aqui. */
+   elevações e rotas vêm sempre da internet e não são guardados aqui. */
 'use strict';
 
-const VERSION = 'trilho-shell-v1';
+const VERSION = 'trilho-shell-v2';
 const SHELL = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const SHELL = [
   './assets/js/geo.js',
   './assets/js/gpx.js',
   './assets/js/elevation.js',
+  './assets/js/routing.js',
   './assets/js/app.js',
   './assets/fonts/BarlowCondensed-700.woff2',
   './assets/fonts/BarlowCondensed-800.woff2',
@@ -54,7 +55,7 @@ self.addEventListener('fetch', function (event) {
 
   let url;
   try { url = new URL(req.url); } catch (e) { return; }
-  if (url.origin !== self.location.origin) return; // mosaicos do mapa e elevações: direto à rede
+  if (url.origin !== self.location.origin) return; // mosaicos, elevações e rotas: direto à rede
 
   if (req.mode === 'navigate') {
     event.respondWith(
