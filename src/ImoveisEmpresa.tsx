@@ -32,9 +32,9 @@ interface Props {
 
 export default function ImoveisEmpresa({ initialState, onStateChange, profile }: Props) {
   const s = initialState;
-  const [simulated, setSimulated] = React.useState(false);
   const ready = isSimReady('imoveis', s);
-  React.useEffect(() => { if (!ready) setSimulated(false); }, [ready]);
+
+  const simulated = ready;
   const setState = (u: Partial<ImoveisState>) => onStateChange({ ...s, ...u });
 
   const isEni = profile.tipoEntidade === 'eni';
@@ -299,7 +299,7 @@ export default function ImoveisEmpresa({ initialState, onStateChange, profile }:
   const twoStepInputs = (
     <div className="space-y-[18px]">
           <div>
-            <label className={labelCls}>Valor do Imóvel (€) <Tip>O valor atual do imóvel em euros. Serve para estimar o IMT, Imposto de Selo e o impacto no balanço da empresa.</Tip></label>
+            <label className={labelCls}>Valor do Imóvel (€) <RequiredMark /> <Tip>O valor atual do imóvel em euros. Serve para estimar o IMT, Imposto de Selo e o impacto no balanço da empresa.</Tip></label>
             <input
               type="number"
               min="0"
@@ -388,8 +388,6 @@ export default function ImoveisEmpresa({ initialState, onStateChange, profile }:
       state={s}
       simulated={simulated}
       ready={ready}
-      onSimulate={() => setSimulated(true)}
-      onBack={() => setSimulated(false)}
       inputs={twoStepInputs}
       results={resultsContent}
     />

@@ -345,9 +345,9 @@ export default function PreviSaSimulator({ initialState, onStateChange }: Props 
     setState(prev => ({ ...prev, viaturas: prev.viaturas.filter(v => v.id !== id) }));
 
   const res = calculate(state);
-  const [simulated, setSimulated] = React.useState(false);
   const ready = isSimReady('previsa', state as any);
-  React.useEffect(() => { if (!ready) setSimulated(false); }, [ready]);
+
+  const simulated = ready;
 
 
   const inputClass = 'w-full text-[13px] font-[600] border border-slate-200 rounded-[8px] px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30 focus:border-[var(--accent)]';
@@ -411,7 +411,7 @@ export default function PreviSaSimulator({ initialState, onStateChange }: Props 
                   <input type="checkbox" checked={st.regimeSimplificado} onChange={e => s('regimeSimplificado', e.target.checked)} className="w-4 h-4 accent-[var(--accent)]" />
                   <span className="text-[13px] font-[600] text-[#0F172A]">Regime simplificado de IRC (art. 86.º-A — exclui TA de representação, ajudas de custo, lucros distribuídos, indemnizações e bónus)</span>
                 </label>
-                <NumInput label="Volume de Negócios (€) *" value={st.volumeNegocios} onChange={v => s('volumeNegocios', v)} help="Para PPC/PAC" />
+                <NumInput label="Volume de Negócios (€) *" value={st.volumeNegocios} onChange={v => s('volumeNegocios', v)} help="Obrigatório (volume anual) — ou preenche o 701 — RAI em Rendimentos. Para PPC/PAC." />
                 <div>
                   <label className="block text-[11px] font-[600] text-slate-500 mb-1">Concelho da sede</label>
                   <input type="text" value={st.concelho || ''} onChange={e => { const c = e.target.value; s('concelho', c); const d = derramaDoConcelho(c); if (d) { if (d.isencaoVN != null && st.volumeNegocios <= d.isencaoVN) { s('taxaDerramaMunicipal', 0); } else { s('taxaDerramaMunicipal', d.taxa / 100); } } }} className={inputClass} placeholder="Ex.: Lisboa" />
@@ -928,7 +928,7 @@ export default function PreviSaSimulator({ initialState, onStateChange }: Props 
           <div className="lg:col-span-2 flex flex-col gap-4">
 
             <SheetBar tab={tab} />
-            <SimGateBar view="previsa" state={state} simulated={simulated} onSimulate={() => setSimulated(true)} />
+            <SimGateBar view="previsa" state={state} simulated={simulated} />
 
             {/* ── IDENTIFICAÇÃO ── */}
             {tab === 'Identificação' && (<>
@@ -978,7 +978,7 @@ export default function PreviSaSimulator({ initialState, onStateChange }: Props 
                     <input type="checkbox" checked={state.regimeSimplificado} onChange={e => set('regimeSimplificado', e.target.checked)} className="w-4 h-4 accent-[var(--accent)]" />
                     <span className="text-[13px] font-[600] text-[#0F172A]">Regime simplificado de IRC (art. 86.º-A — exclui TA de representação, ajudas de custo, lucros distribuídos, indemnizações e bónus)</span>
                   </label>
-                  <NumInput label="Volume de Negócios (€)" value={state.volumeNegocios} onChange={v => set('volumeNegocios', v)} help="Para PPC/PAC" />
+                  <NumInput label="Volume de Negócios (€) *" value={state.volumeNegocios} onChange={v => set('volumeNegocios', v)} help="Obrigatório (volume anual) — ou preenche o 701 — RAI em Rendimentos. Para PPC/PAC." />
                   <div>
                   <label className="block text-[11px] font-[600] text-slate-500 mb-1">Concelho da sede</label>
                   <input type="text" value={state.concelho || ''} onChange={e => { const c = e.target.value; set('concelho', c); const d = derramaDoConcelho(c); if (d) { if (d.isencaoVN != null && state.volumeNegocios <= d.isencaoVN) { set('taxaDerramaMunicipal', 0); } else { set('taxaDerramaMunicipal', d.taxa / 100); } } }} className={inputClass} placeholder="Ex.: Lisboa" />

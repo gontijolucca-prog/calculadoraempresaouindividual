@@ -31,6 +31,21 @@ export interface TopMenuGroup {
 export default function TopMenus({ groups }: { groups: TopMenuGroup[] }) {
   const [aberto, setAberto] = useState<string | null>(null);
   const fecharTimer = useRef<number | null>(null);
+  // Mede a posição real do botão e do viewport para o painel NUNCA sair do
+  // ecrã (largura limitada, altura com scroll interno, acima se não couber
+  // abaixo). Re-mede em resize/scroll (barra sticky pode deslocar-se).
+  const groupRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!aberto) return;
+    const onMudanca = () => setTick((t) => t + 1);
+    window.addEventListener('resize', onMudanca);
+    window.addEventListener('scroll', onMudanca, true);
+    return () => {
+      window.removeEventListener('resize', onMudanca);
+      window.removeEventListener('scroll', onMudanca, true);
+    };
+  }, [aberto]);
 
   const cancelarFecho = () => {
     if (fecharTimer.current) { window.clearTimeout(fecharTimer.current); fecharTimer.current = null; }
@@ -48,7 +63,7 @@ export default function TopMenus({ groups }: { groups: TopMenuGroup[] }) {
   }, []);
 
   return (
-    <nav aria-label="Menu principal" className="relative flex items-center gap-0.5">
+    <nav aria-label="Menu principal" className="relative flex flex-wrap items-center gap-0.5">
       <button
         type="button"
         onClick={() => window.dispatchEvent(new CustomEvent('estudo360:open-search'))}
@@ -64,9 +79,39 @@ export default function TopMenus({ groups }: { groups: TopMenuGroup[] }) {
         const temFilhos = g.items.length > 0;
         const ativo = g.current || g.items.some((i) => i.current);
         const abertoAgora = aberto === g.id;
+        // Posição responsiva do painel: absolute relativo a este grupo (o grupo
+        // tem a altura do botão). Largura pedida limitada ao viewport; escolhe
+        // abaixo ou acima conforme o espaço; maxHeight garante scroll interno.
+        let painelStyle: React.CSSProperties | undefined;
+        if (abertoAgora && temFilhos) {
+          const host = groupRefs.current[g.id];
+          const vr = host?.getBoundingClientRect();
+          if (vr) {
+            const vw = window.innerWidth;
+            const vh = window.innerHeight;
+            const pad = 8;
+            const gap = 4;
+            const wanted = Number((g.width || '').match(/\[(\d+)px\]/)?.[1] || 420);
+            const w = Math.min(wanted, Math.max(160, vw - pad * 2));
+            let leftV = g.align === 'right' ? vr.right - w : vr.left;
+            leftV = Math.max(pad, Math.min(leftV, vw - w - pad));
+            const spaceBelow = vh - vr.bottom - gap - pad;
+            const spaceAbove = vr.top - gap - pad;
+            const abaixo = spaceBelow >= 200 || spaceBelow >= spaceAbove;
+            const maxH = Math.max(120, Math.min(abaixo ? spaceBelow : spaceAbove, vh - pad * 2));
+            painelStyle = {
+              position: 'absolute',
+              left: Math.round(leftV - vr.left),
+              width: Math.round(w),
+              maxHeight: Math.round(maxH),
+              ...(abaixo ? { top: `calc(100% + ${gap}px)` } : { bottom: `calc(100% + ${gap}px)` }),
+            };
+          }
+        }
         return (
           <div
             key={g.id}
+            ref={(el) => { groupRefs.current[g.id] = el; }}
             className="relative"
             onMouseEnter={() => { if (temFilhos) abrir(g.id); }}
             onMouseLeave={agendarFecho}
@@ -95,11 +140,8 @@ export default function TopMenus({ groups }: { groups: TopMenuGroup[] }) {
                 aria-label={g.label}
                 onMouseEnter={cancelarFecho}
                 onMouseLeave={agendarFecho}
-                className={cn(
-                  'absolute top-full z-50 mt-1 overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-[0_18px_50px_rgba(15,23,42,0.16)]',
-                  g.align === 'right' ? 'right-0' : 'left-0',
-                  g.width || 'w-[420px]',
-                )}
+                style={painelStyle}
+                className="absolute z-50 max-w-[calc(100vw-16px)] overflow-y-auto overflow-x-hidden overscroll-contain rounded-2xl border border-slate-200 bg-white p-2 shadow-[0_18px_50px_rgba(15,23,42,0.16)]"
               >
                 <div className={cn('grid gap-1', g.items.length > 6 ? 'grid-cols-2' : 'grid-cols-1')}>
                   {g.items.map((item) => item.heading ? (

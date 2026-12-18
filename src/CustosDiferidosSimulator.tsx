@@ -4,6 +4,7 @@ import { RelatorioPdf } from './lib/reportPdf';
 import { loadOfficeSettings } from './lib/officeSettings';
 import { getCurrentEmpresa } from './lib/empresas';
 import { defaultCustosState, type CustosState } from './lib/custosState';
+import { RequiredMark } from './components/SimGateBar';
 
 /**
  * Acréscimos e diferimentos de gastos/proveitos.
@@ -127,6 +128,7 @@ export default function CustosDiferidosSimulator({
           </div>
           <h1 className="text-[26px] sm:text-[32px] font-[800] tracking-[-1px] text-[#0F172A] leading-tight">Custos Diferidos</h1>
           <p className="text-[13.5px] text-[#64748B] font-[500] mt-1">Reparte um valor pelo período do contrato e mostra o que fica reconhecido em cada ano.</p>
+          <p className="text-[11px] font-[700] uppercase tracking-wide text-[#64748B] mt-2">Resultados em direto · campos com <span className="text-red-500">*</span> são obrigatórios</p>
         </header>
 
         <div className="grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-5 items-start">
@@ -147,17 +149,17 @@ export default function CustosDiferidosSimulator({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block text-[11px] font-[700] uppercase tracking-[1px] text-[#64748B]" htmlFor="cd-inicio">Data de início</label>
+                  <label className="mb-1 block text-[11px] font-[700] uppercase tracking-[1px] text-[#64748B]" htmlFor="cd-inicio">Data de início <RequiredMark /></label>
                   <input id="cd-inicio" type="date" required value={inicio} onChange={(e) => setInicio(e.target.value)} className="w-full rounded-[8px] border-2 border-[#E2E8F0] bg-[#F5F7FA] px-3 py-2.5 text-[13px] font-[600] text-[#0F172A] outline-none focus:border-[var(--accent)]" />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-[700] uppercase tracking-[1px] text-[#64748B]" htmlFor="cd-termo">Data de termo</label>
+                  <label className="mb-1 block text-[11px] font-[700] uppercase tracking-[1px] text-[#64748B]" htmlFor="cd-termo">Data de termo <RequiredMark /></label>
                   <input id="cd-termo" type="date" required value={termo} onChange={(e) => setTermo(e.target.value)} className="w-full rounded-[8px] border-2 border-[#E2E8F0] bg-[#F5F7FA] px-3 py-2.5 text-[13px] font-[600] text-[#0F172A] outline-none focus:border-[var(--accent)]" />
                 </div>
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] font-[700] uppercase tracking-[1px] text-[#64748B]" htmlFor="cd-valor">Valor total (€)</label>
+                <label className="mb-1 block text-[11px] font-[700] uppercase tracking-[1px] text-[#64748B]" htmlFor="cd-valor">Valor total (€) <RequiredMark /></label>
                 <input id="cd-valor" type="number" min={0} step={0.01} required value={valor || ''} onChange={(e) => setValor(Number(e.target.value) || 0)} placeholder="0,00" className="w-full rounded-[8px] border-2 border-[#E2E8F0] bg-[#F5F7FA] px-3 py-2.5 text-[14px] font-[600] text-[#0F172A] outline-none focus:border-[var(--accent)]" />
               </div>
 

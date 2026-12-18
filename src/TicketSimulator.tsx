@@ -87,9 +87,9 @@ const LEGAL_NOTES: Record<TipoTicket, { limitsNote: string; ircNote: string; ref
 
 export default function TicketSimulator({ initialState, onStateChange }: Props) {
   const s = initialState;
-  const [simulated, setSimulated] = React.useState(false);
   const ready = isSimReady('ticket', s);
-  React.useEffect(() => { if (!ready) setSimulated(false); }, [ready]);
+
+  const simulated = ready;
   const setState = (u: Partial<TicketSimulatorState>) => onStateChange({ ...s, ...u });
   const { simMode } = useTheme();
 
@@ -682,8 +682,6 @@ export default function TicketSimulator({ initialState, onStateChange }: Props) 
       state={s}
       simulated={simulated}
       ready={ready}
-      onSimulate={() => setSimulated(true)}
-      onBack={() => setSimulated(false)}
       inputs={ticketInputs}
       results={resultsContent}
     />

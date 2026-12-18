@@ -263,9 +263,9 @@ export default function VehicleSimulator({ initialState, onStateChange }: Props)
   const { category, engineType, price, ivaRegime, activity, maintenanceCost, insuranceCost, fuelCost, exemptTA, phevCompliant } = initialState;
   const naCampos = initialState.na ?? [];
   const sState = initialState as any;
-  const [simulated, setSimulated] = React.useState(false);
   const ready = isSimReady('vehicle', sState);
-  React.useEffect(() => { if (!ready) setSimulated(false); }, [ready]);
+
+  const simulated = ready;
 
   const { flowMode, exitFlow } = useFlowMode();
 
@@ -402,9 +402,12 @@ export default function VehicleSimulator({ initialState, onStateChange }: Props)
       description: 'Preço base da viatura sem IVA. Determina os limites de dedução e amortização.',
       isVisible: () => true,
       render: (s, setS) => (
-        <div className="relative">
-          <Euro className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748B]" />
-          <input type="number" value={s.price === 0 ? '' : s.price} onChange={e => setS({ price: numInput(e.target.value) })} className={cn(inputClass, "campo-com-icone-lg")} />
+        <div>
+          <label className={labelClass}>Custo Aquisição (Base s/ IVA) <RequiredMark /> <Tip>O preço de compra da viatura (sem IVA). Determina os limites de dedução e amortização permitidos.</Tip></label>
+          <div className="relative">
+            <Euro className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748B]" />
+            <input type="number" value={s.price === 0 ? '' : s.price} onChange={e => setS({ price: numInput(e.target.value) })} className={cn(inputClass, "campo-com-icone-lg")} />
+          </div>
         </div>
       ),
       skipValue: 0,
@@ -674,8 +677,6 @@ export default function VehicleSimulator({ initialState, onStateChange }: Props)
       state={sState}
       simulated={simulated}
       ready={ready}
-      onSimulate={() => setSimulated(true)}
-      onBack={() => setSimulated(false)}
       inputs={vehicleInputs}
       results={<VehicleResults state={initialState} results={results} onChange={(p) => onStateChange({ ...initialState, ...p })} />}
     />

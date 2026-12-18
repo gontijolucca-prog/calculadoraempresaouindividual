@@ -40,9 +40,13 @@ export function getMissingFields(view: SimView | string, state: unknown): string
     case 'irs': {
       const ag = Array.isArray(s.agregado) ? s.agregado : [];
       const ra: any = s.rendimentosAutonomos ?? {};
-      const hasRend = ag.some((p: any) => num(p.rendTrabalho) > 0 || num(p.atividade) > 0)
+      // Qualquer fonte de rendimento válida chega: Categoria A (trabalho),
+      // Categoria B (simplificado ou organizado) ou anexos E/F/G (capitais,
+      // prediais, mais-valias). Sem nenhum rendimento não há IRS a estimar.
+      const hasRend = ag.some((p: any) =>
+          num(p.rendTrabalho) > 0 || num(p.atividade) > 0 || num(p.lucroCatBOrganizado) > 0)
         || num(ra.capitais) > 0 || num(ra.prediais) > 0 || num(ra.maisValiasMobiliarias) > 0 || num(ra.maisValiasImobiliarias) > 0;
-      if (!hasRend) return ['Rendimento do agregado (trabalho, atividade ou capitais)'];
+      if (!hasRend) return ['Pelo menos um rendimento: trabalho (Cat. A), atividade (Cat. B) ou rendimentos adicionais (anexos E/F/G)'];
       return [];
     }
     case 'selfss': {

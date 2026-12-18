@@ -3,6 +3,7 @@ import { Download, Scale } from 'lucide-react';
 import { numInput } from './lib/inputGuards';
 import ComparadorAquisicao from './components/ComparadorAquisicao';
 import { NaoAplicavel, patchNaoAplicavel } from './components/NaoAplicavel';
+import { RequiredMark } from './components/SimGateBar';
 import { compararModos, ETIQUETA_MODO, MODOS, type FinanciamentoInput, type ModoAquisicao } from './lib/viaturasFinanciamento';
 import { RelatorioPdf } from './lib/reportPdf';
 import { loadOfficeSettings } from './lib/officeSettings';
@@ -161,7 +162,7 @@ export default function AquisicaoSimulator({
                 </select>
               </div>
               <div>
-                <label className={labelCls}>Preço (s/ IVA) *</label>
+                <label className={labelCls}>Preço (s/ IVA) <RequiredMark /></label>
                 <input type="number" value={s.price === 0 ? '' : s.price} onChange={e => set({ price: numInput(e.target.value) })} className={inputCls} placeholder="ex: 30000" />
               </div>
             </div>

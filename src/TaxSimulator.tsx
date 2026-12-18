@@ -66,9 +66,9 @@ interface Props {
 }
 
 export default function TaxSimulator({ initialState, onStateChange, profile }: Props) {
-  const [simulated, setSimulated] = React.useState(false);
   const ready = isSimReady('tax', initialState as any);
-  React.useEffect(() => { if (!ready) setSimulated(false); }, [ready]);
+
+  const simulated = ready;
   const { simMode } = useTheme();
   const {
     profSit, currentInc, age, isMainAct, monthlyNeed,
@@ -701,8 +701,6 @@ const taxInputs = (
         state={initialState}
         simulated={simulated}
         ready={ready}
-        onSimulate={() => setSimulated(true)}
-        onBack={() => setSimulated(false)}
         inputs={taxInputs}
         results={taxResults}
       />
@@ -731,7 +729,7 @@ const taxInputs = (
           </div>
           <div className="p-6 md:p-8 space-y-10">
             {folha1}{folha2}{folha3}{folha4}
-            <SimGateBar view="tax" state={initialState} simulated={simulated} onSimulate={() => setSimulated(true)} />
+            <SimGateBar view="tax" state={initialState} simulated={simulated} />
           </div>
         </div>
 

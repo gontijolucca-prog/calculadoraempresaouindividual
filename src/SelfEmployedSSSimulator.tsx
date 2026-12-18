@@ -30,9 +30,9 @@ interface Props {
 export default function SelfEmployedSSSimulator({ initialState, onStateChange }: Props) {
   const { income, tipoRendimento, primeiroAno } = initialState;
   const sState = initialState as any;
-  const [simulated, setSimulated] = React.useState(false);
   const ready = isSimReady('selfss', sState);
-  React.useEffect(() => { if (!ready) setSimulated(false); }, [ready]);
+
+  const simulated = ready;
 
   const setState = (updates: Partial<SSState>) => {
     onStateChange({ ...initialState, ...updates });
@@ -67,7 +67,7 @@ export default function SelfEmployedSSSimulator({ initialState, onStateChange }:
       description: 'Indique o rendimento mensal que serve de base para o cálculo da SS.',
       render: (st, setSt) => (
         <div>
-          <label className={labelClass}>Rendimento Mensal (€) <Tip>O rendimento que serve de base para calcular a contribuição de SS. Para prestadores de serviços, são os honorários mensais. Para comerciantes, é o lucro.</Tip></label>
+          <label className={labelClass}>Rendimento Mensal (€) <RequiredMark /> <Tip>O rendimento que serve de base para calcular a contribuição de SS. Para prestadores de serviços, são os honorários mensais. Para comerciantes, é o lucro.</Tip></label>
           <div className="relative">
             <Wallet className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748B]" />
             <input
@@ -387,8 +387,6 @@ export default function SelfEmployedSSSimulator({ initialState, onStateChange }:
       state={sState}
       simulated={simulated}
       ready={ready}
-      onSimulate={() => setSimulated(true)}
-      onBack={() => setSimulated(false)}
       inputs={twoStepInputs}
       results={resultsBody}
     />

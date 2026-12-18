@@ -39,9 +39,9 @@ interface Props {
 
 export default function SalarioLiquidoSimulator({ initialState, onStateChange }: Props) {
   const s = initialState;
-  const [simulated, setSimulated] = React.useState(false);
   const ready = isSimReady('salario', s);
-  React.useEffect(() => { if (!ready) setSimulated(false); }, [ready]);
+
+  const simulated = ready;
   const setState = (u: Partial<SalarioState>) => onStateChange({ ...s, ...u });
   const { simMode } = useTheme();
   const { flowMode, exitFlow } = useFlowMode();
@@ -475,7 +475,7 @@ export default function SalarioLiquidoSimulator({ initialState, onStateChange }:
     <div className="space-y-[18px]">
           {/* Salário bruto */}
           <div>
-            <label className={labelCls}>Salário Bruto Mensal (€) <Tip>O salário antes de descontos (SS e IRS). É o valor que consta no contrato de trabalho.</Tip></label>
+            <label className={labelCls}>Salário Bruto Mensal (€) <RequiredMark /> <Tip>O salário antes de descontos (SS e IRS). É o valor que consta no contrato de trabalho.</Tip></label>
             <div className="relative">
               <Euro className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748B]" />
               <input
@@ -681,8 +681,6 @@ export default function SalarioLiquidoSimulator({ initialState, onStateChange }:
       state={s}
       simulated={simulated}
       ready={ready}
-      onSimulate={() => setSimulated(true)}
-      onBack={() => setSimulated(false)}
       inputs={salarioInputs}
       results={resultsContent}
     />

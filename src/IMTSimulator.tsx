@@ -36,9 +36,9 @@ const tipoLabels: Record<TipoImovel, string> = {
 
 export default function IMTSimulator({ initialState, onStateChange }: Props) {
   const s = initialState;
-  const [simulated, setSimulated] = React.useState(false);
   const ready = isSimReady('imt', s);
-  React.useEffect(() => { if (!ready) setSimulated(false); }, [ready]);
+
+  const simulated = ready;
   const setState = (u: Partial<IMTState>) => onStateChange({ ...s, ...u });
   const { simMode } = useTheme();
   const outerCls = { split: "overflow-y-auto xl:overflow-hidden xl:h-full xl:grid xl:grid-cols-[380px_1fr] bg-[#F5F7FA] text-[#1E293B]", stacked: "h-full flex flex-col bg-[#F0F4F8] text-[#1E293B] overflow-y-auto", mosaic: "h-full bg-[#F0FDF4] text-[#1E293B] md:grid md:grid-cols-2 gap-4 p-4", compact: "h-full overflow-y-auto bg-white text-[#1E293B]", hero: "h-full flex md:flex-row-reverse overflow-hidden bg-[#F5F5F4] text-[#1E293B]" }[simMode];
@@ -206,7 +206,7 @@ export default function IMTSimulator({ initialState, onStateChange }: Props) {
     <div className="space-y-[20px]">
           {/* Valor */}
           <div>
-            <label className={labelCls}>Valor de Aquisição (€) <Tip>O preço de compra do imóvel em euros. É a base de cálculo do IMT e do Imposto de Selo.</Tip></label>
+            <label className={labelCls}>Valor de Aquisição (€) <RequiredMark /> <Tip>O preço de compra do imóvel em euros. É a base de cálculo do IMT e do Imposto de Selo.</Tip></label>
             <div className="relative">
               <Euro className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748B]" />
               <input
@@ -303,8 +303,6 @@ export default function IMTSimulator({ initialState, onStateChange }: Props) {
       state={s}
       simulated={simulated}
       ready={ready}
-      onSimulate={() => setSimulated(true)}
-      onBack={() => setSimulated(false)}
       inputs={twoStepInputs}
       results={resultsContent}
     />

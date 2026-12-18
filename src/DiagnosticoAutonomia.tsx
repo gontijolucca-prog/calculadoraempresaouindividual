@@ -166,9 +166,9 @@ function RadarChart({ scores }: { scores: number[] }) {
 
 export default function DiagnosticoAutonomia({ initialState, onStateChange }: Props) {
   const d = initialState;
-  const [simulated, setSimulated] = React.useState(false);
   const ready = isSimReady('diagnostico', d);
-  React.useEffect(() => { if (!ready) setSimulated(false); }, [ready]);
+
+  const simulated = ready;
   const setState = (u: Partial<DiagnosticoState>) => onStateChange({ ...d, ...u });
 
   const scores = useMemo(() => calcScores(d), [d]);
@@ -562,8 +562,6 @@ export default function DiagnosticoAutonomia({ initialState, onStateChange }: Pr
       state={d}
       simulated={simulated}
       ready={ready}
-      onSimulate={() => setSimulated(true)}
-      onBack={() => setSimulated(false)}
       inputs={twoStepInputs}
       results={resultsContent}
     />

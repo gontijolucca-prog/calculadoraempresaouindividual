@@ -6,7 +6,6 @@ import { intInput } from './lib/inputGuards';
 import { Tip } from './Tip';
 import { Combobox } from './Combobox';
 import { SimulatorPrintButton } from './SimulatorPrint';
-import { RequiredMark } from './components/SimGateBar';
 import { SimTwoStep } from './components/SimTwoStep';
 import { isSimReady } from './lib/simRequired';
 import {
@@ -36,9 +35,9 @@ const sectionTitleCls = 'flex items-center gap-2 text-[12px] font-[800] uppercas
 
 export default function IRSSimulator({ initialState, onStateChange }: Props) {
   const s = initialState;
-  const [simulated, setSimulated] = React.useState(false);
   const ready = isSimReady('irs', s);
-  React.useEffect(() => { if (!ready) setSimulated(false); }, [ready]);
+
+  const simulated = ready;
   const set = (u: Partial<IRSState>) => onStateChange({ ...s, ...u });
   const setDespesa = (k: keyof IRSState['despesas'], v: number) => onStateChange({ ...s, despesas: { ...s.despesas, [k]: v } });
   const ra0: RendimentosAutonomos = { capitais: 0, prediais: 0, maisValiasMobiliarias: 0, maisValiasImobiliarias: 0, englobarCapitais: false, englobarPrediais: false, prediaisHabitacao: true };
@@ -87,6 +86,9 @@ export default function IRSSimulator({ initialState, onStateChange }: Props) {
             </h1>
             <p className="text-[13px] font-[500] text-[#64748B] mt-1.5 leading-relaxed">
               Estimativa do IRS anual (Modelo 3) segundo o CIRS. Atualiza a cada alteração.
+            </p>
+            <p className="text-[11.5px] font-[700] text-amber-700 mt-1.5">
+              Obrigatório: pelo menos um rendimento — trabalho (Cat. A), atividade (Cat. B) ou rendimentos adicionais (anexos E/F/G).
             </p>
           </div>
           {simulated && ready && <SimulatorPrintButton />}
@@ -164,7 +166,7 @@ export default function IRSSimulator({ initialState, onStateChange }: Props) {
                   <input className={inputCls} value={p.nome} onChange={(e) => setPessoa(i, { nome: e.target.value })} />
                 </div>
                 <div>
-                  <label className={labelCls}>Rend. trabalho bruto (€) <RequiredMark /></label>
+                  <label className={labelCls}>Rend. trabalho bruto (€) <Tip>Preenche pelo menos um rendimento em qualquer pessoa ou secção: trabalho, atividade (Cat. B) ou rendimentos adicionais. Sem rendimentos não há IRS a calcular.</Tip></label>
                   <input type="number" step="0.01" className={inputCls} value={p.rendTrabalho || ''} onChange={(e) => setPessoa(i, { rendTrabalho: parseFloat(e.target.value) || 0 })} />
                 </div>
                 <div>
@@ -494,8 +496,6 @@ export default function IRSSimulator({ initialState, onStateChange }: Props) {
       state={s}
       simulated={simulated}
       ready={ready}
-      onSimulate={() => setSimulated(true)}
-      onBack={() => setSimulated(false)}
       inputs={irsInputs}
       results={irsResults}
     />
