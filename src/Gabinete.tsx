@@ -1632,7 +1632,7 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
                 <div>
                   <div className="text-[11px] font-semibold text-zinc-500 mb-1.5">Palavra-passe</div>
                   <div className="bg-[#ECEEF1] rounded-full px-4 py-2.5 flex items-center justify-between gap-2">
-                    <span className={`text-sm truncate ${plain ? 'font-mono tracking-widest' : (selected.cipher || getSegredoCompat(selected)) ? 'font-mono tracking-widest' : 'text-zinc-400'}`}>{plain ? plain : (selected.cipher || getSegredoCompat(selected)) ? '••••••••••••' : 'Sem password'}</span>
+                    <span className={`text-sm truncate ${plain ? 'font-mono tracking-widest' : (selected?.cipher || getSegredoCompat(selected)) ? 'font-mono tracking-widest' : 'text-zinc-400'}`}>{plain ? plain : (selected?.cipher || getSegredoCompat(selected)) ? '••••••••••••' : 'Sem password'}</span>
                     <span className="flex items-center gap-1 shrink-0">
                       <button onClick={() => { void handleReveal(); }} aria-label={plain ? 'Esconder password' : 'Mostrar password'} className="p-1 hover:bg-black/5 rounded-full">{plain ? <EyeOff className="w-4 h-4 text-zinc-600" /> : <Eye className="w-4 h-4 text-zinc-600" />}</button>
                       {plain && <button onClick={()=>handleCopy(plain)} aria-label="Copiar password" className="p-1 hover:bg-black/5 rounded-full"><Copy className="w-4 h-4 text-zinc-600" /></button>}
@@ -1724,7 +1724,7 @@ function CofreView({ cofre, clientes, canDelete = true, canEdit = true }: { cofr
             {selected.url ? <a href={selected.url} target="_blank" rel="noreferrer" className="block truncate text-sm text-[#0B57D0] hover:underline" title={selected.url}>{selected.url}</a> : null}
             {selected.notas ? <div className="rounded-xl bg-zinc-100 px-3 py-2 text-sm text-zinc-700">{selected.notas}</div> : null}
             <div className="flex items-center justify-between gap-2 rounded-xl bg-zinc-100 px-3 py-2">
-              <span className={`truncate text-sm ${plain ? 'font-mono' : (selected.cipher || getSegredoCompat(selected)) ? 'tracking-widest' : 'text-zinc-400'}`}>{plain || ((selected.cipher || getSegredoCompat(selected)) ? '••••••••••' : 'Sem password')}</span>
+              <span className={`truncate text-sm ${plain ? 'font-mono' : (selected?.cipher || getSegredoCompat(selected)) ? 'tracking-widest' : 'text-zinc-400'}`}>{plain || ((selected?.cipher || getSegredoCompat(selected)) ? '••••••••••' : 'Sem password')}</span>
               <span className="flex shrink-0 items-center gap-1">
                 <button type="button" onClick={() => void handleReveal()} aria-label={plain ? 'Esconder password' : 'Mostrar password'} className="p-1.5 rounded-full hover:bg-black/5">
                   {plain ? <EyeOff className="w-4 h-4 text-zinc-600" /> : <Eye className="w-4 h-4 text-zinc-600" />}

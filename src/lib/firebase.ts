@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { initializeFirestore, persistentLocalCache, persistentSingleTabManager, enableIndexedDbPersistence, getFirestore } from 'firebase/firestore';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, enableIndexedDbPersistence, getFirestore } from 'firebase/firestore';
 import { initializeAuth, getAuth, connectAuthEmulator, browserLocalPersistence, browserSessionPersistence } from 'firebase/auth';
 import { connectFirestoreEmulator } from 'firebase/firestore';
 
@@ -41,11 +41,14 @@ try {
 
 // Firestore com cache persistente offline-first (IndexedDB) — torna a app
 // "reliable memory": tudo fica guardado localmente e sincroniza live quando há rede.
-// Usa persistentLocalCache (SDK v12) com fallback para enableIndexedDbPersistence.
+// MULTI-TAB: o singleTabManager falhava com "Failed to obtain exclusive access
+// to the persistence layer" quando havia duas abas abertas (erro real na
+// coleção erros, 25/11) e deixava a segunda aba sem Firestore. O multiple-tab
+// manager partilha o IndexedDB entre abas e sincroniza-as.
 let _db;
 try {
   _db = initializeFirestore(app, {
-    localCache: persistentLocalCache({ tabManager: persistentSingleTabManager(undefined) }),
+    localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
   });
 } catch {
   // Já inicializado (HMR) ou ambiente sem IndexedDB
