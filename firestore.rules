@@ -306,7 +306,12 @@ service cloud.firestore {
     // (POST /api/erros); leitura apenas pelo admin na vista de administração.
     match /erros/{eventId} {
       allow read: if isAppAdmin();
-      allow write: if false;
+      // O admin marca/desmarca como feito na vista #ai-sugestoes; só o campo
+      // `resolvido` (bool) pode mudar. Criação é só da API/serviço.
+      allow update: if isAppAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['resolvido'])
+        && request.resource.data.resolvido is bool;
+      allow create, delete: if false;
     }
 
     match /audit_events/{eventId} {

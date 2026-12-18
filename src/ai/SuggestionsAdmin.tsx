@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { X, RefreshCw, Inbox, Eye, CheckCircle2, Cloud, HardDrive, Bug } from 'lucide-react';
-import { collection, getDocs, query, orderBy, limit } from 'firebase/firestore';
+import { collection, getDocs, query, orderBy, limit, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { listSuggestions, setSuggestionStatus, type Suggestion } from './suggestions';
 
@@ -16,7 +16,7 @@ function fmtDate(ts: number): string {
   return d.toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-interface ErroRegisto { id: string; msg: string; url: string; build: string; createdAt: number; stack: string; }
+interface ErroRegisto { id: string; msg: string; url: string; build: string; createdAt: number; stack: string; resolvido?: boolean; }
 
 const STATUS_META: Record<Suggestion['status'], { label: string; cls: string }> = {
   novo: { label: 'Novo', cls: 'bg-[var(--accent)]/10 text-[var(--accent)]' },
@@ -51,6 +51,7 @@ export default function SuggestionsAdmin() {
           build: String(x.build ?? ''),
           createdAt: typeof x.createdAt === 'number' ? x.createdAt : 0,
           stack: String(x.stack ?? ''),
+          resolvido: x.resolvido === true,
         };
       }));
     } catch { setErros(null); }
@@ -79,7 +80,20 @@ export default function SuggestionsAdmin() {
     if (!ok) setItems((prev) => prev.map((x) => (x.id === s.id ? { ...x, status: s.status } : x)));
   };
 
+  // Erro já resolvido: marca feito (persistido) e esbate o cartão.
+  const cycleErro = async (e: ErroRegisto) => {
+    const next = !e.resolvido;
+    setErros((prev) => (prev ? prev.map((x) => (x.id === e.id ? { ...x, resolvido: next } : x)) : prev));
+    try {
+      await updateDoc(doc(db, 'erros', e.id), { resolvido: next });
+    } catch {
+      setErros((prev) => (prev ? prev.map((x) => (x.id === e.id ? { ...x, resolvido: !next } : x)) : prev));
+    }
+  };
+
   const novos = items.filter((i) => i.status === 'novo').length;
+  const errosFeitos = erros?.filter((e) => e.resolvido).length ?? 0;
+  const errosPendentes = (erros?.length ?? 0) - errosFeitos;
   const nProblemas = items.filter((i) => i.tipo === 'problema').length;
   const nSugestoes = items.length - nProblemas;
   const visiveis = filtro === 'todos' ? items : items.filter((i) => (i.tipo ?? 'sugestao') === filtro);
@@ -143,12 +157,13 @@ export default function SuggestionsAdmin() {
 
           {visiveis.map((s, i) => {
             const meta = STATUS_META[s.status];
+            const feito = s.status === 'feito';
             return (
-              <div key={s.id ?? `local-${i}`} className="bg-white rounded-[16px] border border-slate-200 p-4 shadow-sm">
+              <div key={s.id ?? `local-${i}`} className={`rounded-[16px] border p-4 shadow-sm transition-colors ${feito ? 'bg-slate-50 border-slate-200 opacity-60' : 'bg-white border-slate-200'}`}>
                 <div className="flex items-start gap-3">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap mb-1">
-                      <span className={`text-[10.5px] font-[800] uppercase tracking-[0.4px] px-2 py-0.5 rounded-full ${meta.cls}`}>{meta.label}</span>
+                      <span className={`text-[10.5px] font-[800] uppercase tracking-[0.4px] px-2 py-0.5 rounded-full ${feito ? 'bg-slate-200 text-slate-600' : meta.cls}`}>{meta.label}</span>
                       {s.tipo === 'problema'
                         ? <span className="text-[10.5px] font-[800] uppercase tracking-[0.4px] px-2 py-0.5 rounded-full bg-red-100 text-red-700">Problema</span>
                         : <span className="text-[10.5px] font-[800] uppercase tracking-[0.4px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Sugestão</span>}
@@ -158,8 +173,8 @@ export default function SuggestionsAdmin() {
                         {s.origem === 'cloud' ? 'cloud' : 'local'}
                       </span>
                     </div>
-                    <h3 className="text-[15px] font-[800] text-[#0F172A] leading-snug">{s.title}</h3>
-                    {s.detail && <p className="text-[13px] font-[500] text-[#475569] leading-relaxed mt-1 whitespace-pre-wrap">{s.detail}</p>}
+                    <h3 className={`text-[15px] font-[800] leading-snug ${feito ? 'text-slate-500 line-through decoration-slate-400/60' : 'text-[#0F172A]'}`}>{s.title}</h3>
+                    {s.detail && <p className={`text-[13px] font-[500] leading-relaxed mt-1 whitespace-pre-wrap ${feito ? 'text-slate-500' : 'text-[#475569]'}`}>{s.detail}</p>}
                     {!!s.anexos?.length && (
                       <div className="flex flex-wrap gap-2 mt-2">
                         {s.anexos.map((a, j) => (
@@ -199,7 +214,11 @@ export default function SuggestionsAdmin() {
             <h3 className="flex items-center gap-2 text-[14px] font-[800] text-[#0F172A]">
               <Bug className="w-4 h-4 text-red-500" strokeWidth={2.4} />
               Erros recentes da app
-              {erros !== null && <span className="text-[11px] font-[700] text-[#94A3B8]">({erros.length})</span>}
+              {erros !== null && (
+                <span className="text-[11px] font-[700] text-[#94A3B8]">
+                  ({erros.length}{errosPendentes > 0 ? ` · ${errosPendentes} por resolver` : erros.length > 0 ? ' · todos feitos' : ''})
+                </span>
+              )}
             </h3>
             {erros === null ? (
               <p className="text-[12px] font-[500] text-[#94A3B8] mt-1">Sem acesso à lista de erros nesta conta (só administração lê).</p>
@@ -207,13 +226,29 @@ export default function SuggestionsAdmin() {
               <p className="text-[12px] font-[500] text-[#64748B] mt-1">Sem erros registados — ótimo sinal.</p>
             ) : (
               <div className="space-y-2 mt-2">
-                {erros.map((e) => (
-                  <div key={e.id} className="bg-white rounded-[12px] border border-slate-200 p-3 shadow-sm">
-                    <p className="text-[12.5px] font-[700] text-[#0F172A] leading-snug break-words">{e.msg}</p>
-                    <p className="text-[11px] font-[500] text-[#94A3B8] mt-1 break-words">{fmtDate(e.createdAt)}{e.url ? ` · ${e.url}` : ''}{e.build ? ` · build ${e.build}` : ''}</p>
-                    {!!e.stack && <pre className="mt-1.5 text-[10.5px] leading-relaxed text-[#94A3B8] whitespace-pre-wrap break-words max-h-32 overflow-hidden">{e.stack.slice(0, 600)}</pre>}
-                  </div>
-                ))}
+                {erros.map((e) => {
+                  const feito = e.resolvido === true;
+                  return (
+                    <div key={e.id} className={`rounded-[12px] border p-3 shadow-sm transition-colors ${feito ? 'bg-slate-50 border-slate-200 opacity-60' : 'bg-white border-slate-200'}`}>
+                      <div className="flex items-start gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                            {feito && <span className="text-[10px] font-[800] uppercase tracking-[0.4px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">Feito</span>}
+                            <p className={`text-[12.5px] font-[700] leading-snug break-words ${feito ? 'text-slate-500' : 'text-[#0F172A]'}`}>{e.msg}</p>
+                          </div>
+                          <p className="text-[11px] font-[500] text-[#94A3B8] mt-1 break-words">{fmtDate(e.createdAt)}{e.url ? ` · ${e.url}` : ''}{e.build ? ` · build ${e.build}` : ''}</p>
+                          {!!e.stack && <pre className={`mt-1.5 text-[10.5px] leading-relaxed whitespace-pre-wrap break-words max-h-32 overflow-hidden ${feito ? 'text-slate-400' : 'text-[#94A3B8]'}`}>{e.stack.slice(0, 600)}</pre>}
+                        </div>
+                        <button type="button" onClick={() => { void cycleErro(e); }}
+                          title={feito ? 'Reabrir este erro' : 'Marcar como feito'}
+                          className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[9px] text-[11.5px] font-[700] transition-colors ${feito ? 'text-slate-600 bg-white border border-slate-200 hover:bg-slate-100' : 'text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0]'}`}>
+                          {!feito && <CheckCircle2 className="w-3.5 h-3.5" />}
+                          {feito ? 'Reabrir' : 'Marcar feito'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

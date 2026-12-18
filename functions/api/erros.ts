@@ -63,6 +63,7 @@ export async function onRequestGet({ request, env }: { request: Request; env: En
         stack: String(d.data.stack ?? '').slice(0, 1000),
         url: String(d.data.url ?? ''),
         build: String(d.data.build ?? ''),
+        resolvido: d.data.resolvido === true,
         createdAt: typeof d.data.createdAt === 'number' ? d.data.createdAt : null,
       }))
       .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
