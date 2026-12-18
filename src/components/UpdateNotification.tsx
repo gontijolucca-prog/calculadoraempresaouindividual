@@ -1,10 +1,10 @@
 /**
- * Toast notification for app updates
- * Shows when a new version is available
- * Provides manual reload button if unsaved edits exist
+ * Aviso de nova versão em modal centrado no ecrã (pedido do Lucca):
+ * nada de toast no canto por cima do botão de ajuda. Tem sempre o botão
+ * de atualizar — recarregar é escolha do utilizador, nunca automático.
  */
 
-import {X} from 'lucide-react';
+import {RefreshCw, X} from 'lucide-react';
 import {useEffect, useState} from 'react';
 import {manualReload} from '../lib/version-checker';
 
@@ -28,40 +28,45 @@ export function UpdateNotification({
   if (!isVisible) return null;
 
   return (
-    <div
-      className="fixed bottom-6 right-6 z-50 rounded-lg border border-[var(--accent)] bg-white/95 shadow-xl backdrop-blur-sm"
-      role="alert"
-      aria-live="polite"
-    >
-      <div className="p-4 max-w-sm">
-        <div className="flex items-start justify-between gap-3 mb-2">
-          <div className="flex-1">
-            <h3 className="font-semibold text-[#0B1D2D]">Nova versão disponível</h3>
-            <p className="text-sm text-[#525C66] mt-1">
-              {hasUnsavedEdits
-                ? 'Termina as tuas edições e recarrega para obter as atualizações.'
-                : 'Atualizando para a versão mais recente...'}
-            </p>
-          </div>
-          <button
-            onClick={onDismiss}
-            className="text-[#525C66] hover:text-[#0B1D2D] transition-colors"
-            aria-label="Fechar notificação"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        {hasUnsavedEdits && (
-          <button
-            onClick={() => {
-              manualReload();
-            }}
-            className="w-full mt-3 px-3 py-2 rounded bg-[var(--accent)] text-white text-sm font-medium hover:bg-[#0B5BC4] transition-colors"
-          >
-            Recarregar agora
-          </button>
-        )}
+    <div className="fixed inset-0 z-[120] flex items-center justify-center p-4" role="alertdialog" aria-modal="true" aria-labelledby="update-title">
+      <button
+        type="button"
+        aria-label="Fechar notificação"
+        onClick={onDismiss}
+        className="absolute inset-0 bg-[#0B1D2D]/45 backdrop-blur-[2px] cursor-default"
+      />
+      <div className="relative w-full max-w-sm rounded-[20px] border border-[var(--accent)]/40 bg-white p-6 shadow-2xl text-center">
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="absolute top-3 right-3 w-8 h-8 rounded-full flex items-center justify-center text-[#525C66] hover:text-[#0B1D2D] hover:bg-slate-100 transition-colors"
+          aria-label="Fechar notificação"
+        >
+          <X size={18} />
+        </button>
+        <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent)]/10 text-[var(--accent)]">
+          <RefreshCw size={22} strokeWidth={2.4} />
+        </span>
+        <h3 id="update-title" className="text-[17px] font-[800] text-[#0B1D2D]">Nova versão disponível</h3>
+        <p className="text-[13px] leading-relaxed text-[#525C66] mt-1.5">
+          {hasUnsavedEdits
+            ? 'Tens edições por guardar. Termina-as primeiro — depois carrega em Atualizar agora para ires para a versão mais recente.'
+            : 'Há uma versão mais recente do Estudo 360. Atualiza a página para continuares nela.'}
+        </p>
+        <button
+          type="button"
+          onClick={() => manualReload()}
+          className="w-full mt-4 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-[12px] bg-[var(--accent)] text-white text-[14px] font-[800] hover:bg-[var(--accent-strong)] active:scale-[0.98] transition-all"
+        >
+          <RefreshCw size={16} strokeWidth={2.6} /> Atualizar agora
+        </button>
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="mt-2.5 text-[12px] font-[600] text-[#94A3B8] underline underline-offset-2 hover:text-[#525C66] transition-colors"
+        >
+          Continuar por agora
+        </button>
       </div>
     </div>
   );

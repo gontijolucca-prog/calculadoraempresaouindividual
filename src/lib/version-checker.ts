@@ -2,16 +2,18 @@
  * Version Checker: Polls for app updates and notifies user
  *
  * Strategy:
- * - Fetches /version.json every 30s + on focus
- * - Only reloads if no unsaved edits detected
- * - Shows non-blocking toast with manual reload option
+ * - Fetches /version.json on an interval + on focus/visible/online
+ * - When a new build appears, shows the centered modal (UpdateNotification)
+ *   with an Atualizar agora button — reloading is the user's choice now,
+ *   never automatic over their work (pedido do Lucca, 2026-12-18)
+ * - Hidden-tab exception: if the tab is hidden with a pending update and
+ *   no unsaved edits, it reloads silently so returning lands on the new build
  * - No reload loops (version.json is immutable, index.html is revalidated)
  */
 
 export interface VersionCheckConfig {
   pollIntervalMs?: number; // default 30000
   onUpdateAvailable?: () => void;
-  onReloadNeeded?: () => void;
   checkUnsavedEdits?: () => boolean; // returns true if unsaved work exists
 }
 
@@ -19,7 +21,6 @@ let lastVersion: string | null = null;
 let pendingReload = false;
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let updateAvailableCallback: (() => void) | null = null;
-let reloadNeededCallback: (() => void) | null = null;
 let checkUnsavedEditsFn: (() => boolean) | null = null;
 let focusHandler: (() => void) | null = null;
 let visHandler: (() => void) | null = null;
@@ -29,12 +30,10 @@ export function initVersionChecker(config: VersionCheckConfig = {}) {
   const {
     pollIntervalMs = 30000,
     onUpdateAvailable,
-    onReloadNeeded,
     checkUnsavedEdits,
   } = config;
 
   updateAvailableCallback = onUpdateAvailable || null;
-  reloadNeededCallback = onReloadNeeded || null;
   checkUnsavedEditsFn = checkUnsavedEdits || null;
 
   // Initial version fetch
@@ -96,24 +95,10 @@ async function fetchAndCheckVersion() {
     if (currentVersion !== lastVersion) {
       pendingReload = true;
 
-      // Call callback to show toast
+      // Só avisa: o modal centrado tem o botão Atualizar agora (manualReload).
+      // Nada de reload automático por cima do utilizador. A exceção silenciosa
+      // é o separador escondido (visHandler acima), onde ninguém está a trabalhar.
       updateAvailableCallback?.();
-
-      // Check if we can reload safely
-      if (!checkUnsavedEditsFn || !checkUnsavedEditsFn()) {
-        // No unsaved edits — safe to reload automatically after brief delay
-        // (gives user time to see the toast + flush audit queue)
-        setTimeout(async () => {
-          reloadNeededCallback?.();
-          try { window.dispatchEvent(new CustomEvent('estudo360:flush-audit')); } catch {}
-          // Dá 900ms para o flush da queue de audit ir para Firestore antes do reload
-          await new Promise(r => setTimeout(r, 900));
-          // Hard reload: bypasses cache, fetches fresh index.html + all assets
-          window.location.replace(window.location.href);
-        }, 2000);
-      } else {
-        // User will see toast with manual "Reload now" button
-      }
 
       lastVersion = currentVersion;
     }
