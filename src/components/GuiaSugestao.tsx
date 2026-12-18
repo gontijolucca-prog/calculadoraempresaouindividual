@@ -69,7 +69,10 @@ export default function GuiaSugestao({
       {menu && (
         <>
           <div className="fixed inset-0 z-[74]" onClick={() => setMenu(false)} aria-hidden="true" />
-          <div className="absolute bottom-full right-0 mb-3 w-[340px] max-w-[calc(100vw-32px)] rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 z-[76]">
+          {/* Em ecrãs estreitos o pai vive a right-[84px]; o painel de 340px
+              saía pela esquerda. Abaixo de sm encosta-o a 16px da direita do
+              ecrã; a partir de sm volta a alinhar à direita do botão. */}
+          <div className="absolute bottom-full -right-[68px] sm:right-0 mb-3 w-[340px] max-w-[calc(100vw-32px)] rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 z-[76]">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="text-[11px] font-[800] uppercase tracking-[0.5px] text-slate-400">Sugestão de guia</div>

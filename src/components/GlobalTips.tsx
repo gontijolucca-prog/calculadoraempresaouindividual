@@ -84,7 +84,9 @@ function candidateAt(el: Element): { el: Element; text: string } | null {
   const dict = explainTipForText(visible) ?? explainTipForText(aria) ?? explainTipForText(title);
 
   if (isDisabledEl(el)) {
-    const text = title.length > 8 ? title : (dict ?? explainDisabledFor(label));
+    // Um controlo desativado explica PRIMEIRO porque não dá para usar agora
+    // (ex.: "Ainda não dá para simular…"), não só o que faz quando ativo.
+    const text = title.length > 8 ? title : explainDisabledFor(label);
     return { el, text };
   }
   if (title && (control || visible.length <= 110)) {

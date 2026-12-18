@@ -63,11 +63,16 @@ service cloud.firestore {
     }
 
     function isAppAdmin() {
-      // Contas de administração do serviço: a genérica e a pessoal do Lucca.
-      return request.auth != null
-        && request.auth.token.email is string
-        && (request.auth.token.email.lower() == 'admin@estudo360.pt'
-            || request.auth.token.email.lower() == 'lucca@estudo360.pt');
+      // Contas de administração do serviço: a genérica, a pessoal do Lucca
+      // e a conta Google com que ele usa a app (Gmail + uid, para funcionar
+      // mesmo que o token venha sem email em algum login).
+      return request.auth != null && (
+        request.auth.uid == 'gmOnArlqP7bFm8xdZmopanDyzvx2'
+        || (request.auth.token.email is string
+          && (request.auth.token.email.lower() == 'admin@estudo360.pt'
+              || request.auth.token.email.lower() == 'lucca@estudo360.pt'
+              || request.auth.token.email.lower() == 'gontijolucca@gmail.com'))
+      );
     }
     function souDonoDoGabinete(gabineteId) {
       return request.auth != null && (
