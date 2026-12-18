@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Trilho — editor de rotas off-road em GPX: desenha, edita pontos, importa e exporta ficheiros GPX.">
+  <meta name="theme-color" content="#15271e">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Trilho">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Trilho — editor de rotas off-road em GPX</title>
+  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+<div id="app" class="app">
+  <div id="panelScrim" class="panel-scrim" aria-hidden="true"></div>
+
+  <!-- ══════════ Editor lateral ══════════ -->
+  <aside id="sidebar" class="sidebar" aria-label="Editor de rota">
+    <header class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40" width="40" height="40">
+          <rect width="40" height="40" rx="11" fill="#ee6236"/>
+          <path d="M6 29l7-10 5 6 4.5-5L33 29" fill="none" stroke="#15271e" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>Trilho</h1>
+        <p>Editor de rotas off-road</p>
+      </div>
+      <span class="brand-badge" aria-hidden="true">.GPX</span>
+      <button type="button" id="btnClosePanel" class="icon-btn brand-close" aria-label="Fechar editor">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </header>
+
+    <div class="panel-scroll" id="panelScroll">
+      <!-- Identidade da rota -->
+      <section class="route-meta" aria-label="Identificação da rota">
+        <label class="field-label" for="routeName">Nome da rota</label>
+        <input id="routeName" class="route-name" type="text" maxlength="80" placeholder="Rota sem nome" autocomplete="off" spellcheck="false">
+        <label class="sr-only" for="routeNotes">Notas da rota</label>
+        <textarea id="routeNotes" class="route-notes" rows="2" maxlength="400" placeholder="Notas: dificuldade, época do ano, pneus aconselhados…" spellcheck="false"></textarea>
+      </section>
+
+      <!-- Estatísticas -->
+      <section class="stats" aria-label="Estatísticas da rota">
+        <div class="stat-main">
+          <span class="stat-kicker">Distância</span>
+          <div class="stat-big"><span id="statDist">0,00</span><span class="stat-unit">km</span></div>
+        </div>
+        <dl class="stat-list">
+          <div><dt>Subida</dt><dd id="statGain">—</dd></div>
+          <div><dt>Descida</dt><dd id="statLoss">—</dd></div>
+          <div><dt>Pontos</dt><dd id="statPts">0</dd></div>
+          <div><dt>Marcos</dt><dd id="statWps">0</dd></div>
+        </dl>
+      </section>
+
+      <!-- Perfil de elevação -->
+      <section class="elev" aria-labelledby="elevTitle">
+        <div class="section-head">
+          <h2 id="elevTitle" class="section-title">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19l6-10 4 6 2-3 6 7H3z"/></svg>
+            Perfil de elevação
+          </h2>
+          <button type="button" id="btnElev" class="link-btn" hidden>Calcular elevação</button>
+        </div>
+        <div class="elev-chart" id="elevChart">
+          <div class="elev-empty">
+            <strong>Sem rota ainda</strong>
+            <span>Desenha ou importa um traçado para veres o perfil.</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Ferramentas -->
+      <section class="tools" aria-labelledby="toolsTitle">
+        <div class="section-head">
+          <h2 id="toolsTitle" class="section-title">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M10 14v6"/></svg>
+            Ferramentas
+          </h2>
+        </div>
+
+        <div class="tool-grid" role="group" aria-label="Ferramentas de edição">
+          <button type="button" class="tool" data-tool="draw" aria-pressed="true" title="Desenhar (D): clicar no mapa para acrescentar pontos">
+            <kbd>D</kbd>
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4.6-1.1L19.1 8.4a2.2 2.2 0 0 0-3.1-3.1L5.5 15.8 4 20z"/><path d="M13.8 6.6l3.1 3.1"/></svg>
+            <span>Desenhar</span>
+          </button>
+          <button type="button" class="tool" data-tool="edit" aria-pressed="false" title="Editar (E): arrastar pontos, inserir e apagar">
+            <kbd>E</kbd>
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>
+            <span>Editar</span>
+          </button>
+          <button type="button" class="tool" data-tool="free" aria-pressed="false" title="Mão livre (L): desenhar um troço à mão no mapa">
+            <kbd>L</kbd>
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15.5c2.4-5.4 4.8 1.4 7.2-2.4s4.9 1.8 7.2-2.2"/><circle cx="20.4" cy="8.4" r="1.9" fill="currentColor" stroke="none"/></svg>
+            <span>Mão livre</span>
+          </button>
+          <button type="button" class="tool" data-tool="mark" aria-pressed="false" title="Marco (W): colocar um ponto de interesse no mapa">
+            <kbd>W</kbd>
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>
+            <span>Marco</span>
+          </button>
+        </div>
+
+        <p class="hint" id="toolHint" aria-live="polite">Clica no mapa para acrescentar pontos à rota. Arrasta o mapa para navegar.</p>
+
+        <div class="context-bar" id="contextBar" hidden>
+          <div class="ctx-info">
+            <strong id="ctxLabel">Ponto 1</strong>
+            <span id="ctxCoords">—</span>
+          </div>
+          <button type="button" id="ctxDelete" class="ctx-delete" title="Apagar ponto (Delete)">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>
+            Apagar ponto
+          </button>
+        </div>
+
+        <div class="edit-actions">
+          <button type="button" id="btnUndo" class="text-btn" title="Anular (Ctrl+Z)" disabled>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
+            Anular
+          </button>
+          <button type="button" id="btnRedo" class="text-btn" title="Repetir (Ctrl+Shift+Z)" disabled>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg>
+            Repetir
+          </button>
+          <span class="text-actions-sep" aria-hidden="true"></span>
+          <button type="button" id="btnReverse" class="text-btn" title="Inverter o sentido da rota" disabled>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></svg>
+            Inverter
+          </button>
+          <button type="button" id="btnClear" class="text-btn is-danger" title="Limpar a rota toda" disabled>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>
+            Limpar
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <footer class="panel-foot">
+      <div class="foot-actions">
+        <button type="button" id="btnExport" class="btn-primary" title="Descarregar a rota em formato GPX">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M12 15l-4-4M12 15l4-4M4 20h16"/></svg>
+          Exportar GPX
+        </button>
+        <button type="button" id="btnImport" class="btn-secondary" title="Abrir um ficheiro GPX para editar">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M12 4l-4 4M12 4l4 4M4 20h16"/></svg>
+          Importar GPX
+        </button>
+      </div>
+      <input type="file" id="fileInput" accept=".gpx,application/gpx+xml,text/xml" hidden>
+      <p class="foot-note">GPX 1.1 · compatível com Wikiloc, OsmAnd, Garmin e Google Earth</p>
+    </footer>
+  </aside>
+
+  <!-- ══════════ Mapa ══════════ -->
+  <main id="mapWrap" class="map-wrap">
+    <div id="map" class="trilho-map" data-tool="draw" role="application" aria-label="Mapa do editor de rotas"></div>
+
+    <div class="coord-pill" id="coordPill" aria-hidden="true">—</div>
+
+    <div class="basemap-switch" role="group" aria-label="Mapa base">
+      <button type="button" class="basemap-btn" data-base="sat" aria-pressed="true">Satélite</button>
+      <button type="button" class="basemap-btn" data-base="topo" aria-pressed="false">Topográfico</button>
+      <button type="button" class="basemap-btn" data-base="map" aria-pressed="false">Mapa</button>
+    </div>
+
+    <div class="empty-card" id="emptyCard">
+      <span class="eyebrow">Novo traçado</span>
+      <h2>Traça a tua rota.<br>Edita onde quiseres.</h2>
+      <p>Desenha pontos no mapa, arrasta-os para ajustar ou importa um GPX e edita o traçado. No fim, exporta para o telemóvel, GPS ou Wikiloc.</p>
+      <div class="empty-actions">
+        <button type="button" id="emptyDraw" class="btn-primary">Desenhar no mapa</button>
+        <button type="button" id="emptyImport" class="btn-secondary">Importar GPX</button>
+      </div>
+    </div>
+
+    <div class="drop-overlay" id="dropOverlay" aria-hidden="true">
+      <div class="drop-box">
+        <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M12 4l-4 4M12 4l4 4M4 20h16"/></svg>
+        <strong>Larga o ficheiro GPX</strong>
+        <span>para importar e editar a rota</span>
+      </div>
+    </div>
+
+    <button type="button" id="mobileToggle" class="mobile-toggle" aria-controls="sidebar" aria-expanded="false">
+      <svg viewBox="0 0 24 26" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M10 14v6"/></svg>
+      <span class="mt-text"><span class="mt-label">Rota</span> <strong id="mtDist">0,00 km</strong></span>
+      <span class="mt-open">Editar</span>
+    </button>
+  </main>
+</div>
+
+<dialog id="modal" class="modal" aria-labelledby="modalTitle"></dialog>
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="assets/js/geo.js"></script>
+<script src="assets/js/gpx.js"></script>
+<script src="assets/js/elevation.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>
