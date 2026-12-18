@@ -59,17 +59,39 @@ const CHECKIN_ACAO_MS = 30 * 60_000;
 const CHECKIN_MAX_SESSAO = 6;
 
 let audioCtx: AudioContext | null = null;
+function obterAudio(): AudioContext | null {
+  try {
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return null;
+    audioCtx ??= new AC();
+    return audioCtx;
+  } catch { return null; }
+}
+/** Desbloqueia o áudio DENTRO de um gesto do utilizador (política de autoplay
+ *  dos browsers): criar/retomar o AudioContext fora de um gesto podia ficar
+ *  suspenso e o alerta saía sem som. Um oscilador quase mudo de 20 ms serve. */
+function desbloquearAudio() {
+  try {
+    const ctx = obterAudio();
+    if (!ctx) return;
+    void ctx.resume().catch(() => undefined);
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    g.gain.value = 0.0001;
+    osc.connect(g); g.connect(ctx.destination);
+    osc.start(); osc.stop(ctx.currentTime + 0.02);
+  } catch { /* sem áudio */ }
+}
 /** Alerta sonoro curto (dois tons). Sem asset e sem biblioteca; falha em silêncio. */
 function tocarAlertaSonoro() {
   try {
-    const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AC) return;
-    audioCtx ??= new AC();
-    void audioCtx.resume().catch(() => undefined);
-    const t0 = audioCtx.currentTime;
+    const ctx = obterAudio();
+    if (!ctx) return;
+    void ctx.resume().catch(() => undefined);
+    const t0 = ctx.currentTime;
     [880, 1318.5].forEach((freq, i) => {
-      const osc = audioCtx!.createOscillator();
-      const ganho = audioCtx!.createGain();
+      const osc = ctx.createOscillator();
+      const ganho = ctx.createGain();
       osc.type = 'sine';
       osc.frequency.value = freq;
       const inicio = t0 + i * 0.16;
@@ -77,7 +99,7 @@ function tocarAlertaSonoro() {
       ganho.gain.linearRampToValueAtTime(0.12, inicio + 0.03);
       ganho.gain.exponentialRampToValueAtTime(0.001, inicio + 0.28);
       osc.connect(ganho);
-      ganho.connect(audioCtx!.destination);
+      ganho.connect(ctx.destination);
       osc.start(inicio);
       osc.stop(inicio + 0.3);
     });
@@ -523,7 +545,7 @@ export default function AIContabilista({ ref, bridge, liftBottom = false }: {
     try { estado = JSON.parse(localStorage.getItem(CHECKIN_KEY) || '{}') as typeof estado; } catch { /* sem estado */ }
     if (estado.optOut) return;
     proximoCheckinRef.current = Math.max(Date.now() + CHECKIN_FIRST_MS, estado.snoozeUntil ?? 0);
-    const marcarInteracao = () => { interagiuRef.current = true; };
+    const marcarInteracao = () => { interagiuRef.current = true; desbloquearAudio(); };
     window.addEventListener('pointerdown', marcarInteracao, { once: true });
     window.addEventListener('keydown', marcarInteracao, { once: true });
     const timer = window.setInterval(() => {

@@ -65,7 +65,11 @@ function isDisabledEl(el: Element): boolean {
 
 function hasGreyClass(el: Element): boolean {
   const c = typeof el.className === 'string' ? el.className : '';
-  return /(^|\s)(opacity-40|opacity-50|opacity-60)(\s|$)/.test(c) || /(^|\s)disabled:opacity/.test(c);
+  // Só classes de opacidade SEM variante (ex.: `opacity-60`, não
+  // `disabled:opacity-40` nem `group-hover:opacity-100`): um botão ativo com
+  // `disabled:opacity-40` no className não é "esbatido" enquanto está ativo.
+  const tokens = c.split(/\s+/);
+  return tokens.includes('opacity-40') || tokens.includes('opacity-50') || tokens.includes('opacity-60');
 }
 
 function candidateAt(el: Element): { el: Element; text: string } | null {
@@ -215,12 +219,17 @@ export function GlobalTips() {
     };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') hide(); };
     const onScrollOrResize = () => hide();
+    // Clique/toque: fecha o cartão (sem isto podia ficar preso quando o
+    // elemento desaparece ao navegar, sobretudo em telemóvel).
+    const onDownOrClick = () => hide();
 
     document.addEventListener('pointerover', onOver);
     document.addEventListener('pointerout', onOut);
     document.addEventListener('focusin', onFocusIn);
     document.addEventListener('focusout', onFocusOut);
     document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onDownOrClick, true);
+    document.addEventListener('click', onDownOrClick, true);
     window.addEventListener('scroll', onScrollOrResize, true);
     window.addEventListener('resize', onScrollOrResize);
     return () => {
@@ -229,6 +238,8 @@ export function GlobalTips() {
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('focusout', onFocusOut);
       document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onDownOrClick, true);
+      document.removeEventListener('click', onDownOrClick, true);
       window.removeEventListener('scroll', onScrollOrResize, true);
       window.removeEventListener('resize', onScrollOrResize);
       window.clearTimeout(showTimer.current);
