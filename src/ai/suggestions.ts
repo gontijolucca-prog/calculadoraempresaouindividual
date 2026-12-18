@@ -72,6 +72,46 @@ function saveLocalQueue(list: Suggestion[]) {
   }
 }
 
+/** Escrita única na cloud (sem campos `undefined` — o Firestore rejeita-os).
+ *  Preserva o `createdAt` original: vale para envios novos e para a fila local. */
+async function writeCloud(base: Suggestion): Promise<void> {
+  const doc: Record<string, unknown> = {
+    tipo: base.tipo ?? 'sugestao', title: base.title, detail: base.detail, createdAt: base.createdAt, status: base.status,
+  };
+  if (base.area) doc.area = base.area;
+  if (base.autor) doc.autor = base.autor;
+  if (base.vista) doc.vista = base.vista;
+  if (base.anexos?.length) doc.anexos = base.anexos;
+  await addDoc(collection(db, 'ai_suggestions'), doc);
+}
+
+let aEnviarFila = false;
+/** Reenvia a fila local (reports feitos offline ou com a cloud indisponível).
+ *  Chamado ao abrir o assistente, quando a ligação volta e na vista admin —
+ *  sem isto, o "vai seguir assim que houver ligação" prometido na UI era mentira. */
+export async function flushLocalQueue(): Promise<number> {
+  if (aEnviarFila) return 0;
+  const fila = loadLocalQueue();
+  if (!fila.length) return 0;
+  aEnviarFila = true;
+  let enviados = 0;
+  const restantes: Suggestion[] = [];
+  try {
+    for (const item of fila) {
+      try {
+        await writeCloud({ ...item, origem: 'cloud', anexos: saneAnxos(item.anexos) });
+        enviados += 1;
+      } catch {
+        restantes.push(item);
+      }
+    }
+    saveLocalQueue(restantes);
+    return enviados;
+  } finally {
+    aEnviarFila = false;
+  }
+}
+
 /** Regista uma sugestão. Devolve true se foi para a cloud, false se ficou local. */
 export async function registerSuggestion(input: {
   title: string; detail: string; area?: string; autor?: string; vista?: string; tipo?: 'sugestao' | 'problema'; anexos?: AnexoSuggestion[];
@@ -80,9 +120,10 @@ export async function registerSuggestion(input: {
   const base: Suggestion = {
     tipo: input.tipo ?? 'sugestao',
     title: input.title.slice(0, 200),
-    detail: input.detail.slice(0, 1500),
+    // Regras aceitam <3000; o teto aqui deixa margem para o contexto prefixado.
+    detail: input.detail.slice(0, 2500),
     area: input.area?.slice(0, 120),
-    autor: input.autor?.slice(0, 100),
+    autor: input.autor?.slice(0, 180),
     vista: input.vista?.slice(0, 60),
     createdAt: Date.now(),
     status: 'novo',
@@ -91,18 +132,10 @@ export async function registerSuggestion(input: {
   };
 
   try {
-    // Sem campos `undefined` (o Firestore rejeita-os).
-    const doc: Record<string, unknown> = {
-      tipo: base.tipo, title: base.title, detail: base.detail, createdAt: base.createdAt, status: base.status,
-    };
-    if (base.area) doc.area = base.area;
-    if (base.autor) doc.autor = base.autor;
-    if (base.vista) doc.vista = base.vista;
-    if (anexos) doc.anexos = anexos;
-    await addDoc(collection(db, 'ai_suggestions'), doc);
+    await writeCloud(base);
     return { cloud: true };
   } catch {
-    // Fila local — a vista admin mostra-a à mesma.
+    // Fila local — reenviada automaticamente (ver flushLocalQueue).
     const q = loadLocalQueue();
     q.push({ ...base, origem: 'local' });
     saveLocalQueue(q);
@@ -115,6 +148,8 @@ export async function registerSuggestion(input: {
  *  deixam ler ao administrador do serviço) — a vista tem de o dizer, em vez de
  *  fingir que não há sugestões. */
 export async function listSuggestions(): Promise<{ items: Suggestion[]; cloudOk: boolean }> {
+  // Primeiro tenta enviar o que ficou pendente neste dispositivo.
+  await flushLocalQueue().catch(() => 0);
   const local = loadLocalQueue();
   let cloud: Suggestion[] = [];
   let cloudOk = true;
@@ -162,7 +197,8 @@ export async function registerTicketReport(input: {
 }): Promise<{ cloud: boolean }> {
   const detail = input.detail.trim();
   const primeiraLinha = detail.split('\n').map((l) => l.trim()).find(Boolean) ?? 'Problema reportado';
-  const contexto = (input.contexto ?? '').trim();
+  // Contexto curto: a vista já vai no campo `vista`; não pode comer o texto do utilizador.
+  const contexto = (input.contexto ?? '').trim().slice(0, 350);
   return registerSuggestion({
     tipo: 'problema',
     title: primeiraLinha.slice(0, 90),

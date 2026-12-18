@@ -1,8 +1,8 @@
 /**
- * Tickets de problema reportados no AI Contabilista.
- * Os relatórios são gravados pelo cliente em `ai_suggestions` (tipo='problema');
- * este endpoint serve para a equipa de dev os ler/atualizar sem abrir a app:
- *   GET   /api/ai-tickets            → lista (mais recentes primeiro)
+ * Feedback reportado no AI Contabilista: problemas E sugestões de melhoria.
+ * É gravado pelo cliente em `ai_suggestions` (tipo='problema'|'sugestao');
+ * este endpoint serve para a equipa de dev o ler/atualizar sem abrir a app:
+ *   GET   /api/ai-tickets[?tipo=problema|sugestao] → lista (mais recentes primeiro)
  *   PATCH /api/ai-tickets {id,status} → muda o estado (novo|visto|feito)
  * Autenticação: header `x-admin-secret` = secret AI_ADMIN_SECRET (Cloudflare).
  * Sem secret configurado → 503 (fail closed).
@@ -21,31 +21,54 @@ function autorizado(request: Request, env: Env): 'ok' | 'nao-configurado' | 'nao
 const json = (obj: unknown, status = 200) =>
   new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 
+export interface TicketMap {
+  id: string;
+  tipo: 'problema' | 'sugestao';
+  title: string;
+  detail: string;
+  area: string | null;
+  autor: string | null;
+  vista: string | null;
+  createdAt: number | null;
+  status: string;
+  anexos: Array<{ nome: string; tipo: string; tamanho: number | null; dataUrl: string }>;
+}
+
+/** Mapeia um documento `ai_suggestions` para ticket. Puro/testável.
+ *  Docs antigos sem `tipo` contam como sugestão (era o comportamento original). */
+export function mapearTicket(d: { path: string; data: Record<string, unknown> }): TicketMap {
+  return {
+    id: d.path.split('/').pop() || d.path,
+    tipo: d.data.tipo === 'problema' ? 'problema' : 'sugestao',
+    title: String(d.data.title ?? ''),
+    detail: String(d.data.detail ?? ''),
+    area: d.data.area ? String(d.data.area) : null,
+    autor: d.data.autor ? String(d.data.autor) : null,
+    vista: d.data.vista ? String(d.data.vista) : null,
+    createdAt: typeof d.data.createdAt === 'number' ? d.data.createdAt : null,
+    status: String(d.data.status ?? 'novo'),
+    anexos: Array.isArray(d.data.anexos)
+      ? (d.data.anexos as Array<Record<string, unknown>>).slice(0, 3).map((a) => ({
+          nome: String(a?.nome ?? 'anexo'),
+          tipo: String(a?.tipo ?? ''),
+          tamanho: typeof a?.tamanho === 'number' ? a.tamanho : null,
+          dataUrl: String(a?.dataUrl ?? ''),
+        }))
+      : [],
+  };
+}
+
 export async function onRequestGet({ request, env }: { request: Request; env: Env }): Promise<Response> {
   const a = autorizado(request, env);
   if (a === 'nao-configurado') return json({ error: 'AI_ADMIN_SECRET não configurado no servidor.' }, 503);
   if (a === 'nao') return json({ error: 'Não autorizado.' }, 401);
   try {
+    // Feedback completo: problemas E sugestões. `?tipo=problema|sugestao` filtra.
+    const filtro = new URL(request.url).searchParams.get('tipo');
     const docs = await firestoreList(env, 'ai_suggestions');
     const tickets = docs
-      .filter((d) => d.data.tipo === 'problema')
-      .map((d) => ({
-        id: d.path.split('/').pop() || d.path,
-        title: String(d.data.title ?? ''),
-        detail: String(d.data.detail ?? ''),
-        autor: d.data.autor ? String(d.data.autor) : null,
-        vista: d.data.vista ? String(d.data.vista) : null,
-        createdAt: typeof d.data.createdAt === 'number' ? d.data.createdAt : null,
-        status: String(d.data.status ?? 'novo'),
-        anexos: Array.isArray(d.data.anexos)
-          ? (d.data.anexos as Array<Record<string, unknown>>).slice(0, 3).map((a) => ({
-              nome: String(a?.nome ?? 'anexo'),
-              tipo: String(a?.tipo ?? ''),
-              tamanho: typeof a?.tamanho === 'number' ? a.tamanho : null,
-              dataUrl: String(a?.dataUrl ?? ''),
-            }))
-          : [],
-      }))
+      .map(mapearTicket)
+      .filter((t) => filtro === 'problema' || filtro === 'sugestao' ? t.tipo === filtro : true)
       .sort((x, y) => (y.createdAt ?? 0) - (x.createdAt ?? 0))
       .slice(0, 200);
     return json({ tickets });

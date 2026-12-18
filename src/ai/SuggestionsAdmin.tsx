@@ -25,6 +25,7 @@ export default function SuggestionsAdmin() {
   const [items, setItems] = useState<Suggestion[]>([]);
   const [cloudOk, setCloudOk] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [filtro, setFiltro] = useState<'todos' | 'problema' | 'sugestao'>('todos');
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -54,10 +55,14 @@ export default function SuggestionsAdmin() {
     if (!s.id) return; // fila local não tem id de cloud
     const next: Suggestion['status'] = s.status === 'novo' ? 'visto' : s.status === 'visto' ? 'feito' : 'novo';
     setItems((prev) => prev.map((x) => (x.id === s.id ? { ...x, status: next } : x)));
-    await setSuggestionStatus(s.id, next);
+    const ok = await setSuggestionStatus(s.id, next);
+    if (!ok) setItems((prev) => prev.map((x) => (x.id === s.id ? { ...x, status: s.status } : x)));
   };
 
   const novos = items.filter((i) => i.status === 'novo').length;
+  const nProblemas = items.filter((i) => i.tipo === 'problema').length;
+  const nSugestoes = items.length - nProblemas;
+  const visiveis = filtro === 'todos' ? items : items.filter((i) => (i.tipo ?? 'sugestao') === filtro);
 
   return (
     <div className="no-print fixed inset-0 z-[200] bg-[#F5F7FA] flex flex-col">
@@ -66,8 +71,8 @@ export default function SuggestionsAdmin() {
         style={{ background: 'linear-gradient(135deg, #0B1D2D 0%, var(--accent) 100%)' }}>
         <Inbox className="w-6 h-6" strokeWidth={2.2} />
         <div className="flex-1 min-w-0">
-          <div className="text-[17px] font-[800] leading-tight">Sugestões do AI Contabilista</div>
-          <div className="text-[12px] font-[600] text-white/70">{items.length} no total · {novos} por ver</div>
+          <div className="text-[17px] font-[800] leading-tight">Feedback da app</div>
+          <div className="text-[12px] font-[600] text-white/70">{items.length} no total · {novos} por ver · {nProblemas} problema(s) · {nSugestoes} sugestão(ões)</div>
         </div>
         <button type="button" onClick={refresh} aria-label="Atualizar"
           className="w-9 h-9 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 transition-colors">
@@ -82,6 +87,17 @@ export default function SuggestionsAdmin() {
       {/* Lista */}
       <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5">
         <div className="max-w-3xl mx-auto space-y-3">
+          {items.length > 0 && (
+            <div className="flex gap-1.5 flex-wrap" role="group" aria-label="Filtrar por tipo">
+              {([['todos', `Tudo (${items.length})`], ['problema', `Problemas (${nProblemas})`], ['sugestao', `Sugestões (${nSugestoes})`]] as const).map(([v, rotulo]) => (
+                <button key={v} type="button" onClick={() => setFiltro(v)}
+                  aria-pressed={filtro === v}
+                  className={`px-3 py-1.5 rounded-full text-[12px] font-[800] border transition-colors ${filtro === v ? 'bg-[#0B1D2D] text-white border-[#0B1D2D]' : 'bg-white text-[#334155] border-slate-200 hover:bg-slate-50'}`}>
+                  {rotulo}
+                </button>
+              ))}
+            </div>
+          )}
           {items.length === 0 && !loading && (
             <div className="text-center py-20">
               {cloudOk ? (
@@ -97,16 +113,15 @@ export default function SuggestionsAdmin() {
                   <Inbox className="w-12 h-12 text-amber-400 mx-auto mb-3" strokeWidth={1.5} />
                   <p className="text-[15px] font-[700] text-[#475569]">Sem acesso à lista de sugestões.</p>
                   <p className="text-[13px] font-[500] text-[#94A3B8] mt-1 max-w-md mx-auto leading-relaxed">
-                    As sugestões são gravadas, mas as regras de segurança só deixam lê-las à conta
-                    de administração do serviço (<span className="font-[700]">admin@estudo360.pt</span>).
-                    Esta conta não tem essa permissão.
+                    O feedback é gravado, mas as regras de segurança só deixam lê-lo às contas
+                    de administração do serviço. Esta conta não tem essa permissão.
                   </p>
                 </>
               )}
             </div>
           )}
 
-          {items.map((s, i) => {
+          {visiveis.map((s, i) => {
             const meta = STATUS_META[s.status];
             return (
               <div key={s.id ?? `local-${i}`} className="bg-white rounded-[16px] border border-slate-200 p-4 shadow-sm">
@@ -114,7 +129,9 @@ export default function SuggestionsAdmin() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap mb-1">
                       <span className={`text-[10.5px] font-[800] uppercase tracking-[0.4px] px-2 py-0.5 rounded-full ${meta.cls}`}>{meta.label}</span>
-                      {s.tipo === 'problema' && <span className="text-[10.5px] font-[800] uppercase tracking-[0.4px] px-2 py-0.5 rounded-full bg-red-100 text-red-700">Problema</span>}
+                      {s.tipo === 'problema'
+                        ? <span className="text-[10.5px] font-[800] uppercase tracking-[0.4px] px-2 py-0.5 rounded-full bg-red-100 text-red-700">Problema</span>
+                        : <span className="text-[10.5px] font-[800] uppercase tracking-[0.4px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Sugestão</span>}
                       {s.area && <span className="text-[11px] font-[700] text-[var(--accent)] bg-[var(--accent)]/8 px-2 py-0.5 rounded-full">{s.area}</span>}
                       <span className="inline-flex items-center gap-1 text-[10.5px] font-[600] text-[#94A3B8]">
                         {s.origem === 'cloud' ? <Cloud className="w-3 h-3" /> : <HardDrive className="w-3 h-3" />}

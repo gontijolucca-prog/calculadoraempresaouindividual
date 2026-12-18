@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect, useCallback, useImperativeHandle } from 'react';
 import { X, Trash2, ChevronLeft, Home, PlayCircle, FileUp, Download, Lightbulb, Check, Bug, Paperclip } from 'lucide-react';
 import { ARVORE, NO_RAIZ, type NoAjuda } from './arvoreAjuda';
-import { registerSuggestion, registerTicketReport, type AnexoSuggestion } from './suggestions';
+import { GUIAS, type ViewKey, type Guia } from '../lib/guias';
+import { registerSuggestion, registerTicketReport, flushLocalQueue, type AnexoSuggestion } from './suggestions';
 import { comprimirImagem, validarFicheiroImagem } from '../lib/cofreImagem';
 import type { FillField } from './actions';
 import { useHideOnScroll } from '../lib/useHideOnScroll';
@@ -22,6 +23,8 @@ export interface BotBridge {
   downloadDoc?: (docId: string) => Promise<{ ok: boolean; label?: string; reason?: string }>;
   currentUser?: string;
   currentView?: string;
+  /** Chave do guia da página atual (para o prompt periódico oferecer o tutorial). */
+  currentGuide?: string;
   /** Inicia a visita guiada da ferramenta indicada. */
   startTour?: (view: string) => void;
   setTourDisabled?: (view: string) => void;
@@ -40,6 +43,47 @@ interface Passo {
 }
 
 const ABRIU_KEY = 'estudo360:ajuda:abriu-sessao';
+
+// ── Prompt periódico de feedback (com som) ───────────────────────────────────
+// De tempo em tempo, o assistente pergunta se está tudo bem e oferece:
+// sugerir melhoria, reportar problema ou ver o tutorial da página atual.
+// Insistente por desenho (a pedido): primeiro aos 3 min, depois de 12 em
+// 12 min, máx. 6 por sessão. "Agora não" adia 20 min; "Não perguntar mais"
+// desliga de vez (persistente). Nunca interrompe com o painel aberto/tour a correr.
+const CHECKIN_KEY = 'estudo360:ajuda:checkin';
+const CHECKIN_SESSAO_KEY = 'estudo360:ajuda:checkin-sessao';
+const CHECKIN_FIRST_MS = 3 * 60_000;
+const CHECKIN_INTERVAL_MS = 12 * 60_000;
+const CHECKIN_SNOOZE_MS = 20 * 60_000;
+const CHECKIN_ACAO_MS = 30 * 60_000;
+const CHECKIN_MAX_SESSAO = 6;
+
+let audioCtx: AudioContext | null = null;
+/** Alerta sonoro curto (dois tons). Sem asset e sem biblioteca; falha em silêncio. */
+function tocarAlertaSonoro() {
+  try {
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return;
+    audioCtx ??= new AC();
+    void audioCtx.resume().catch(() => undefined);
+    const t0 = audioCtx.currentTime;
+    [880, 1318.5].forEach((freq, i) => {
+      const osc = audioCtx!.createOscillator();
+      const ganho = audioCtx!.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const inicio = t0 + i * 0.16;
+      ganho.gain.setValueAtTime(0, inicio);
+      ganho.gain.linearRampToValueAtTime(0.12, inicio + 0.03);
+      ganho.gain.exponentialRampToValueAtTime(0.001, inicio + 0.28);
+      osc.connect(ganho);
+      ganho.connect(audioCtx!.destination);
+      osc.start(inicio);
+      osc.stop(inicio + 0.3);
+    });
+    try { navigator.vibrate?.(120); } catch { /* sem vibração */ }
+  } catch { /* áudio indisponível: o prompt aparece na mesma */ }
+}
 
 /** Uma folha pode ter várias ações; a UI mostra só as que fazem sentido. */
 const PEDIU_PROBLEMA_KEY = 'estudo360:ajuda:pediu-problema-sessao';
@@ -371,6 +415,15 @@ export default function AIContabilista({ ref, bridge, liftBottom = false }: {
     } catch { /* modo privado — fica fechado */ }
   }, []);
 
+  // Reports guardados localmente (offline/falha) seguem assim que possível:
+  // ao montar e sempre que a ligação voltar.
+  useEffect(() => {
+    void flushLocalQueue().catch(() => 0);
+    const onOnline = () => { void flushLocalQueue().catch(() => 0); };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
@@ -399,6 +452,77 @@ export default function AIContabilista({ ref, bridge, liftBottom = false }: {
   useImperativeHandle(ref, () => ({ notifyTourEnd }), [notifyTourEnd]);
 
   const fechar = () => setOpen(false);
+
+  // ── Prompt periódico com som ──
+  const [checkin, setCheckin] = useState(false);
+  const bridgeRef = useRef(bridge);
+  bridgeRef.current = bridge;
+  const openRef = useRef(open);
+  openRef.current = open;
+  const proximoCheckinRef = useRef(Number.POSITIVE_INFINITY);
+  const interagiuRef = useRef(false);
+
+  useEffect(() => {
+    let estado: { snoozeUntil?: number; optOut?: boolean } = {};
+    try { estado = JSON.parse(localStorage.getItem(CHECKIN_KEY) || '{}') as typeof estado; } catch { /* sem estado */ }
+    if (estado.optOut) return;
+    proximoCheckinRef.current = Math.max(Date.now() + CHECKIN_FIRST_MS, estado.snoozeUntil ?? 0);
+    const marcarInteracao = () => { interagiuRef.current = true; };
+    window.addEventListener('pointerdown', marcarInteracao, { once: true });
+    window.addEventListener('keydown', marcarInteracao, { once: true });
+    const timer = window.setInterval(() => {
+      if (document.hidden || !interagiuRef.current) return;
+      if (Date.now() < proximoCheckinRef.current) return;
+      // Painel aberto ou tour a correr: adia 1 min, não interrompe.
+      if (openRef.current || bridgeRef.current.tourActive?.()) {
+        proximoCheckinRef.current = Date.now() + 60_000;
+        return;
+      }
+      let conta = 0;
+      try { conta = Number(sessionStorage.getItem(CHECKIN_SESSAO_KEY) || 0); } catch { /* modo privado */ }
+      if (conta >= CHECKIN_MAX_SESSAO) { window.clearInterval(timer); return; }
+      try { sessionStorage.setItem(CHECKIN_SESSAO_KEY, String(conta + 1)); } catch { /* noop */ }
+      proximoCheckinRef.current = Date.now() + CHECKIN_INTERVAL_MS;
+      setCheckin(true);
+      tocarAlertaSonoro();
+    }, 5000);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('pointerdown', marcarInteracao);
+      window.removeEventListener('keydown', marcarInteracao);
+    };
+  }, []);
+
+  const adiarCheckin = (ms: number = CHECKIN_SNOOZE_MS) => {
+    setCheckin(false);
+    const ate = Date.now() + ms;
+    proximoCheckinRef.current = ate;
+    try {
+      const est = JSON.parse(localStorage.getItem(CHECKIN_KEY) || '{}') as Record<string, unknown>;
+      localStorage.setItem(CHECKIN_KEY, JSON.stringify({ ...est, snoozeUntil: ate }));
+    } catch { /* noop */ }
+  };
+
+  const nuncaPerguntarMais = () => {
+    setCheckin(false);
+    proximoCheckinRef.current = Number.POSITIVE_INFINITY;
+    try { localStorage.setItem(CHECKIN_KEY, JSON.stringify({ optOut: true })); } catch { /* noop */ }
+  };
+
+  const abrirComFeedback = (rotulo: string, proximo: string) => {
+    adiarCheckin(CHECKIN_ACAO_MS);
+    setOpen(true);
+    escolher(rotulo, proximo);
+  };
+
+  const guiaAtual: Guia | undefined = bridge.currentGuide
+    ? (GUIAS as Record<string, Guia | undefined>)[bridge.currentGuide]
+    : undefined;
+
+  const verTutorialAtual = () => {
+    adiarCheckin(CHECKIN_ACAO_MS);
+    if (bridge.currentGuide) bridge.startTour?.(bridge.currentGuide as ViewKey);
+  };
 
   return (
     <>
@@ -536,11 +660,18 @@ export default function AIContabilista({ ref, bridge, liftBottom = false }: {
                   type="button"
                   onClick={() => escolher('Reportar um problema', 'problema')}
                   disabled={noAtual.id === 'problema'}
-                  className="inline-flex items-center gap-1 px-3 py-2 rounded-[10px] text-[12.5px] font-[800] text-red-600 bg-white border border-red-200 hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  className="inline-flex items-center gap-1 px-2.5 py-2 rounded-[10px] text-[12px] font-[800] text-red-600 bg-white border border-red-200 hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 >
                   <Bug className="w-3.5 h-3.5" strokeWidth={2.6} /> <span className="hidden sm:inline">Reportar problema</span><span className="sm:hidden">Problema</span>
                 </button>
-                <span className="ml-auto hidden sm:inline text-[10.5px] font-[500] text-[#94A3B8]">escolha uma opção</span>
+                <button
+                  type="button"
+                  onClick={() => escolher('Sugerir uma melhoria', 'prob-sugerir')}
+                  disabled={noAtual.id === 'prob-sugerir'}
+                  className="inline-flex items-center gap-1 px-2.5 py-2 rounded-[10px] text-[12px] font-[800] text-[var(--accent)] bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  <Lightbulb className="w-3.5 h-3.5" strokeWidth={2.6} /> <span className="hidden sm:inline">Sugerir melhoria</span><span className="sm:hidden">Sugestão</span>
+                </button>
               </div>
               <div className="flex items-center gap-1.5 mt-1.5 px-1">
                 <Lightbulb className="w-3 h-3 text-[#94A3B8]" strokeWidth={2.2} />
@@ -550,6 +681,75 @@ export default function AIContabilista({ ref, bridge, liftBottom = false }: {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Prompt periódico de feedback (com som) — persistente mas com saída */}
+      {checkin && !open && (
+        <div
+          role="alertdialog"
+          aria-label="Está tudo a correr bem?"
+          className="no-print fixed z-[92] left-4 right-4 sm:right-auto sm:left-6 sm:w-[360px] bottom-24 lg:bottom-20 bg-white rounded-[18px] border border-slate-200 shadow-[0_18px_50px_-12px_rgba(11,29,45,0.35)] p-4"
+        >
+          <button
+            type="button"
+            aria-label="Fechar e perguntar mais tarde"
+            onClick={() => adiarCheckin()}
+            className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+          >
+            <X className="w-4 h-4" strokeWidth={2.4} />
+          </button>
+          <p className="text-[14px] font-[800] text-[#0F172A] leading-snug pr-6">Está tudo a correr bem?</p>
+          <p className="text-[12px] font-[500] text-[#64748B] leading-relaxed mt-1">
+            Conte-nos o que melhorar, reporte um problema — ou veja o tutorial desta página.
+          </p>
+          <div className="grid grid-cols-2 gap-1.5 mt-3">
+            <button
+              type="button"
+              onClick={() => abrirComFeedback('Sugerir uma melhoria', 'prob-sugerir')}
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-[10px] text-[12px] font-[800] text-white active:scale-[0.97] transition-all"
+              style={{ background: 'linear-gradient(135deg, var(--accent) 0%, var(--accent-strong) 100%)' }}
+            >
+              <Lightbulb className="w-3.5 h-3.5" strokeWidth={2.6} /> Sugerir melhoria
+            </button>
+            <button
+              type="button"
+              onClick={() => abrirComFeedback('Reportar um problema', 'problema')}
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-[10px] text-[12px] font-[800] text-red-600 bg-white border border-red-200 hover:bg-red-50 active:scale-[0.97] transition-all"
+            >
+              <Bug className="w-3.5 h-3.5" strokeWidth={2.6} /> Reportar problema
+            </button>
+            {guiaAtual && bridge.currentGuide && (
+              <button
+                type="button"
+                onClick={verTutorialAtual}
+                className="col-span-2 inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-[10px] text-[12px] font-[800] text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] active:scale-[0.98] transition-all"
+              >
+                <PlayCircle className="w-3.5 h-3.5" strokeWidth={2.6} /> Tutorial desta página: {guiaAtual.titulo}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => adiarCheckin()}
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-[10px] text-[12px] font-[800] text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 active:scale-[0.97] transition-all"
+            >
+              <Check className="w-3.5 h-3.5" strokeWidth={2.6} /> Sim, tudo bem
+            </button>
+            <button
+              type="button"
+              onClick={() => adiarCheckin()}
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-[10px] text-[12px] font-[800] text-[#334155] bg-white border border-slate-200 hover:bg-slate-50 active:scale-[0.97] transition-all"
+            >
+              Agora não
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={nuncaPerguntarMais}
+            className="mt-2.5 text-[10.5px] font-[600] text-[#94A3B8] underline underline-offset-2 hover:text-[#64748B] transition-colors"
+          >
+            Não perguntar mais
+          </button>
         </div>
       )}
     </>

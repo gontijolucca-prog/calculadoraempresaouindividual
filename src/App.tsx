@@ -1691,9 +1691,19 @@ function AppContent() {
     salario: setSalarioState, irs: setIrsState, previsa: setPreviSaState,
     aquisicao: setAquisicaoState, custos: setCustosState,
   };
+  // Autor dos reports/sugestões: a PESSOA (não só o escritório) + escritório,
+  // para a equipa saber quem reportou e de que gabinete veio.
+  const _autorPessoa = employeeProfile?.nome?.trim() || user?.displayName?.trim() || accountEmail?.trim() || user?.email || undefined;
+  const _autorEscritorio = officeSettings.nome?.trim() || undefined;
   const botBridge: BotBridge = {
-    currentUser: officeSettings.nome?.trim() || undefined,
+    currentUser: _autorPessoa
+      ? (_autorEscritorio && _autorEscritorio !== _autorPessoa ? `${_autorPessoa} · ${_autorEscritorio}` : _autorPessoa)
+      : _autorEscritorio,
     currentView: VIEW_TITLES[view],
+    // Guia da página atual (para o prompt periódico oferecer o tutorial certo).
+    currentGuide: view === 'gabinete'
+      ? (gabineteTab === 'dashboard' ? 'gab-dashboard' : `gab-${gabineteTab}`)
+      : view,
     startTour: (v) => setTourRequest({ view: v as ViewKey, nonce: Date.now() }),
     setTourDisabled: (v) => marcarGuiaDesativado(v as ViewKey),
     tourActive: () => !!tourRequest,

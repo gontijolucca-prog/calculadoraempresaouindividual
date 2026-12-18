@@ -55,6 +55,7 @@ export const ARVORE: Record<string, NoAjuda> = {
       { rotulo: 'Escritório, honorários e equipa', proximo: 'escritorio' },
       { rotulo: 'Problemas e dúvidas', proximo: 'problemas' },
       { rotulo: 'Reportar um problema', proximo: 'problema' },
+      { rotulo: 'Sugerir uma melhoria', proximo: 'prob-sugerir' },
     ],
   },
 
