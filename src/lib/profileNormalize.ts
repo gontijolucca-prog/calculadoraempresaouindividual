@@ -2,7 +2,8 @@
  * Normalização e carregamento do perfil do cliente, com fusão da ficha legada.
  * Extraído do App — fonte única para arranque da app (antes duplicado à mão).
  */
-import { defaultProfile, type ClientProfile } from '../ClientProfile';
+import { defaultProfile } from './profileDefaults';
+import type { ClientProfile } from '../ClientProfile';
 import { loadFromStorage, saveToStorage } from './storage';
 
 type ClientProfileType = ClientProfile;

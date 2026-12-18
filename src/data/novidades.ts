@@ -39,6 +39,55 @@ export interface VersaoNovidades {
 
 export const NOVIDADES: VersaoNovidades[] = [
   {
+    id: '2026-12-18-feedback-tutoriais',
+    data: '2026-12-18',
+    titulo: 'A tua opinião conta — e aprendes a app inteira',
+    resumo:
+      'O assistente passa a perguntar-te de tempos em tempos como está a correr, os tutoriais ensinam cada página por completo e todos os documentos saem com o logo e as cores do teu escritório.',
+    itens: [
+      {
+        titulo: 'O assistente pergunta-te de tempos em tempos',
+        antes:
+          'Só encontravas onde sugerir ou reportar se abrisses o assistente e fosses à procura.',
+        agora:
+          'De tempos em tempos, o assistente pergunta — com um aviso sonoro — se está tudo bem. Podes sugerir uma melhoria, reportar um problema (com print ou PDF anexado) ou ver o tutorial da página em que estás.',
+        tipo: 'nova',
+      },
+      {
+        titulo: 'Vês o estado dos teus pedidos',
+        antes:
+          'Enviavas uma sugestão ou um relatório e nunca mais sabias dele.',
+        agora:
+          'Em “Os meus pedidos”, no assistente, vês tudo o que enviaste e o estado de cada pedido: novo, visto ou feito pela equipa.',
+        tipo: 'nova',
+      },
+      {
+        titulo: 'Tutoriais que ensinam a página inteira',
+        antes:
+          'A visita guiada de cada página mostrava só algumas funções.',
+        agora:
+          'Cada página passa a ter a visita completa, passo a passo — filtros, exportações, definições e atalhos menos visíveis incluídos.',
+        tipo: 'melhoria',
+      },
+      {
+        titulo: 'Logo e cores do escritório em todos os documentos',
+        antes:
+          'Alguns documentos — sobretudo os mais antigos — saíam com o azul por omissão e sem o logo, que ficava invisível quando era SVG.',
+        agora:
+          'Todos os PDFs, documentos, mapas e o Excel de honorários saem com o logo e a cor do escritório. Logos antigos em SVG são convertidos automaticamente.',
+        tipo: 'correcao',
+      },
+      {
+        titulo: 'Aviso de nova versão ao centro do ecrã',
+        antes:
+          'O aviso de atualização aparecia num canto, por cima do botão de ajuda, e a página recarregava sozinha ao fim de dois segundos.',
+        agora:
+          'O aviso aparece ao centro do ecrã, com um botão Atualizar agora. A página só recarrega quando carregas no botão.',
+        tipo: 'melhoria',
+      },
+    ],
+  },
+  {
     id: '2026-12-11-contas-certas',
     data: '2026-12-11',
     titulo: 'Contas certas no enquadramento fiscal',

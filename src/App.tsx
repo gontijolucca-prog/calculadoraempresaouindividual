@@ -2,7 +2,7 @@ import React, { useMemo, useCallback, useState, useEffect, useRef, lazy, Suspens
 import { Loader2, Save, Calculator, ArrowLeft, AlertTriangle, LogOut } from 'lucide-react';
 import { useAuth } from './lib/auth';
 import ErrorBoundary from './ErrorBoundary';
-import ClientProfile, { defaultProfile } from './ClientProfile';
+import { defaultProfile } from './lib/profileDefaults';
 import { UpdateNotification } from './components/UpdateNotification';
 import { NovidadesModal } from './components/NovidadesModal';
 import { ultimaNovidade, foiOculta } from './data/novidades';
@@ -12,6 +12,7 @@ import { logAudit, flushAuditQueue } from './lib/audit';
 import { toast } from './lib/toast';
 import { ToastHost } from './components/ToastHost';
 const LegalInfo = lazy(() => import('./LegalInfo'));
+const ClientProfile = lazy(() => import('./ClientProfile'));
 import PropostaView from './PropostaView';
 import CustosDiferidosSimulator from './CustosDiferidosSimulator';
 import PropostaEditor from './PropostaEditor';

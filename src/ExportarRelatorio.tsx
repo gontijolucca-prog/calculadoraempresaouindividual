@@ -16,7 +16,8 @@ import {
 import Proposta from './Proposta';
 import MinutaContrato from './MinutaContrato';
 import PacoteCapa from './PacoteCapa';
-import { defaultProfile, type ClientProfile } from './ClientProfile';
+import { defaultProfile } from './lib/profileDefaults';
+import type { ClientProfile } from './ClientProfile';
 import { printViaPaged, printHtmlUmaFolha } from './lib/printPaged';
 import { imprimirUmaFolha } from './lib/printElement';
 import { defaultPreviSaState, type PreviSaState } from './previSaState';
