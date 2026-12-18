@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { GUIAS, ViewKey } from '../lib/guias';
+import { tipPos, tipPosCentrado, clampGuia } from '../lib/guiaPos';
 
 /**
  * Motor de visitas guiadas do Estudo 360 — controlado pelo AI Contabilista.
@@ -55,30 +56,6 @@ function measure(el: HTMLElement): Rect {
 
 const TIP_W_MAX = 390;
 
-function clamp(v: number, lo: number, hi: number): number {
-  return Math.max(lo, Math.min(v, hi));
-}
-
-/**
- * Posição do tooltip com o TAMANHO REAL medido (largura/altura do DOM).
- * Antes assumia-se ~260px de altura: com textos de passo mais longos, o
- * cartão crescia por baixo do limite assumido e o botão Seguinte ficava
- * fora do ecrã, inacessível (bug reportado na Ficha 360). Agora prefere
- * abaixo do alvo, depois acima, e por fim encosta ao limite do ecrã —
- * com max-height + scroll no cartão como última rede.
- */
-function tipPos(rect: Rect, vw: number, vh: number, tipW: number, tipH: number) {
-  const m = 12;
-  const x = clamp(rect.left + rect.width / 2 - tipW / 2, m, vw - tipW - m);
-  const abaixo = rect.bottom + 14;
-  const acima = rect.top - tipH - 14;
-  let y: number;
-  if (abaixo + tipH <= vh - m) y = abaixo;
-  else if (acima >= m) y = acima;
-  else y = clamp(abaixo, m, vh - tipH - m);
-  return { x, y };
-}
-
 const FOCUSABLE = 'button:not([disabled]):not([tabindex="-1"]), [href], input:not([disabled]), textarea:not([disabled]), select:not([disabled])';
 
 export default function GuiaSistema({
@@ -107,8 +84,6 @@ export default function GuiaSistema({
     timers.current = [];
   }, []);
 
-  const reduzMovimento = typeof window !== 'undefined' &&
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   // Comando do bot: iniciar o tour
   useEffect(() => {
@@ -174,7 +149,9 @@ export default function GuiaSistema({
         timers.current.push(window.setTimeout(() => tooltipRef.current?.focus(), 60));
         return;
       }
-      el.scrollIntoView({ block: 'center', behavior: reduzMovimento ? 'auto' : 'smooth' });
+      // Scroll instantâneo: com smooth, o rect medido 140ms depois ainda estava
+      // a meio do percurso e o cartão era posicionado com o alvo fora do ecrã.
+      el.scrollIntoView({ block: 'center', behavior: 'auto' });
       timers.current.push(window.setTimeout(() => {
         setRect(measure(el));
         setReady(true);
@@ -257,7 +234,7 @@ export default function GuiaSistema({
     ? undefined
     : `radial-gradient(circle ${R}px at ${cx}px ${cy}px, transparent 0px, transparent ${R}px, black ${R + 70}px)`;
   const tip = semAlvo
-    ? { x: clamp(vw / 2 - tipSize.w / 2, 12, vw - tipSize.w - 12), y: clamp(vh / 2 - tipSize.h / 2, 12, vh - tipSize.h - 12) }
+    ? tipPosCentrado(vw, vh, tipSize.w, tipSize.h)
     : tipPos(rect, vw, vh, tipSize.w, tipSize.h);
 
   return (
