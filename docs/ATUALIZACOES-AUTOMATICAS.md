@@ -41,3 +41,10 @@ atualizações seguintes chegam sozinhas.
 - Teste ponta a ponta: abrir a app, publicar um commit novo e verificar que,
   ao fim de ~15 s, o separador recarrega sozinho (novo `script src`, `_r` no
   URL, `sessionStorage['estudo360:versao:auto-reload']` com o destino).
+
+## Verificado
+
+Em 18/12/2026, um separador na build `22c6797` recarregou sozinho para a
+`76bbc51` sem clique (URL com `_r`, bundle novo, sem modal de atualização).
+Com uma edição em `contentEditable` por guardar, a recarga automática pára e
+aparece o modal com o botão manual.
