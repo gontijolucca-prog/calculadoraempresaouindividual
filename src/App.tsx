@@ -7,7 +7,7 @@ import { UpdateNotification } from './components/UpdateNotification';
 import { NovidadesModal } from './components/NovidadesModal';
 import { ultimaNovidade, foiOculta } from './data/novidades';
 import { useUnsavedEdits } from './hooks/useUnsavedEdits';
-import { initVersionChecker, stopVersionChecker } from './lib/version-checker';
+import { dismissUpdate, initVersionChecker, stopVersionChecker } from './lib/version-checker';
 import { logAudit, flushAuditQueue } from './lib/audit';
 import { toast } from './lib/toast';
 import { ToastHost } from './components/ToastHost';
@@ -620,9 +620,9 @@ function AppContent() {
   }, []);
 
   // Auto-atualização: arranca o version-checker uma vez. Quando uma nova versão
-  // é publicada, mostra o aviso e — se não houver edição de documento por guardar
-  // — recarrega sozinho (senão fica o botão "Recarregar agora"). Assim ninguém
-  // fica preso numa versão antiga. getHasUnsavedEdits tem identidade estável.
+  // é publicada, recarrega sozinha (em todos os PCs) se não houver edição de
+  // documento por guardar; senão mostra o aviso com o botão manual. Assim
+  // ninguém fica preso numa versão antiga. getHasUnsavedEdits tem identidade estável.
   useEffect(() => {
     const onFlushAudit = () => {
       try { void flushAuditQueue(); } catch {}
@@ -2225,7 +2225,7 @@ function AppContent() {
       <UpdateNotification
         show={versionUpdate}
         hasUnsavedEdits={getHasUnsavedEdits()}
-        onDismiss={() => setVersionUpdate(false)}
+        onDismiss={() => { dismissUpdate(); setVersionUpdate(false); }}
       />
       {/* Painel "O que mudou" — sempre em cada carregamento; só fecha no botão. */}
       <NovidadesModal

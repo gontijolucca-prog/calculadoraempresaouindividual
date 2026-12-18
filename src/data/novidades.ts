@@ -93,6 +93,14 @@ export const NOVIDADES: VersaoNovidades[] = [
           'O botão força um carregamento novo com cache limpo e a página entra na versão mais recente. O aviso aparece por cima de tudo e mostra “A atualizar…”.',
         tipo: 'correcao',
       },
+      {
+        titulo: 'As atualizações chegam sozinhas a todos os computadores',
+        antes:
+          'Era preciso recarregar a página à mão em cada computador para apanhar uma versão nova — quem tinha um separador antigo ficava preso no aviso.',
+        agora:
+          'Cada separador aberto compara a sua versão com a do servidor e recarrega sozinho, sem cache, assim que há uma atualização. Se houver um documento em edição por guardar, o aviso espera que carregues em Atualizar agora.',
+        tipo: 'melhoria',
+      },
     ],
   },
   {

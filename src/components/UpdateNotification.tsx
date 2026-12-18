@@ -1,7 +1,8 @@
 /**
- * Aviso de nova versão em modal centrado no ecrã (pedido do Lucca):
- * nada de toast no canto por cima do botão de ajuda. Tem sempre o botão
- * de atualizar — recarregar é escolha do utilizador, nunca automático.
+ * Aviso de nova versão em modal centrado no ecrã.
+ * Em condições normais a app recarrega sozinha (sem edições de documento por
+ * guardar); este modal só aparece quando há trabalho por guardar ou quando a
+ * recarga automática foi travada pela proteção anti-ciclo.
  */
 
 import {RefreshCw, X} from 'lucide-react';
@@ -52,8 +53,8 @@ export function UpdateNotification({
         <h3 id="update-title" className="text-[17px] font-[800] text-[#0B1D2D]">Nova versão disponível</h3>
         <p className="text-[13px] leading-relaxed text-[#525C66] mt-1.5">
           {hasUnsavedEdits
-            ? 'Tens edições por guardar. Termina-as primeiro — depois carrega em Atualizar agora para ires para a versão mais recente.'
-            : 'Há uma versão mais recente do Estudo 360. Atualiza a página para continuares nela.'}
+            ? 'Tens um documento em edição por guardar. Termina e guarda primeiro — depois carrega em Atualizar agora para passares à versão mais recente.'
+            : 'Há uma versão mais recente do Estudo 360. Carrega em Atualizar agora para passares a essa versão.'}
         </p>
         <button
           type="button"

@@ -16,7 +16,7 @@ import fs from 'fs';
 import path from 'path';
 import type {Plugin} from 'vite';
 
-function getBuildId(): string {
+export function getBuildId(): string {
   try {
     // Try to use git commit hash (most reliable)
     const hash = execSync('git rev-parse --short HEAD', {encoding: 'utf-8'}).trim();
@@ -29,13 +29,24 @@ function getBuildId(): string {
 }
 
 export function vitePluginVersion(): Plugin {
+  // The same ID goes into /version.json and into the client bundle, so each
+  // open tab knows which build it is running (not only when a change happens
+  // after load). Computed once per build.
+  const buildId = getBuildId();
   return {
     name: 'vite-plugin-version',
     apply: 'build', // only run during build
     enforce: 'post', // run after other plugins
 
+    config() {
+      return {
+        define: {
+          __APP_BUILD_ID__: JSON.stringify(buildId),
+        },
+      };
+    },
+
     writeBundle() {
-      const buildId = getBuildId();
       const timestamp = Date.now();
 
       const versionData = {

@@ -10,6 +10,10 @@
 /index.html
   Cache-Control: no-cache
 
+# Versão da app: nunca guardar em cache (cada PC compara com a build aberta)
+/version.json
+  Cache-Control: no-store, max-age=0
+
 # Assets com hash no nome: mudam a cada deploy. Cache de 1 h (não "immutable"):
 # se um pedido apanhar o deploy a meio, o Pages pode devolver o index.html no
 # lugar do ficheiro — com immutable esse HTML ficava cacheado para sempre e a
