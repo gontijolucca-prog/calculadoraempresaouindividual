@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { X, RefreshCw, Inbox, Eye, CheckCircle2, Cloud, HardDrive } from 'lucide-react';
+import { X, RefreshCw, Inbox, Eye, CheckCircle2, Cloud, HardDrive, Bug } from 'lucide-react';
+import { collection, getDocs, query, orderBy, limit } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 import { listSuggestions, setSuggestionStatus, type Suggestion } from './suggestions';
 
 // Vista de administração ESCONDIDA das sugestões do AI Contabilista.
@@ -14,6 +16,8 @@ function fmtDate(ts: number): string {
   return d.toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
+interface ErroRegisto { id: string; msg: string; url: string; build: string; createdAt: number; stack: string; }
+
 const STATUS_META: Record<Suggestion['status'], { label: string; cls: string }> = {
   novo: { label: 'Novo', cls: 'bg-[var(--accent)]/10 text-[var(--accent)]' },
   visto: { label: 'Visto', cls: 'bg-amber-100 text-amber-700' },
@@ -26,6 +30,7 @@ export default function SuggestionsAdmin() {
   const [cloudOk, setCloudOk] = useState(true);
   const [loading, setLoading] = useState(false);
   const [filtro, setFiltro] = useState<'todos' | 'problema' | 'sugestao'>('todos');
+  const [erros, setErros] = useState<ErroRegisto[] | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -34,6 +39,21 @@ export default function SuggestionsAdmin() {
       setItems(res.items);
       setCloudOk(res.cloudOk);
     } finally { setLoading(false); }
+    // Erros automáticos da app (coleção `erros`): leitura só admin (regras).
+    try {
+      const snapE = await getDocs(query(collection(db, 'erros'), orderBy('createdAt', 'desc'), limit(20)));
+      setErros(snapE.docs.map((d) => {
+        const x = d.data() as Record<string, unknown>;
+        return {
+          id: d.id,
+          msg: String(x.msg ?? ''),
+          url: String(x.url ?? ''),
+          build: String(x.build ?? ''),
+          createdAt: typeof x.createdAt === 'number' ? x.createdAt : 0,
+          stack: String(x.stack ?? ''),
+        };
+      }));
+    } catch { setErros(null); }
   }, []);
 
   useEffect(() => {
@@ -173,6 +193,30 @@ export default function SuggestionsAdmin() {
               </div>
             );
           })}
+
+          {/* Erros automáticos da app — antes ficavam invisíveis na coleção */}
+          <div className="pt-3">
+            <h3 className="flex items-center gap-2 text-[14px] font-[800] text-[#0F172A]">
+              <Bug className="w-4 h-4 text-red-500" strokeWidth={2.4} />
+              Erros recentes da app
+              {erros !== null && <span className="text-[11px] font-[700] text-[#94A3B8]">({erros.length})</span>}
+            </h3>
+            {erros === null ? (
+              <p className="text-[12px] font-[500] text-[#94A3B8] mt-1">Sem acesso à lista de erros nesta conta (só administração lê).</p>
+            ) : erros.length === 0 ? (
+              <p className="text-[12px] font-[500] text-[#64748B] mt-1">Sem erros registados — ótimo sinal.</p>
+            ) : (
+              <div className="space-y-2 mt-2">
+                {erros.map((e) => (
+                  <div key={e.id} className="bg-white rounded-[12px] border border-slate-200 p-3 shadow-sm">
+                    <p className="text-[12.5px] font-[700] text-[#0F172A] leading-snug break-words">{e.msg}</p>
+                    <p className="text-[11px] font-[500] text-[#94A3B8] mt-1 break-words">{fmtDate(e.createdAt)}{e.url ? ` · ${e.url}` : ''}{e.build ? ` · build ${e.build}` : ''}</p>
+                    {!!e.stack && <pre className="mt-1.5 text-[10.5px] leading-relaxed text-[#94A3B8] whitespace-pre-wrap break-words max-h-32 overflow-hidden">{e.stack.slice(0, 600)}</pre>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

@@ -5,9 +5,9 @@
 // publicadas, ou offline), guarda em fila no localStorage — nada se perde.
 
 import {
-  collection, addDoc, getDocs, query, orderBy, limit, doc, updateDoc,
+  collection, addDoc, getDocs, query, where, orderBy, limit, doc, updateDoc,
 } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { db, auth } from '../lib/firebase';
 
 export interface AnexoSuggestion {
   nome: string;
@@ -24,6 +24,7 @@ export interface Suggestion {
   detail: string;
   area?: string;
   autor?: string;        // quem sugeriu (se conhecido)
+  uid?: string;          // conta que enviou — é dela o pedido (regras: só ela lê o seu)
   vista?: string;        // que vista estava aberta
   createdAt: number;
   status: 'novo' | 'visto' | 'feito';
@@ -72,6 +73,23 @@ function saveLocalQueue(list: Suggestion[]) {
   }
 }
 
+/** Avisa a equipa de que acabou de chegar um ticket (best-effort, nunca bloqueia):
+ *  POST /api/feedback-aviso reencaminha para o webhook já configurado no Pages
+ *  (mesmo canal dos logs do chat). Sem webhook, a Function responde 204 na mesma. */
+function avisarNovoTicket(s: Suggestion): void {
+  try {
+    void fetch('/api/feedback-aviso', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      keepalive: true,
+      body: JSON.stringify({
+        tipo: s.tipo ?? 'sugestao', title: s.title, detail: s.detail.slice(0, 600),
+        autor: s.autor ?? '', vista: s.vista ?? '', anexos: s.anexos?.length ?? 0,
+      }),
+    }).catch(() => undefined);
+  } catch { /* o aviso nunca pode partir o envio */ }
+}
+
 /** Escrita única na cloud (sem campos `undefined` — o Firestore rejeita-os).
  *  Preserva o `createdAt` original: vale para envios novos e para a fila local. */
 async function writeCloud(base: Suggestion): Promise<void> {
@@ -81,8 +99,10 @@ async function writeCloud(base: Suggestion): Promise<void> {
   if (base.area) doc.area = base.area;
   if (base.autor) doc.autor = base.autor;
   if (base.vista) doc.vista = base.vista;
+  if (base.uid) doc.uid = base.uid;
   if (base.anexos?.length) doc.anexos = base.anexos;
   await addDoc(collection(db, 'ai_suggestions'), doc);
+  avisarNovoTicket(base);
 }
 
 let aEnviarFila = false;
@@ -124,6 +144,7 @@ export async function registerSuggestion(input: {
     detail: input.detail.slice(0, 2500),
     area: input.area?.slice(0, 120),
     autor: input.autor?.slice(0, 180),
+    uid: auth.currentUser?.uid?.slice(0, 128) || undefined,
     vista: input.vista?.slice(0, 60),
     createdAt: Date.now(),
     status: 'novo',
@@ -143,6 +164,40 @@ export async function registerSuggestion(input: {
   }
 }
 
+function docParaSuggestion(id: string, data: Record<string, any>): Suggestion {
+  return {
+    id,
+    tipo: data.tipo === 'problema' ? 'problema' : 'sugestao',
+    title: data.title ?? '',
+    detail: data.detail ?? '',
+    area: data.area,
+    autor: data.autor,
+    vista: data.vista,
+    uid: typeof data.uid === 'string' ? data.uid : undefined,
+    createdAt: typeof data.createdAt === 'number' ? data.createdAt : 0,
+    status: (data.status as Suggestion['status']) ?? 'novo',
+    origem: 'cloud' as const,
+    anexos: Array.isArray(data.anexos) ? saneAnxos(data.anexos as AnexoSuggestion[]) : undefined,
+  };
+}
+
+/** Os pedidos DO utilizador atual, com estado — para ele ver o que a equipa fez.
+ *  Sem orderBy na query (evita exigir índice composto): ordena no cliente. */
+export async function listMySuggestions(): Promise<Suggestion[]> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return [];
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'ai_suggestions'), where('uid', '==', uid), limit(50)),
+    );
+    return snap.docs
+      .map((d) => docParaSuggestion(d.id, d.data() as Record<string, unknown>))
+      .sort((a, b) => b.createdAt - a.createdAt);
+  } catch {
+    return [];
+  }
+}
+
 /** Lê as sugestões (cloud + fila local) para a vista de administração.
  *  `cloudOk=false` significa que a leitura à cloud foi negada (as regras só
  *  deixam ler ao administrador do serviço) — a vista tem de o dizer, em vez de
@@ -157,22 +212,7 @@ export async function listSuggestions(): Promise<{ items: Suggestion[]; cloudOk:
     const snap = await getDocs(
       query(collection(db, 'ai_suggestions'), orderBy('createdAt', 'desc'), limit(200)),
     );
-    cloud = snap.docs.map((d) => {
-      const data = d.data() as any;
-      return {
-        id: d.id,
-        tipo: data.tipo === 'problema' ? 'problema' : 'sugestao',
-        title: data.title ?? '',
-        detail: data.detail ?? '',
-        area: data.area,
-        autor: data.autor,
-        vista: data.vista,
-        createdAt: typeof data.createdAt === 'number' ? data.createdAt : 0,
-        status: (data.status as Suggestion['status']) ?? 'novo',
-        origem: 'cloud' as const,
-        anexos: Array.isArray(data.anexos) ? saneAnxos(data.anexos as AnexoSuggestion[]) : undefined,
-      };
-    });
+    cloud = snap.docs.map((d) => docParaSuggestion(d.id, d.data() as Record<string, unknown>));
   } catch {
     cloud = [];
     cloudOk = false;

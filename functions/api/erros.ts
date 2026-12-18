@@ -2,8 +2,10 @@
  * Recolha mínima de erros do cliente.
  * Sem terceiros: grava em `erros` (serviço), com limite por IP.
  * Nunca recebe dados de clientes: só mensagem, stack, URL e user-agent.
+ *   POST /api/erros → grava (chamado pelo main.tsx)
+ *   GET  /api/erros → lista recentes (header x-admin-secret = AI_ADMIN_SECRET)
  */
-import { patchFirestoreDoc } from '../_firebaseAdmin';
+import { patchFirestoreDoc, firestoreList } from '../_firebaseAdmin';
 
 type Env = Record<string, unknown>;
 const ORIGENS = new Set(['https://estudo360.pt', 'https://www.estudo360.pt', 'http://localhost:3000', 'http://127.0.0.1:3000']);
@@ -41,4 +43,32 @@ export async function onRequestPost({ request, env }: { request: Request; env: E
     createdAt: Date.now(),
   }).catch(() => {});
   return new Response(null, { status: 204 });
+}
+
+const json = (obj: unknown, status = 200) =>
+  new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+
+/** Leitura para a equipa (mesma chave dos tickets): os erros acumulados
+ *  deixam de ser invisíveis — GET /api/erros com x-admin-secret. */
+export async function onRequestGet({ request, env }: { request: Request; env: Env }): Promise<Response> {
+  const secret = String(env.AI_ADMIN_SECRET || '');
+  if (!secret) return json({ error: 'AI_ADMIN_SECRET não configurado no servidor.' }, 503);
+  if ((request.headers.get('x-admin-secret') || '') !== secret) return json({ error: 'Não autorizado.' }, 401);
+  try {
+    const docs = await firestoreList(env, 'erros');
+    const erros = docs
+      .map((d) => ({
+        id: d.path.split('/').pop() || d.path,
+        msg: String(d.data.msg ?? ''),
+        stack: String(d.data.stack ?? '').slice(0, 1000),
+        url: String(d.data.url ?? ''),
+        build: String(d.data.build ?? ''),
+        createdAt: typeof d.data.createdAt === 'number' ? d.data.createdAt : null,
+      }))
+      .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
+      .slice(0, 100);
+    return json({ erros });
+  } catch (e) {
+    return json({ error: 'Falha a ler os erros: ' + (e instanceof Error ? e.message : String(e)) }, 500);
+  }
 }

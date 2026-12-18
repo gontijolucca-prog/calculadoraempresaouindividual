@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useCallback, useImperativeHandle } 
 import { X, Trash2, ChevronLeft, Home, PlayCircle, FileUp, Download, Lightbulb, Check, Bug, Paperclip } from 'lucide-react';
 import { ARVORE, NO_RAIZ, type NoAjuda } from './arvoreAjuda';
 import { GUIAS, type ViewKey, type Guia } from '../lib/guias';
-import { registerSuggestion, registerTicketReport, flushLocalQueue, type AnexoSuggestion } from './suggestions';
+import { registerSuggestion, registerTicketReport, flushLocalQueue, listMySuggestions, type AnexoSuggestion, type Suggestion } from './suggestions';
 import { comprimirImagem, validarFicheiroImagem } from '../lib/cofreImagem';
 import type { FillField } from './actions';
 import { useHideOnScroll } from '../lib/useHideOnScroll';
@@ -87,6 +87,52 @@ function tocarAlertaSonoro() {
 
 /** Uma folha pode ter várias ações; a UI mostra só as que fazem sentido. */
 const PEDIU_PROBLEMA_KEY = 'estudo360:ajuda:pediu-problema-sessao';
+
+const ESTADO_PEDIDO: Record<Suggestion['status'], { label: string; cls: string }> = {
+  novo: { label: 'Novo', cls: 'bg-[var(--accent)]/10 text-[var(--accent)]' },
+  visto: { label: 'Visto', cls: 'bg-amber-100 text-amber-700' },
+  feito: { label: 'Feito', cls: 'bg-emerald-100 text-emerald-700' },
+};
+
+/** Pedidos do próprio utilizador com o estado dado pela equipa (regras: só os seus). */
+function ListaMeusPedidos() {
+  const [itens, setItens] = useState<Suggestion[] | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    listMySuggestions()
+      .then((r) => { if (vivo) setItens(r); })
+      .catch(() => { if (vivo) setItens([]); });
+    return () => { vivo = false; };
+  }, []);
+  if (itens === null) {
+    return <p className="text-[12px] font-[600] text-[#64748B]" role="status">A carregar os teus pedidos…</p>;
+  }
+  if (!itens.length) {
+    return (
+      <p className="text-[12px] font-[600] text-[#64748B] leading-relaxed">
+        Ainda não enviaste pedidos. Usa “Sugerir melhoria” ou “Reportar problema” — eles aparecem aqui com o estado.
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-1.5">
+      {itens.map((s) => {
+        const meta = ESTADO_PEDIDO[s.status];
+        return (
+          <div key={s.id ?? `${s.title}-${s.createdAt}`} className="rounded-[12px] border border-slate-200 bg-white px-3 py-2.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className={`text-[10px] font-[800] uppercase tracking-[0.4px] px-2 py-0.5 rounded-full ${meta.cls}`}>{meta.label}</span>
+              <span className={`text-[10px] font-[800] uppercase tracking-[0.4px] px-2 py-0.5 rounded-full ${s.tipo === 'problema' ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}`}>{s.tipo === 'problema' ? 'Problema' : 'Sugestão'}</span>
+              <span className="text-[10.5px] font-[600] text-[#94A3B8]">{s.createdAt ? new Date(s.createdAt).toLocaleDateString('pt-PT') : ''}</span>
+            </div>
+            <p className="text-[12.5px] font-[700] text-[#0F172A] leading-snug mt-1">{s.title}</p>
+            {!!s.detail && <p className="text-[12px] font-[500] text-[#64748B] leading-relaxed mt-0.5 line-clamp-2">{s.detail}</p>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 function Folha({ no, bridge, onFechar, onReportProblem }: {
   no: NoAjuda; bridge: BotBridge; onFechar: () => void; onReportProblem?: () => void;
@@ -246,6 +292,7 @@ function Folha({ no, bridge, onFechar, onReportProblem }: {
 
   return (
     <div className="flex flex-col gap-2">
+      {no.id === 'meus-pedidos' && <ListaMeusPedidos />}
       {no.destino && (
         <button
           type="button"
@@ -291,7 +338,7 @@ function Folha({ no, bridge, onFechar, onReportProblem }: {
           <p className="flex items-center gap-1.5 text-[12px] font-[700] text-emerald-600">
             <Check className="w-4 h-4" strokeWidth={3} />
             {enviada === 'cloud'
-              ? 'Obrigado — a sugestão foi enviada.'
+              ? 'Obrigado — a sugestão foi enviada. Vê o estado dela em Problemas e dúvidas → “Os meus pedidos”.'
               : 'Guardada neste dispositivo. Vai seguir assim que houver ligação.'}
           </p>
         ) : (
@@ -328,7 +375,7 @@ function Folha({ no, bridge, onFechar, onReportProblem }: {
           <p className="flex items-center gap-1.5 text-[12px] font-[700] text-emerald-600">
             <Check className="w-4 h-4" strokeWidth={3} />
             {problemaEnviado === 'cloud'
-              ? 'Obrigado — o problema foi registado e vai ser analisado.'
+              ? 'Obrigado — o problema foi registado e vai ser analisado. Vê o estado em Problemas e dúvidas → “Os meus pedidos”.'
               : 'Guardado neste dispositivo. Vai seguir assim que houver ligação.'}
           </p>
         ) : (
@@ -452,6 +499,15 @@ export default function AIContabilista({ ref, bridge, liftBottom = false }: {
   useImperativeHandle(ref, () => ({ notifyTourEnd }), [notifyTourEnd]);
 
   const fechar = () => setOpen(false);
+
+  // Primeira visita de sempre (localStorage): cartão de boas-vindas com o
+  // tutorial da página atual — os tutoriais existiam mas ninguém os descobria.
+  const [primeiraVez, setPrimeiraVez] = useState<boolean>(() => {
+    try { return !localStorage.getItem('estudo360:ajuda:visitou'); } catch { return false; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('estudo360:ajuda:visitou', '1'); } catch { /* noop */ }
+  }, []);
 
   // ── Prompt periódico com som ──
   const [checkin, setCheckin] = useState(false);
@@ -589,6 +645,32 @@ export default function AIContabilista({ ref, bridge, liftBottom = false }: {
 
             {/* Conversa */}
             <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-[#F5F7FA]">
+              {primeiraVez && (
+                <div className="relative rounded-[16px] border border-[var(--accent)]/40 bg-white p-3.5 pr-10 shadow-sm">
+                  <button
+                    type="button"
+                    aria-label="Fechar boas-vindas"
+                    onClick={() => setPrimeiraVez(false)}
+                    className="absolute top-2 right-2 w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+                  >
+                    <X className="w-4 h-4" strokeWidth={2.4} />
+                  </button>
+                  <p className="text-[13.5px] font-[800] text-[#0F172A] leading-snug">Bem-vindo ao Estudo 360</p>
+                  <p className="text-[12px] font-[500] text-[#64748B] leading-relaxed mt-0.5">
+                    Primeira vez aqui? Vê o tutorial desta página passo a passo{guiaAtual ? ` (${guiaAtual.titulo})` : ''} — ou escolhe uma opção em baixo.
+                  </p>
+                  {guiaAtual && bridge.currentGuide && (
+                    <button
+                      type="button"
+                      onClick={() => { setPrimeiraVez(false); verTutorialAtual(); }}
+                      className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] text-[12px] font-[800] text-white active:scale-[0.97] transition-all"
+                      style={{ background: 'linear-gradient(135deg, var(--accent) 0%, var(--accent-strong) 100%)' }}
+                    >
+                      <PlayCircle className="w-3.5 h-3.5" strokeWidth={2.6} /> Ver tutorial desta página
+                    </button>
+                  )}
+                </div>
+              )}
               {caminho.map((p, i) => {
                 const no = ARVORE[p.noId];
                 if (!no) return null;

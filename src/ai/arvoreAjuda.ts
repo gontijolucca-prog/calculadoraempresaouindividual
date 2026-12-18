@@ -410,6 +410,7 @@ export const ARVORE: Record<string, NoAjuda> = {
       { rotulo: 'A sessão expirou ou não consigo entrar', proximo: 'prob-sessao' },
       { rotulo: 'Sugerir uma melhoria', proximo: 'prob-sugerir' },
       { rotulo: 'Reportar um problema novo', proximo: 'problema' },
+      { rotulo: 'Os meus pedidos (estado)', proximo: 'meus-pedidos' },
     ],
   },
   'prob-cliente': {
@@ -435,6 +436,10 @@ export const ARVORE: Record<string, NoAjuda> = {
     id: 'problema',
     texto: 'Conte o que aconteceu: o que fez, o que esperava e o que viu acontecer. O relatório chega diretamente à equipa e fica registado para ser corrigido.',
     problema: true,
+  },
+  'meus-pedidos': {
+    id: 'meus-pedidos',
+    texto: 'Estes são os pedidos que enviaste e o estado de cada um. Quando a equipa vir ou fizer um pedido, o estado muda aqui.',
   },
 };
 
