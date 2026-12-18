@@ -440,21 +440,21 @@
     sat: {
       url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
       options: {
-        maxZoom: 19, maxNativeZoom: 18,
+        maxZoom: 21, maxNativeZoom: 18,
         attribution: 'Imagem &copy; <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a>, Maxar, Earthstar Geographics'
       }
     },
     topo: {
       url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
       options: {
-        subdomains: 'abc', maxZoom: 19, maxNativeZoom: 17,
+        subdomains: 'abc', maxZoom: 21, maxNativeZoom: 17,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, SRTM · estilo <a href="https://opentopomap.org" target="_blank" rel="noopener">OpenTopoMap</a> (CC-BY-SA)'
       }
     },
     map: {
       url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
       options: {
-        subdomains: 'abc', maxZoom: 19,
+        subdomains: 'abc', maxZoom: 21, maxNativeZoom: 19,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
       }
     }
@@ -478,7 +478,7 @@
       zoomControl: false,
       doubleClickZoom: false,
       minZoom: 3,
-      maxZoom: 19,
+      maxZoom: 21,
       worldCopyJump: true,
       zoomSnap: 1,
       wheelDebounceTime: 30
@@ -508,7 +508,7 @@
       baseLayers[key] = layer;
     });
     labelsLayer = L.tileLayer(LABELS_URL, {
-      maxZoom: 19, maxNativeZoom: 18, pane: 'overlayPane', interactive: false,
+      maxZoom: 21, maxNativeZoom: 18, pane: 'overlayPane', interactive: false,
       attribution: 'Nomes &copy; <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a>'
     });
 
