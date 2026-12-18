@@ -9,7 +9,11 @@ import {
 import { compararEnquadramentos } from './lib/fiscal';
 import { calcViatura } from './lib/viaturas';
 import { ajustarFolhasParaA4, reporZoomFolhas } from './lib/printFit';
-import { PDF_COLORS as C } from './lib/pdfTheme';
+import { PDF_COLORS as PALETA_BASE, paletaPdf, type PaletaPdf } from './lib/pdfTheme';
+
+// Paleta mutável, sincronizada com a cor do escritório a cada render
+// (mesmo padrão de Proposta/Minuta) — sem isto o relatório saía sempre azul.
+let C: PaletaPdf = PALETA_BASE;
 
 interface TaxSimulatorState {
   profSit: string; currentInc: number; age: number; isMainAct: boolean;
@@ -158,7 +162,7 @@ const SecHead = ({ title, bg }: { title: string; bg: string }) => (
 );
 
 const PageHeader = ({ title, pageNum, brand }: { title: string; pageNum: number; brand: Brand }) => (
-  <div style={{ background: `linear-gradient(120deg, #0B1D2D 0%, ${brand.color} 100%)`, color: 'white', padding: '5px 14mm', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '8pt', borderBottom: '2px solid #00C2FF' }}>
+  <div style={{ background: `linear-gradient(120deg, ${C.dark} 0%, ${brand.color} 100%)`, color: 'white', padding: '5px 14mm', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '8pt', borderBottom: `2px solid ${C.blue}` }}>
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
       <div style={{ background: 'white', borderRadius: 3, padding: '2px 3px', display: 'flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 18 }}>
         <BrandLogo brand={brand} width={18} height={14} />
@@ -199,20 +203,29 @@ const pageStyle: React.CSSProperties = {
   pageBreakAfter: 'always', breakAfter: 'page',
 };
 
-// Paleta da marca do site (estudo360.pt) — navy / azul / ciano.
-const NAVY = C.dark;
-const CYAN = C.blue;
+// Paleta da marca (derivada da cor do escritório em sincronizarPaleta).
+let NAVY = C.dark;
+let CYAN = C.blue;
 
 // Semântica de cor consistente em todo o relatório: a MELHOR opção é sempre
 // VERDE e a PIOR sempre VERMELHA — independentemente de ser ENI ou Sociedade.
-const GREEN = { bg: C.light, accent: C.blue, dark: C.dark };
+let GREEN = { bg: C.light, accent: C.blue, dark: C.dark };
 // Perdedor em slate neutro (não vermelho saturado): a recomendação destaca-se a
 // verde, a alternativa fica calma — menos alarmista, mais profissional.
-const SLATE = { bg: C.pale, accent: C.medium, dark: C.dark };
+let SLATE = { bg: C.pale, accent: C.medium, dark: C.dark };
+
+function sincronizarPaleta(office?: OfficeSettings) {
+  C = paletaPdf(office?.corPrimaria);
+  NAVY = C.dark;
+  CYAN = C.blue;
+  GREEN = { bg: C.light, accent: C.blue, dark: C.dark };
+  SLATE = { bg: C.pale, accent: C.medium, dark: C.dark };
+}
 /** Devolve a paleta (verde vencedor / slate alternativa) para um regime. */
 const regimePalette = (isWinner: boolean) => (isWinner ? GREEN : SLATE);
 
 export default function PDFPreviewEditor({ profile, taxState, vehicleState, ticketState, ssState, onClose, embedded = false, office }: Props) {
+  sincronizarPaleta(office);
   const brand = brandFromOffice(office);
 
   useEffect(() => {

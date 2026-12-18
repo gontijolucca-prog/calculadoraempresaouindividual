@@ -77,7 +77,8 @@ function buildSheetXml(titleRows: (string | number)[][], data: (string | number)
   return xml;
 }
 
-function buildWorkbook(sheets: { name: string; xml: string }[]): Uint8Array {
+function buildWorkbook(sheets: { name: string; xml: string }[], corHex = '0677FF'): Uint8Array {
+  const cor = /^#?([0-9a-f]{6})$/i.exec(corHex.trim())?.[1]?.toUpperCase() || '0677FF';
   const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -112,7 +113,7 @@ ${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.open
 <font><b/><color rgb="FFFFFFFF"/><sz val="12"/><name val="Calibri"/></font>
 <font><b/><sz val="12"/><name val="Calibri"/></font></fonts>
 <fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>
-<fill><patternFill patternType="solid"><fgColor rgb="FF0677FF"/><bgColor indexed="64"/></patternFill></fill></fills>
+<fill><patternFill patternType="solid"><fgColor rgb="FF${cor}"/><bgColor indexed="64"/></patternFill></fill></fills>
 <borders count="1"><border/></borders>
 <cellStyleXfs count="1"><xf/></cellStyleXfs>
 <cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
@@ -160,7 +161,7 @@ function propostaItems(c: HonorariosConfig, tipo: string): PropostaItem[] {
  * Gera os bytes do .xlsx. `config` opcional — usa default quando não houver
  * configuração guardada (ou num contexto sem storage).
  */
-export function buildHonorariosXlsx(config: HonorariosConfig = defaultHonorariosConfig): Uint8Array {
+export function buildHonorariosXlsx(config: HonorariosConfig = defaultHonorariosConfig, corPrimaria?: string): Uint8Array {
   const eur = (n: number) => new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2 }).format(n);
 
   // ── Folha 1 — Tabela de honorários ──
@@ -209,12 +210,18 @@ export function buildHonorariosXlsx(config: HonorariosConfig = defaultHonorarios
   return buildWorkbook([
     { name: 'Tabela de Honorários', xml: buildSheetXml([], sheet1) },
     { name: 'Exemplos', xml: buildSheetXml([], sheet2) },
-  ]);
+  ], corPrimaria);
 }
 
-/** Descarrega o ficheiro no browser. */
-export function downloadHonorariosExcel(config: HonorariosConfig = defaultHonorariosConfig): void {
-  const bytes = buildHonorariosXlsx(config);
+/** Descarrega o ficheiro no browser — com a cor primária do escritório.
+ *  Import dinâmico: mantém este módulo leve/testável em Node. */
+export async function downloadHonorariosExcel(config: HonorariosConfig = defaultHonorariosConfig): Promise<void> {
+  let cor = '#0677FF';
+  try {
+    const { loadOfficeSettings } = await import('./officeSettings');
+    cor = loadOfficeSettings().corPrimaria || cor;
+  } catch { /* sem definições: cor base */ }
+  const bytes = buildHonorariosXlsx(config, cor);
   const blob = new Blob([bytes as unknown as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

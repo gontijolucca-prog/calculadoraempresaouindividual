@@ -11,7 +11,8 @@
  */
 // Polyfill paged.js auto-hospedado em public/ (o package bloqueia deep-imports
 // via "exports"; servir como asset estático mantém a impressão offline-safe).
-import { PDF_COLORS as C } from './pdfTheme';
+import { paletaPdf } from './pdfTheme';
+import { loadOfficeSettings } from './officeSettings';
 
 // A query de versão evita que o browser sirva uma cópia antiga do cache quando
 // o polyfill for atualizado — bump ao trocar a versão do ficheiro em public/.
@@ -90,6 +91,10 @@ function stripAtPage(css: string): string {
  * Chrome NÃO suporta nativamente — daí o paged.js.
  */
 function buildPageBreakCss(footerLeft: string, footerRight: string): string {
+  // Cor do rodapé = cor do escritório (nunca o azul por omissão fixo).
+  let corRodape = '#2D69B3';
+  try { corRodape = paletaPdf(loadOfficeSettings().corPrimaria).medium; } catch { /* mantém o tom base */ }
+  const C = { medium: corRodape };
   return `
     /* Regras de paginação (CSS Paged Media). */
     p, blockquote { orphans: 3; widows: 3; }

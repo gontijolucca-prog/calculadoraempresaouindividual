@@ -7,6 +7,7 @@
  */
 
 import { loadOfficeSettings } from './officeSettings';
+import { paletaPdf } from './pdfTheme';
 
 type OpcoesImpressao = {
   /** `true` (omissão) para mapas largos; `false` para documentos verticais. */
@@ -40,8 +41,9 @@ export function imprimirElemento(
   if (opcoes.cabecalhoEscritorio) {
     try {
       const off = loadOfficeSettings();
+      const pal = paletaPdf(off.corPrimaria);
       const cab = document.createElement('div');
-      cab.setAttribute('style', 'display:flex;align-items:center;gap:10px;padding:2px 2px 8px;margin-bottom:10px;border-bottom:2px solid #0B1D2D;');
+      cab.setAttribute('style', `display:flex;align-items:center;gap:10px;padding:2px 2px 8px;margin-bottom:10px;border-bottom:2px solid ${pal.blue};`);
       if (off.logoDataUrl?.startsWith('data:image')) {
         const img = document.createElement('img');
         img.src = off.logoDataUrl;
@@ -51,7 +53,7 @@ export function imprimirElemento(
       }
       const nome = document.createElement('span');
       nome.textContent = off.nome?.trim() || 'Estudo 360';
-      nome.setAttribute('style', 'font:700 15px Georgia,serif;color:#0B1D2D;');
+      nome.setAttribute('style', `font:700 15px Georgia,serif;color:${pal.dark};`);
       cab.appendChild(nome);
       holder.appendChild(cab);
     } catch { /* sem definições do escritório: imprime só o bloco */ }

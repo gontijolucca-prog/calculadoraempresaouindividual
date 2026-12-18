@@ -93,24 +93,59 @@ function activeGabineteId(): string | null {
 }
 function storageKey(): string { return `gabinete:officeSettings:${activeGabineteId() || ''}`; }
 
+let logoSvgEmMigracao = false;
+/** Logos SVG guardados no passado são invisíveis nos PDFs jsPDF (só aceita
+ *  raster). Rasteriza uma vez (canvas) e regrava como PNG; HTML continua a
+ *  mostrar o original até a migração concluir. Silencioso em Node/testes. */
+function migrarLogoSvg(s: OfficeSettings): void {
+  if (logoSvgEmMigracao || typeof document === 'undefined') return;
+  if (!s.logoDataUrl?.includes('image/svg')) return;
+  logoSvgEmMigracao = true;
+  void (async () => {
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const i = new Image();
+        i.onload = () => resolve(i);
+        i.onerror = () => reject(new Error('svg'));
+        i.src = s.logoDataUrl;
+      });
+      const iw = img.naturalWidth || 1024;
+      const ih = img.naturalHeight || 1024;
+      const scale = Math.min(1, 1024 / Math.max(iw, ih));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(iw * scale));
+      canvas.height = Math.max(1, Math.round(ih * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const png = canvas.toDataURL('image/png');
+      if (png.startsWith('data:image/png')) saveOfficeSettings({ ...s, logoDataUrl: png });
+    } catch { /* mantém o SVG tal como está */ }
+  })();
+}
+
 export function loadOfficeSettings(): OfficeSettings {
   const gabineteId = activeGabineteId();
+  let merged: OfficeSettings;
   if (!gabineteId) {
     const legado = loadFromStorage<OfficeSettings | null>(LEGACY_KEY, null);
-    return { ...defaultOfficeSettings, ...(legado || {}) } as OfficeSettings;
-  }
-  const key = storageKey();
-  let s = loadFromStorage<OfficeSettings | null>(key, null);
-  if (!s) {
-    const legado = loadFromStorage<OfficeSettings | null>(LEGACY_KEY, null);
-    if (legado) {
-      s = legado;
-      saveToStorage(key, legado);
-      clearStorage(LEGACY_KEY);
+    merged = { ...defaultOfficeSettings, ...(legado || {}) } as OfficeSettings;
+  } else {
+    const key = storageKey();
+    let s = loadFromStorage<OfficeSettings | null>(key, null);
+    if (!s) {
+      const legado = loadFromStorage<OfficeSettings | null>(LEGACY_KEY, null);
+      if (legado) {
+        s = legado;
+        saveToStorage(key, legado);
+        clearStorage(LEGACY_KEY);
+      }
     }
+    // Merge defaults para campos novos quando o storage antigo não tem o campo
+    merged = { ...defaultOfficeSettings, ...(s || {}) } as OfficeSettings;
   }
-  // Merge defaults para campos novos quando o storage antigo não tem o campo
-  return { ...defaultOfficeSettings, ...(s || {}) } as OfficeSettings;
+  migrarLogoSvg(merged);
+  return merged;
 }
 
 export function saveOfficeSettings(s: OfficeSettings): void {

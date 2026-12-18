@@ -40,6 +40,29 @@ const svgLogoToPng = (): Promise<string> => {
     img.src = url;
   });
 };
+
+// Rasteriza um logo SVG guardado (o jsPDF só desenha raster; sem isto o logo
+// do escritório saía invisível neste PDF). Outros formatos passam intactos.
+const rasterizarLogoSvg = (dataUrl: string): Promise<string> => {
+  if (!dataUrl.includes('image/svg')) return Promise.resolve(dataUrl);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const iw = img.naturalWidth || 512;
+      const ih = img.naturalHeight || 512;
+      const scale = Math.min(1, 512 / Math.max(iw, ih));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(iw * scale));
+      canvas.height = Math.max(1, Math.round(ih * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) { resolve(''); return; }
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL('image/png'));
+    };
+    img.onerror = () => resolve('');
+    img.src = dataUrl;
+  });
+};
 import { cn } from './lib/utils';
 import {
   calcTicketSavings,
@@ -305,7 +328,8 @@ export default function ClientProfile({
       import('./lib/reportPdf'),
     ]);
     const logoGenerico = await svgLogoToPng();
-    const logoDataUrl = String(office?.logoDataUrl || logoGenerico);
+    const logoEscritorio = office?.logoDataUrl ? await rasterizarLogoSvg(office.logoDataUrl) : '';
+    const logoDataUrl = String(logoEscritorio || logoGenerico);
     const officeName = office?.nome?.trim() || 'Estudo 360';
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const fiscalSummary: { label: string; valor: string }[] = [];

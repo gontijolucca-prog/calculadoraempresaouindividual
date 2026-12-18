@@ -639,9 +639,25 @@ function dataUrlBytes(dataUrl: string): number {
 }
 
 async function downscaleImageToDataURL(file: File, maxBytes: number): Promise<string> {
-  // SVG é texto vetorial — não compensa rasterizar. Mantém intacto.
+  // SVG rasteriza-se para PNG já no upload: os PDFs jsPDF não desenham
+  // vetorial — um logo SVG guardado tal-e-qual saía invisível nos documentos.
   if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) {
-    return fileToDataURL(file);
+    const original = await fileToDataURL(file);
+    try {
+      const img = await loadImage(original);
+      const iw = img.naturalWidth || 1024;
+      const ih = img.naturalHeight || 1024;
+      const scale = Math.min(1, 1024 / Math.max(iw, ih));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(iw * scale));
+      canvas.height = Math.max(1, Math.round(ih * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return original;
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/png');
+    } catch {
+      return original;
+    }
   }
 
   // Carrega para um <img> sem alocar memória extra.

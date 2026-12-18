@@ -158,10 +158,12 @@ export class RelatorioPdf {
 
     // Cabeça: logo do escritório (se existir) ou a marca, data à direita.
     const logo = String(esc.logoDataUrl || '');
-    if (logo.startsWith('data:image')) {
+    let logoDesenhado = false;
+    if (logo.startsWith('data:image') && !logo.includes('svg')) {
       const formato = logo.includes('image/jpeg') || logo.includes('image/jpg') ? 'JPEG' : 'PNG';
-      try { d.addImage(logo, formato, this.margem, this.y, 13, 13); } catch { /* svg/formatos estranhos */ }
-    } else {
+      try { d.addImage(logo, formato, this.margem, this.y, 13, 13); logoDesenhado = true; } catch { /* formato estranho: cai para a caixa */ }
+    }
+    if (!logoDesenhado) {
       d.setFillColor(...this.cor);
       d.roundedRect(this.margem, this.y, 13, 13, 2.5, 2.5, 'F');
       d.setTextColor(...this.pal.white);
