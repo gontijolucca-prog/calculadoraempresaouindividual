@@ -11,6 +11,7 @@ import { initVersionChecker, stopVersionChecker } from './lib/version-checker';
 import { logAudit, flushAuditQueue } from './lib/audit';
 import { toast } from './lib/toast';
 import { ToastHost } from './components/ToastHost';
+import { GlobalTips } from './components/GlobalTips';
 const LegalInfo = lazy(() => import('./LegalInfo'));
 const ClientProfile = lazy(() => import('./ClientProfile'));
 import PropostaView from './PropostaView';
@@ -2331,6 +2332,7 @@ function AppContent() {
       />
 
       <ToastHost />
+      <GlobalTips />
 
       {/* Disclaimer legal — sempre visível enquanto logged in */}
       <div className="border-t border-slate-200 bg-slate-50/80 px-4 py-1.5 text-[10px] text-slate-500 text-center leading-tight flex-shrink-0">

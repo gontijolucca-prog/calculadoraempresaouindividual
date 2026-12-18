@@ -14,6 +14,7 @@ export function Tip({ children }: TipProps) {
   const [pos, setPos] = useState<{ top: number; left: number; above: boolean } | null>(null);
   const [locked, setLocked] = useState(false);
   const triggerRef = useRef<HTMLSpanElement>(null);
+  const tipRef = useRef<HTMLSpanElement>(null);
   const tipId = useId();
   const TIP_W = 224; // w-56
 
@@ -55,6 +56,28 @@ export function Tip({ children }: TipProps) {
     };
   }, [locked]);
 
+  // Encosta o cartão ao ecrã com a altura REAL medida — textos mais longos
+  // deixavam-no sair por cima/por baixo conforme a posição do "?" no ecrã.
+  useEffect(() => {
+    if (!pos || !tipRef.current || !triggerRef.current) return;
+    const h = tipRef.current.offsetHeight;
+    const wdt = tipRef.current.offsetWidth;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const r = triggerRef.current.getBoundingClientRect();
+    const cl = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(v, hi));
+    const espacoAcima = r.top - 8;
+    const espacoAbaixo = vh - r.bottom - 8;
+    let above = pos.above;
+    if (above && espacoAcima < h && espacoAbaixo > espacoAcima) above = false;
+    if (!above && espacoAbaixo < h && espacoAcima > espacoAbaixo) above = true;
+    const top = above ? cl(r.top - 8, h + 8, vh - 8) : cl(r.bottom + 8, 8, vh - h - 8);
+    const left = cl(r.left + r.width / 2 - wdt / 2, 8, vw - wdt - 8);
+    if (Math.abs(top - pos.top) > 1 || Math.abs(left - pos.left) > 1 || above !== pos.above) {
+      setPos({ top, left, above });
+    }
+  }, [pos]);
+
   const toggle = useCallback(() => {
     if (locked) {
       setLocked(false);
@@ -83,6 +106,7 @@ export function Tip({ children }: TipProps) {
     <>
       <span
         ref={triggerRef}
+        data-tip-ignore="true"
         role="button"
         tabIndex={0}
         onMouseEnter={() => { if (!locked) show(); }}
@@ -99,12 +123,14 @@ export function Tip({ children }: TipProps) {
 
       {pos && (
         <span
+          ref={tipRef}
+          data-tip-ignore="true"
           id={tipId}
           role="tooltip"
           style={{ position: 'fixed', top: pos.top, left: pos.left, width: TIP_W, zIndex: 9999, pointerEvents: 'none',
             transform: pos.above ? 'translateY(-100%)' : 'translateY(0)' }}
         >
-          <span className="block bg-[#0F172A] text-white text-[11px] font-[500] leading-relaxed rounded-[10px] px-3 py-2.5 shadow-2xl">
+          <span className="block max-h-[calc(100dvh-16px)] overflow-y-auto bg-[#0F172A] text-white text-[11px] font-[500] leading-relaxed rounded-[10px] px-3 py-2.5 shadow-2xl">
             {children}
           </span>
           <span className={`flex ${pos.above ? 'justify-start' : 'flex-col-reverse'}`}
