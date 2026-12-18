@@ -20,15 +20,17 @@ export function UpdateNotification({
   onDismiss,
 }: UpdateNotificationProps) {
   const [isVisible, setIsVisible] = useState(show);
+  const [aAtualizar, setAAtualizar] = useState(false);
 
   useEffect(() => {
     setIsVisible(show);
+    if (show) setAAtualizar(false);
   }, [show]);
 
   if (!isVisible) return null;
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center p-4" role="alertdialog" aria-modal="true" aria-labelledby="update-title">
+    <div className="fixed inset-0 z-[2000] flex items-center justify-center p-4" role="alertdialog" aria-modal="true" aria-labelledby="update-title">
       <button
         type="button"
         aria-label="Fechar notificação"
@@ -55,10 +57,11 @@ export function UpdateNotification({
         </p>
         <button
           type="button"
-          onClick={() => manualReload()}
-          className="w-full mt-4 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-[12px] bg-[var(--accent)] text-white text-[14px] font-[800] hover:bg-[var(--accent-strong)] active:scale-[0.98] transition-all"
+          disabled={aAtualizar}
+          onClick={() => { setAAtualizar(true); manualReload(); }}
+          className="w-full mt-4 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-[12px] bg-[var(--accent)] text-white text-[14px] font-[800] hover:bg-[var(--accent-strong)] active:scale-[0.98] disabled:opacity-70 transition-all"
         >
-          <RefreshCw size={16} strokeWidth={2.6} /> Atualizar agora
+          <RefreshCw size={16} strokeWidth={2.6} className={aAtualizar ? 'animate-spin' : ''} /> {aAtualizar ? 'A atualizar…' : 'Atualizar agora'}
         </button>
         <button
           type="button"

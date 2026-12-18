@@ -55,7 +55,7 @@ export function initVersionChecker(config: VersionCheckConfig = {}) {
     // já, para quando a pessoa voltar estar na versão certa sem pedir nada.
     if (pendingReload && (!checkUnsavedEditsFn || !checkUnsavedEditsFn())) {
       pendingReload = false;
-      window.location.replace(window.location.href);
+      hardReload();
     }
   };
   unloadHandler = () => { if (pollTimer) clearInterval(pollTimer); };
@@ -114,6 +114,28 @@ export function stopVersionChecker() {
   if (unloadHandler) { window.removeEventListener('beforeunload', unloadHandler); unloadHandler = null; }
 }
 
-export function manualReload() {
-  window.location.replace(window.location.href);
+/**
+ * URL para recarregar de facto: um URL exatamente igual (location.replace(
+ * location.href)) é um no-op no Chrome — foi por isso que o botão
+ * "Atualizar agora" não fazia nada. O parâmetro `_r` torna o URL diferente
+ * (e salta caches do index.html), mantendo o hash da rota e os restantes
+ * parâmetros (ex.: convites/versões).
+ */
+export function urlParaRecarregar(href: string, agora: number = Date.now()): string {
+  const u = new URL(href);
+  u.searchParams.set('_r', String(agora));
+  return u.toString();
+}
+
+export function hardReload(): void {
+  try { window.dispatchEvent(new CustomEvent('estudo360:flush-audit')); } catch { /* sem queue */ }
+  try {
+    window.location.replace(urlParaRecarregar(window.location.href));
+  } catch {
+    try { window.location.reload(); } catch { /* último recurso */ }
+  }
+}
+
+export function manualReload(): void {
+  hardReload();
 }
