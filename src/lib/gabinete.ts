@@ -150,7 +150,7 @@ export interface Conversa {
   updatedAt: number;
 }
 
-// ─── Auditoria SVAT (G1/G2/G3) ───────────────────────────────────────────────
+// ─── Auditoria de dados (G1/G2/G3) ────────────────────────────────────────────
 // G3: carimbo de autor em cada escrita. G1: rasto em audit_events.
 // G2: antes de apagar, grava-se retrato (sem segredos) — a eliminação deixa prova.
 function actor(): string {

@@ -57,5 +57,3 @@ de campos por preencher quando o documento já tem dados suficientes.
   documento, não reduzir texto até ficar ilegível.
 - Um documento não pode declarar que está completo se faltarem dados essenciais;
   deve identificar objetivamente o que falta.
-- O dossier SVAT é uma coleção documental própria e está documentado em
-  `docs-candidatura-svat/README.md`.

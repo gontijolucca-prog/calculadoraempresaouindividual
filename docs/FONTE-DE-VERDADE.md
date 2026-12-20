@@ -46,7 +46,6 @@ Serve para distinguir uma regressão nova de uma falha que já existia.
   - Mais recente: https://estudo360.pt/estudo360-novidades-semana-09-11
   - Anterior: https://estudo360.pt/estudo360-novidades-semana-03-11
   - Anterior: https://estudo360.pt/estudo360-novidades-semana-26-10
-  - Arquivo: https://estudo360.pt/estudo360-novidades-e-svat
   - Em produção o Cloudflare serve **sem `.html`** (`.html` devolve 308). Em dev, usar `.html`.
 - **Notas da reunião:** fim de cada página, secção «Próximos passos».
   - **Privadas desde 11/11:** a página lê pelo `GET /api/notas?m=<marcador>&k=<chave>`; sem chave responde 401 e as regras do Firestore já não expõem `updates` a terceiros.
