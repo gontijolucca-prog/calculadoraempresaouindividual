@@ -88,7 +88,8 @@ que vai a testes. Estado detalhado em `MATRIZ-CONFORMIDADE.md`.
   servidor; testado ao vivo (removeu um movimento extra e preservou a
   auditoria).
 - **Salvaguarda diária encriptada do Firestore** no workflow `backup.yml`
-  (AES-256-GCM, artefacto 30 dias); o script percorre coleções e subcoleções.
+  (AES-256-GCM, artefacto 30 dias; execução de 20/12/2026 concluída com
+  sucesso); o script percorre coleções e subcoleções.
 
 ## 4. O que falta antes de pensar em candidatura
 
