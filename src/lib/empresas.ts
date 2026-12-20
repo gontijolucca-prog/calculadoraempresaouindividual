@@ -67,8 +67,10 @@ export interface EmpresaRecord {
   // para outro. DENTRO da mesma empresa os dados continuam transversais, porque
   // todos derivam do mesmo `profile`. (O Previsão fica em `previsa`, à parte.)
   sims?: Record<string, unknown>;
-  /** Dados extra vindos do TOConline (não cabem no perfil). */
+  /** Dados extra trazidos na importação de clientes (não cabem no perfil). */
   toc?: {
+    /** Origem da importação (API TOConline, ficheiro de outro software, …). */
+    origemImportacao?: string;
     id?: string;
     website?: string;
     telefone2?: string;

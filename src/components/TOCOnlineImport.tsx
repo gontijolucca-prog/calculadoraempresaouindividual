@@ -1,25 +1,28 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, Link2, Unlink, Download, Loader2, CheckCircle, AlertTriangle, Copy, Check } from 'lucide-react';
+import { X, Link2, Unlink, Download, Loader2, CheckCircle, AlertTriangle } from 'lucide-react';
 import {
-  getTocConfig, saveTocConfig, clearTocConfig, isTocConnected, tocRedirectUri,
+  getTocConfig, saveTocConfig, clearTocConfig, isTocConnected,
   buildTocAuthUrl, setTocPending, getTocDraft, clearTocDraft, exchangeTocCode, connectToc,
   fetchTocCustomers, getValidTocToken, getLastTocDebug, getTocError, clearTocError,
   type TocConfig, type TocCustomerDraft,
 } from '../lib/toconline';
-import { classificarNif, filtrarClientes, localidadesDe, nifsDuplicados, primeiroDigito, ROTULO_TIPO, type TipoCliente } from '../lib/tocFiltros';
+import { classificarNif, filtrarClientes, localidadesDe, primeiroDigito, ROTULO_TIPO, type TipoCliente } from '../lib/tocFiltros';
+import { estadoClientesImportacao } from '../lib/importacaoClientes';
 
 interface Props {
   onClose: () => void;
   onImport: (drafts: TocCustomerDraft[]) => number;
   existingNifs: Set<string>;
+  /** Nomes já existentes (normalizados) para clientes sem NIF. */
+  existingNames?: Set<string>;
 }
 
 type Step = 'config' | 'fetching' | 'preview';
 
-export default function TOCOnlineImport({ onClose, onImport, existingNifs }: Props) {
+export default function TOCOnlineImport({ onClose, onImport, existingNifs, existingNames }: Props) {
   const [cfg, setCfg] = useState<TocConfig>(() => getTocConfig() ?? {
-    oauthUrl: 'https://app32.toconline.pt/oauth',
-    apiUrl: 'https://api32.toconline.pt',
+    oauthUrl: '',
+    apiUrl: '',
     clientId: '',
     secret: '',
     redirectUri: 'https://oauth.pstmn.io/v1/callback',
@@ -32,24 +35,26 @@ export default function TOCOnlineImport({ onClose, onImport, existingNifs }: Pro
   const [error, setError] = useState<string | null>(() => {
     const j = getTocError();
     if (j) {
-      const msg = j.error ? `${j.error}${j.detail ? ' — ' + j.detail : ''}` : String(j);
-      return `Último erro TOConline: ${msg}. O redirect_uri em TOConline tem de ser exactamente ${typeof window !== 'undefined' ? window.location.origin + '/' : 'https://estudo360.pt/'}`;
+      const msg = j.error ? `${j.error}${j.detail ? ' — ' + String(j.detail).slice(0, 180) : ''}` : String(j);
+      return `Último erro TOConline: ${msg}. Confirme os dados API em TOConline → Empresa › Configurações › Dados API e repita.`;
     }
     return null;
   });
   const [done, setDone] = useState<number | null>(null);
 
-  // Erros de OAuth com instrução acionável (o mais comum: redirect não registado).
+  // Erros de OAuth com instrução acionável.
   const erroComDica = (msg: string): string => {
-    const redirect = typeof window !== 'undefined' ? window.location.origin + '/' : 'https://estudo360.pt/';
     if (/unauthorized_client|redirect_uri_nao_registado|unauthorized/i.test(msg)) {
-      return `O TOConline recusou o pedido porque o endereço de returno não coincide. Em TOConline → Empresa › Configurações › Dados API, ponha exatamente ${redirect} e grave. Depois repita. (${msg})`;
+      return `O TOConline recusou a autorização. Confirme se copiou exatamente o OAuth URL, o Client ID e o Segredo do email "Dados API" e tente novamente. Se o problema continuar, use o método alternativo com o código de autorização. (${msg})`;
     }
     if (/sem_code|invalid_request/i.test(msg)) {
-      return `O TOConline recusou o endereço de retorno. Use exatamente https://oauth.pstmn.io/v1/callback (é o que vem pré-fixado na documentação). (${msg})`;
+      return `O TOConline não devolveu o código de autorização. Confirme o OAuth URL, o Client ID e o redirect registado em "Dados API" ou use o método alternativo com o código. (${msg})`;
     }
     if (/invalid_grant|codigo_expirado/i.test(msg)) {
-      return 'O código de autorização expirou (vale poucos minutos). Carregue outra vez em “Entrar com TOConline”.';
+      return 'O código de autorização expirou (vale poucos minutos). Repita o processo ou use "Ligar e importar".';
+    }
+    if (/nao_autorizado|401/.test(msg)) {
+      return 'A sessão com o TOConline expirou. Carregue em "Ligar e importar" outra vez para renovar.';
     }
     return msg;
   };
@@ -67,22 +72,28 @@ export default function TOCOnlineImport({ onClose, onImport, existingNifs }: Pro
   const [floc, setFloc] = useState('');
   const [soNovos, setSoNovos] = useState(true);
 
-  const novos = useMemo(() => list.filter(d => d.nif && !existingNifs.has(d.nif)), [list, existingNifs]);
-  const jaExistem = list.length - novos.length;
+  const nomesExistentes = useMemo(() => existingNames ?? new Set<string>(), [existingNames]);
+  const estados = useMemo(
+    () => estadoClientesImportacao(list, existingNifs, nomesExistentes),
+    [list, existingNifs, nomesExistentes],
+  );
+  const novos = useMemo(() => estados.filter((e) => e.estado === 'novo').length, [estados]);
+  const jaExistem = useMemo(() => estados.filter((e) => e.estado === 'existe').length, [estados]);
+  const repetidos = useMemo(() => estados.filter((e) => e.estado === 'repetido').length, [estados]);
+  const semNome = useMemo(() => estados.filter((e) => e.estado === 'sem-nome').length, [estados]);
 
-  const duplicados = useMemo(() => nifsDuplicados(list), [list]);
   const localidades = useMemo(() => localidadesDe(list), [list]);
   const visiveis = useMemo(
-    () => filtrarClientes(list, { q: fq, tipos: ftipos, digitos: fdig, localidade: floc, soNovos }, existingNifs)
+    () => filtrarClientes(list, { q: fq, tipos: ftipos, digitos: fdig, localidade: floc, soNovos }, existingNifs, nomesExistentes)
       .map((c) => ({ c, i: list.indexOf(c) }))
       .filter((x) => x.i >= 0),
-    [list, fq, ftipos, fdig, floc, soNovos, existingNifs],
+    [list, fq, ftipos, fdig, floc, soNovos, existingNifs, nomesExistentes],
   );
-  const podeEscolher = (c: { nif?: string }) => !!c.nif && !existingNifs.has(c.nif) && !duplicados.has(c.nif);
-  const selecionados = [...sel].filter((i) => podeEscolher(list[i] || {}));
+  const podeEscolher = (i: number) => estados[i]?.estado === 'novo';
+  const selecionados = [...sel].filter((i) => podeEscolher(i));
   const marcarVisiveis = () => setSel((prev) => {
     const n = new Set(prev);
-    visiveis.forEach(({ c, i }) => { if (podeEscolher(c)) n.add(i); });
+    visiveis.forEach(({ i }) => { if (podeEscolher(i)) n.add(i); });
     return n;
   });
   const limparSelecao = () => setSel(new Set());
@@ -93,15 +104,23 @@ export default function TOCOnlineImport({ onClose, onImport, existingNifs }: Pro
 
   useEffect(() => {
     if (step === 'preview') {
-      const idx = new Set<number>();
-      const dups = nifsDuplicados(list);
-      list.forEach((d, i) => { if (d.nif && !existingNifs.has(d.nif) && !dups.has(d.nif)) idx.add(i); });
-      setSel(idx);
+      setSel(new Set(estados.filter((e) => e.estado === 'novo').map((e) => e.indice)));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
 
   const validCfg = cfg.oauthUrl.trim() && cfg.apiUrl.trim() && cfg.clientId.trim() && cfg.secret.trim();
+
+  const configLimpa = (): TocConfig => {
+    const redirectUri = (cfg.redirectUri || '').trim();
+    return {
+      oauthUrl: cfg.oauthUrl.trim(),
+      apiUrl: cfg.apiUrl.trim(),
+      clientId: cfg.clientId.trim(),
+      secret: cfg.secret.trim(),
+      ...(redirectUri ? { redirectUri } : {}),
+    };
+  };
 
   const handleConnect = () => {
     setError(null);
@@ -112,7 +131,7 @@ export default function TOCOnlineImport({ onClose, onImport, existingNifs }: Pro
     if (!cfg.secret.trim()) missing.push('Segredo');
     if (missing.length) { setError('Falta preencher: ' + missing.join(', ') + '.'); return; }
     try {
-      saveTocConfig({ oauthUrl: cfg.oauthUrl.trim(), apiUrl: cfg.apiUrl.trim(), clientId: cfg.clientId.trim(), secret: cfg.secret.trim() });
+      saveTocConfig(configLimpa());
       const state = setTocPending(true);
       const url = buildTocAuthUrl(getTocConfig()!, state);
       window.location.assign(url);
@@ -130,7 +149,7 @@ export default function TOCOnlineImport({ onClose, onImport, existingNifs }: Pro
 
   /** Alternativa ao redirect: troca já o código colado por tokens. */
   const handleCodigo = async () => {
-    const c = { ...cfg, oauthUrl: cfg.oauthUrl.trim(), apiUrl: cfg.apiUrl.trim(), clientId: cfg.clientId.trim(), secret: cfg.secret.trim() };
+    const c = configLimpa();
     if (!c.clientId || !c.secret || !c.oauthUrl || !c.apiUrl) { setError('Preencha primeiro OAuth, API, Client ID e Segredo.'); return; }
     setError(null);
     setLoading(true);
@@ -161,10 +180,15 @@ export default function TOCOnlineImport({ onClose, onImport, existingNifs }: Pro
       const d = getLastTocDebug();
       setDebug(d);
       setList(items);
-      setSel(new Set(items.map((_, i) => i)));
+      setSel(new Set());
       setStep('preview');
       setConnected(isTocConnected());
-      if (!items.length) setError(d ? `TOConline devolveu 0 clientes. Páginas: ${d.pagesFetched ?? 0}. Sem NIF: ${d.semNif ?? 0}. Verifique se a empresa tem clientes e se o token tem scope commercial.` : 'TOConline devolveu 0 clientes.');
+      if (!items.length) {
+        const modo = d?.modoFallback === 0 ? 'com recursos relacionados' : d?.modoFallback === 1 ? 'sem recursos relacionados' : 'simples';
+        setError(d ? `TOConline devolveu 0 clientes (${d.pagesFetched ?? 0} página(s), modo ${modo}, ${d.semNif ?? 0} sem NIF). Verifique se a empresa tem clientes e se o token tem o scope commercial.` : 'TOConline devolveu 0 clientes.');
+      } else if (d?.modoFallback > 0) {
+        setError('O TOConline respondeu num formato mais simples (sem morada/email relacionados). Os clientes básicos foram carregados; pode completar os dados na ficha ou importar um ficheiro exportado do TOConline.');
+      }
     } catch (e) {
       setError(erroComDica(e instanceof Error ? e.message : 'Falha ao buscar clientes.'));
       setStep('config');
@@ -185,8 +209,9 @@ export default function TOCOnlineImport({ onClose, onImport, existingNifs }: Pro
 
   const handleImport = () => {
     const chosen = [...sel]
+      .filter((i) => estados[i]?.estado === 'novo')
       .map((i) => list[i])
-      .filter((d) => d && d.nif && !existingNifs.has(d.nif) && !duplicados.has(d.nif));
+      .filter(Boolean);
     if (!chosen.length) { setError('Selecione pelo menos um cliente novo.'); return; }
     const n = onImport(chosen);
     setDone(n);
@@ -219,26 +244,25 @@ export default function TOCOnlineImport({ onClose, onImport, existingNifs }: Pro
           {step === 'config' && done === null && (
             <div className="mt-4 space-y-3">
               <div className="bg-[#F5F7FA] border border-[#E2E8F0] rounded-xl p-3.5 text-[12.5px] text-[#475569] leading-relaxed space-y-2">
-                <div><strong className="text-[#0B1D2D]">Passo 1 —</strong> no TOConline, entre na empresa com conta de Empresário → <strong>Empresa › Configurações › Dados API</strong> → indique o seu email → abra o link de 72h que recebe.</div>
-                <div><strong className="text-[#0B1D2D]">Passo 2 —</strong> carregue em <strong>Abrir autorização TOConline</strong>. Vai entrar no site deles e voltar ao endereço de retorno registado (<code>https://oauth.pstmn.io/v1/callback</code>).</div>
-                <div><strong className="text-[#0B1D2D]">Passo 3 —</strong> copie o valor de <code>code=</code> do endereço dessa página e cole em <strong>Já tenho um código</strong>. A app troca-o por sessão e importa.</div>
-                <div className="text-[11.5px] text-[#94A3B8]">O endereço de retorno vem <strong>pré-fixado</strong> pela TOConline (documentação, autenticação detalhada). Só é outro se pedir a alteração no passo 1.</div>
+                <div><strong className="text-[#0B1D2D]">Passo 1 —</strong> no TOConline, entre na empresa com conta de Empresário → <strong>Empresa › Configurações › Dados API</strong>, indique o nome e email do integrador e abra o link de 72h que recebe (traz o Client ID, o Segredo e os dois endereços).</div>
+                <div><strong className="text-[#0B1D2D]">Passo 2 —</strong> cole aqui os quatro valores desse link: <strong>OAuth URL</strong>, <strong>API URL</strong>, <strong>Client ID</strong> e <strong>Segredo</strong>.</div>
+                <div><strong className="text-[#0B1D2D]">Passo 3 —</strong> carregue em <strong>Ligar e importar</strong>. O Estudo360 liga-se diretamente ao TOConline e traz os clientes da empresa, sem precisar de copiar códigos.</div>
+                <div className="text-[11.5px] text-[#94A3B8]">Cada empresa TOConline tem os seus próprios endereços e credenciais. As credenciais ficam guardadas só neste computador, ligadas a este gabinete. Se preferir, exporte a lista de clientes do TOConline para CSV/Excel e use “Importar de outro software”.</div>
               </div>
-              <label className="block"><span className="text-[11px] font-[700] uppercase tracking-[1px] text-[#64748B]">Endereço OAuth</span><input value={cfg.oauthUrl} onChange={e => setCfg({ ...cfg, oauthUrl: e.target.value })} placeholder="https://…" className={inputCls + ' mt-1'} /></label>
-              <label className="block"><span className="text-[11px] font-[700] uppercase tracking-[1px] text-[#64748B]">Endereço da API</span><input value={cfg.apiUrl} onChange={e => setCfg({ ...cfg, apiUrl: e.target.value })} placeholder="https://…" className={inputCls + ' mt-1'} /></label>
+              <label className="block"><span className="text-[11px] font-[700] uppercase tracking-[1px] text-[#64748B]">OAuth URL</span><input value={cfg.oauthUrl} onChange={e => setCfg({ ...cfg, oauthUrl: e.target.value })} placeholder="https://app….toconline.pt/oauth (do email Dados API)" className={inputCls + ' mt-1'} /></label>
+              <label className="block"><span className="text-[11px] font-[700] uppercase tracking-[1px] text-[#64748B]">API URL</span><input value={cfg.apiUrl} onChange={e => setCfg({ ...cfg, apiUrl: e.target.value })} placeholder="https://api….toconline.pt ou apiv1.toconline.com" className={inputCls + ' mt-1'} /></label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block"><span className="text-[11px] font-[700] uppercase tracking-[1px] text-[#64748B]">Client ID</span><input value={cfg.clientId} onChange={e => setCfg({ ...cfg, clientId: e.target.value })} className={inputCls + ' mt-1'} /></label>
                 <label className="block"><span className="text-[11px] font-[700] uppercase tracking-[1px] text-[#64748B]">Segredo</span><input type="password" value={cfg.secret} onChange={e => setCfg({ ...cfg, secret: e.target.value })} className={inputCls + ' mt-1'} /></label>
               </div>
-              <label className="block">
-                <span className="text-[11px] font-[700] uppercase tracking-[1px] text-[#64748B]">Endereço de retorno registado</span>
-                <input value={cfg.redirectUri || ''} onChange={e => setCfg({ ...cfg, redirectUri: e.target.value })} placeholder="https://oauth.pstmn.io/v1/callback" className={inputCls + ' mt-1'} />
-                <span className="block mt-1 text-[11px] text-[#94A3B8]">Tem de ser exatamente o que está em TOConline → Dados API. Se ainda tiver o do Postman, cole-o aqui.</span>
-              </label>
 
-              <details open className="rounded-xl border border-[#E2E8F0] bg-white p-3">
-                <summary className="cursor-pointer text-[12.5px] font-[700] text-[#334155]">Já tenho um código de autorização (sem mudar o redirect)</summary>
-                <p className="mt-1.5 text-[11.5px] text-[#64748B]">Autorize no TOConline: o browser vai parar ao endereço registado (por exemplo a página do Postman). Copie o valor de <code>code=</code> no endereço e cole aqui.</p>
+              <details className="rounded-xl border border-[#E2E8F0] bg-white p-3">
+                <summary className="cursor-pointer text-[12.5px] font-[700] text-[#334155]">Método alternativo (já tenho um código ou quero entrar pelo site)</summary>
+                <p className="mt-1.5 text-[11.5px] text-[#64748B]">Se o botão principal não conseguir obter o código, autorize no site do TOConline. O browser vai parar ao endereço de retorno registado (por exemplo a página do Postman); copie o valor de <code>code=</code> no endereço e cole aqui.</p>
+                <label className="mt-2 block">
+                  <span className="text-[10.5px] font-[700] uppercase tracking-[1px] text-[#64748B]">Endereço de retorno registado</span>
+                  <input value={cfg.redirectUri || ''} onChange={e => setCfg({ ...cfg, redirectUri: e.target.value })} placeholder="https://oauth.pstmn.io/v1/callback" className={inputCls + ' mt-1'} />
+                </label>
                 <div className="mt-2 flex gap-2">
                   <input value={codigoManual} onChange={e => setCodigoManual(e.target.value)} placeholder="cole aqui o code=…" className={inputCls + ' flex-1'} />
                   <button
@@ -248,6 +272,9 @@ export default function TOCOnlineImport({ onClose, onImport, existingNifs }: Pro
                     className="shrink-0 px-4 py-2.5 rounded-xl bg-[var(--accent)] text-white text-[12.5px] font-[700] disabled:opacity-50"
                   >Usar código</button>
                 </div>
+                <button onClick={handleConnect} className="mt-2 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[#E2E8F0] text-[12.5px] font-[600] text-[#475569] hover:bg-zinc-50">
+                  Abrir autorização no site do TOConline
+                </button>
               </details>
 
               <div className="flex flex-wrap gap-2 pt-1">
@@ -255,7 +282,7 @@ export default function TOCOnlineImport({ onClose, onImport, existingNifs }: Pro
                   <>
                     <button
                       onClick={async () => {
-                        const c = { ...cfg, oauthUrl: cfg.oauthUrl.trim(), apiUrl: cfg.apiUrl.trim(), clientId: cfg.clientId.trim(), secret: cfg.secret.trim() };
+                        const c = configLimpa();
                         if (!c.clientId || !c.secret || !c.oauthUrl || !c.apiUrl) { setError('Preencha OAuth, API, Client ID e Segredo.'); return; }
                         setError(null); setLoading(true);
                         try {
@@ -270,10 +297,7 @@ export default function TOCOnlineImport({ onClose, onImport, existingNifs }: Pro
                       disabled={loading}
                       className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#0B1D2D] text-white text-[14px] font-[700] hover:bg-black disabled:opacity-60"
                     >
-                      {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Link2 className="w-4 h-4" />} Ligar e importar
-                    </button>
-                    <button onClick={handleConnect} className="inline-flex items-center gap-2 px-4 py-3 rounded-xl border border-[#E2E8F0] text-[13px] font-[600] text-[#475569] hover:bg-zinc-50">
-                      Entrar pelo site do TOConline
+                      {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Link2 className="w-4 h-4" />} {loading ? 'A ligar ao TOConline…' : 'Ligar e importar'}
                     </button>
                   </>
                 ) : (
@@ -282,12 +306,12 @@ export default function TOCOnlineImport({ onClose, onImport, existingNifs }: Pro
                       {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />} {loading ? 'A buscar…' : 'Buscar clientes'}
                     </button>
                     <button onClick={handleDisconnect} className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl border border-[#E2E8F0] text-[13px] font-[600] text-[#64748B] hover:bg-zinc-50">
-                      <Unlink className="w-3.5 h-3.5" /> Desligar
+                      <Unlink className="w-3.5 h-3.5" /> Esquecer credenciais
                     </button>
                   </>
                 )}
               </div>
-              {connected && <p className="text-[12px] text-emerald-700 font-[600]">✓ Conta ligada. Carregue em "Buscar clientes".</p>}
+              {connected && <p className="text-[12px] text-emerald-700 font-[600]">✓ Conta ligada. Pode voltar a carregar em "Buscar clientes" para atualizar a lista.</p>}
             </div>
           )}
 
@@ -298,7 +322,11 @@ export default function TOCOnlineImport({ onClose, onImport, existingNifs }: Pro
           {step === 'preview' && done === null && (
             <div className="mt-4">
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <p className="text-[13px] text-[#475569]"><strong className="text-[#0B1D2D]">{novos.length}</strong> novo{novos.length === 1 ? '' : 's'} · {jaExistem} já na lista</p>
+                <p className="text-[13px] text-[#475569]">
+                  <strong className="text-[#0B1D2D]">{novos}</strong> novo{novos === 1 ? '' : 's'} · {jaExistem} já na carteira
+                  {repetidos > 0 && <> · {repetidos} repetido{repetidos === 1 ? '' : 's'}</>}
+                  {semNome > 0 && <> · {semNome} sem nome</>}
+                </p>
                 <p className="text-[12px] text-[#94A3B8]">{visiveis.length} a mostrar · <b className="text-[#0B1D2D]">{selecionados.length}</b> selecionado(s)</p>
               </div>
 
@@ -341,7 +369,7 @@ export default function TOCOnlineImport({ onClose, onImport, existingNifs }: Pro
 
                 <div className="flex flex-wrap items-center gap-2 pt-0.5">
                   <button type="button" onClick={marcarVisiveis} className="px-3 py-1.5 rounded-lg bg-[#0B1D2D] text-white text-[11.5px] font-[700] hover:bg-black">
-                    Selecionar visíveis ({visiveis.filter((v) => podeEscolher(v.c)).length})
+                    Selecionar visíveis ({visiveis.filter((v) => podeEscolher(v.i)).length})
                   </button>
                   <button type="button" onClick={limparSelecao} className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-[11.5px] font-[700] text-[#475569]">Limpar seleção</button>
                 </div>
@@ -350,9 +378,9 @@ export default function TOCOnlineImport({ onClose, onImport, existingNifs }: Pro
               <div className="mt-3 max-h-[320px] overflow-y-auto border border-[#E2E8F0] rounded-xl divide-y divide-zinc-100 bg-white">
                 {visiveis.length === 0 && <p className="px-4 py-8 text-center text-[12.5px] text-[#94A3B8]">Nada corresponde aos filtros.</p>}
                 {visiveis.map(({ c: d, i }) => {
-                  const existe = !!d.nif && existingNifs.has(d.nif);
-                  const repetido = !!d.nif && duplicados.has(d.nif);
-                  const bloqueado = !d.nif || existe || repetido;
+                  const estado = estados[i]?.estado ?? 'sem-nome';
+                  const bloqueado = estado !== 'novo';
+                  const etiqueta = estado === 'existe' ? 'já existe' : estado === 'repetido' ? 'repetido' : estado === 'sem-nome' ? 'sem nome' : '';
                   return (
                     <label key={i} className={`flex items-center gap-3 px-3.5 py-2.5 text-[13px] ${bloqueado ? 'opacity-45' : 'hover:bg-zinc-50 cursor-pointer'}`}>
                       <input type="checkbox" checked={sel.has(i)} disabled={bloqueado} onChange={() => setSel((prev) => { const n = new Set(prev); if (n.has(i)) n.delete(i); else n.add(i); return n; })} className="w-4 h-4 accent-[var(--accent)]" />
@@ -367,7 +395,7 @@ export default function TOCOnlineImport({ onClose, onImport, existingNifs }: Pro
                         </span>
                       </span>
                       <span className="shrink-0 rounded-full border border-[#E2E8F0] bg-[#F1F5F9] px-2 py-0.5 text-[10.5px] font-[700] uppercase tracking-[0.4px] text-[#64748B]">{ROTULO_TIPO[classificarNif(d.nif)]}</span>
-                      {bloqueado && <span className="shrink-0 text-[11px] text-[#94A3B8]">{!d.nif ? 'sem NIF' : repetido ? 'repetido' : 'já existe'}</span>}
+                      {bloqueado && etiqueta && <span className="shrink-0 text-[11px] text-[#94A3B8]">{etiqueta}</span>}
                     </label>
                   );
                 })}
@@ -377,6 +405,9 @@ export default function TOCOnlineImport({ onClose, onImport, existingNifs }: Pro
                 <details className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] font-mono text-amber-900">
                   <summary className="cursor-pointer text-[11.5px] font-[700]">Detalhes técnicos ({debug.total ?? 0} recebidos · {debug.pagesFetched ?? 0} páginas · {debug.semNif ?? 0} sem NIF)</summary>
                   <div className="mt-1">Com morada: {debug.comMorada ?? 0} · com localidade: {debug.comLocalidade ?? 0} · com email: {debug.comEmail ?? 0} · com telefone: {debug.comTelefone ?? 0} · com contacto: {debug.comContacto ?? 0} · isentos de IVA: {debug.isentosIva ?? 0} · com moradas extra: {debug.comMoradasExtra ?? 0} · com motivo de isenção: {debug.comMotivoIsencao ?? 0} · com prazo de pagamento: {debug.comPrazoPagamento ?? 0}</div>
+                  {debug.modoFallback !== undefined && (
+                    <div className="mt-1">Modo: {debug.modoFallback === 0 ? 'página + include' : debug.modoFallback === 1 ? 'página sem include' : 'lista simples'} · inclui relacionados: {debug.comInclude ? 'sim' : 'não'}{debug.parouPorRepeticao ? ' · parou por páginas repetidas' : ''}{debug.itensIgnorados ? ` · ${debug.itensIgnorados} repetidos ignorados` : ''}</div>
+                  )}
                   {debug.firstRawAttributesKeys?.length ? <div className="mt-1">Campos: {debug.firstRawAttributesKeys.join(', ')}</div> : null}
                   {debug.firstRawSample && <pre className="mt-1 whitespace-pre-wrap break-all text-[10px] bg-white p-2 rounded border">{debug.firstRawSample}</pre>}
                 </details>
@@ -400,19 +431,3 @@ export default function TOCOnlineImport({ onClose, onImport, existingNifs }: Pro
   );
 }
 
-function CopyRow({ value }: { value: string }) {
-  const [ok, setOk] = useState(false);
-  return (
-    <div className="flex items-center gap-2 bg-white border border-[#E2E8F0] rounded-lg px-2.5 py-2">
-      <code className="flex-1 min-w-0 truncate text-[12px] font-mono text-[#0B1D2D]">{value}</code>
-      <button
-        type="button"
-        onClick={async () => { try { await navigator.clipboard.writeText(value); setOk(true); setTimeout(() => setOk(false), 1500); } catch {} }}
-        className="shrink-0 p-1.5 rounded-md hover:bg-zinc-100 text-[#64748B]"
-        aria-label="Copiar endereço"
-      >
-        {ok ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-      </button>
-    </div>
-  );
-}

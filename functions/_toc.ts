@@ -45,11 +45,25 @@ export interface TocCliente {
 /** Recursos relacionados que pedimos na listagem (1 pedido por página). */
 export const TOC_INCLUDE = 'main_address,main_email_address,addresses,email_addresses,defaults,tax_exemption_reason';
 
-/** URL da página de clientes (JSON:API, 100 por página). */
-export function urlClientes(apiUrl: string, pagina: number): string {
+function baseClientes(apiUrl: string): string {
   let base = apiUrl.trim().replace(/\/$/, '');
   if (!base.toLowerCase().includes('/customers')) base = base + '/customers';
-  return `${base}?page[number]=${pagina}&page[size]=100&include=${TOC_INCLUDE}`;
+  return base;
+}
+
+/** URL da página de clientes (JSON:API, 100 por página). */
+export function urlClientes(apiUrl: string, pagina: number): string {
+  return `${baseClientes(apiUrl)}?page[number]=${pagina}&page[size]=100&include=${TOC_INCLUDE}`;
+}
+
+/** Página sem `include` (fallback quando a API recusa os recursos relacionados). */
+export function urlClientesSemInclude(apiUrl: string, pagina: number): string {
+  return `${baseClientes(apiUrl)}?page[number]=${pagina}&page[size]=100`;
+}
+
+/** URL simples sem parâmetros (último recurso da API documentada). */
+export function urlClientesSimples(apiUrl: string): string {
+  return baseClientes(apiUrl);
 }
 
 /**

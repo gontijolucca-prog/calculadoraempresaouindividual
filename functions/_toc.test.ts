@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { urlClientes, mapTocCustomer, explicarErroOauth } from './_toc';
+import { urlClientes, urlClientesSemInclude, urlClientesSimples, mapTocCustomer, explicarErroOauth } from './_toc';
 
 describe('toconline — URL de clientes', () => {
   it('acrescenta /customers quando falta', () => {
@@ -8,6 +8,12 @@ describe('toconline — URL de clientes', () => {
   });
   it('não duplica /customers', () => {
     assert.equal(urlClientes('https://api32.toconline.pt/customers/', 1), 'https://api32.toconline.pt/customers?page[number]=1&page[size]=100&include=main_address,main_email_address,addresses,email_addresses,defaults,tax_exemption_reason');
+  });
+  it('fallbacks sem include e sem parâmetros para APIs que recusam a query', () => {
+    assert.equal(urlClientesSemInclude('https://apiv1.toconline.com', 2), 'https://apiv1.toconline.com/customers?page[number]=2&page[size]=100');
+    assert.equal(urlClientesSemInclude('https://apiv1.toconline.com/customers', 1), 'https://apiv1.toconline.com/customers?page[number]=1&page[size]=100');
+    assert.equal(urlClientesSimples('https://apiv1.toconline.com/'), 'https://apiv1.toconline.com/customers');
+    assert.equal(urlClientesSimples('https://apiv1.toconline.com/customers'), 'https://apiv1.toconline.com/customers');
   });
 });
 

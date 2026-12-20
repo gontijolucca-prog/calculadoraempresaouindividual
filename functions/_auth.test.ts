@@ -49,7 +49,10 @@ describe('autenticação Firebase dos proxies', () => {
   it('só aceita os domínios oficiais do TOConline', () => {
     assert.equal(isAllowedTocUrl('https://app32.toconline.pt/oauth'), true);
     assert.equal(isAllowedTocUrl('https://api32.toconline.pt'), true);
+    assert.equal(isAllowedTocUrl('https://apiv1.toconline.com'), true);
+    assert.equal(isAllowedTocUrl('https://toconline.com/customers'), true);
     assert.equal(isAllowedTocUrl('https://toconline.attacker.example'), false);
+    assert.equal(isAllowedTocUrl('https://toconline.com.attacker.example'), false);
     assert.equal(isAllowedTocUrl('http://app32.toconline.pt/oauth'), false);
   });
 });

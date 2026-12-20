@@ -1101,8 +1101,9 @@ function AppContent() {
 
   // "Inserir à mão": NÃO cria já a empresa. Abre um rascunho limpo no modo
   // "Novo Cliente" para o utilizador preencher; só entra na lista ao "Guardar".
-  // Importação em lote do TOConline: cria registos e não descarta clientes sem
-  // NIF (ficam com NIF vazio; o utilizador completa depois na ficha).
+  // Importação de clientes (TOConline por API ou ficheiro de outro software):
+  // cria registos e não descarta clientes sem NIF (ficam com NIF vazio; o
+  // utilizador completa depois na ficha). Deduplica por NIF e, sem NIF, por nome.
   const handleImportTOCOnline = (drafts: import('./lib/toconline').TocCustomerDraft[]) => {
     const existentes = new Set(listEmpresas().map(e => nifAgrupavel(e.nif) ?? '').filter(Boolean));
     const nomes = new Set(listEmpresas().map(e => normalizarNome(e.nome)).filter(Boolean));
@@ -1127,6 +1128,7 @@ function AppContent() {
         // Isenção de IVA do TOConline → regime "isento"; caso contrário mantém-se o padrão.
         ...(d.isencaoIva ? { regimeIva: 'isento' as const } : {}),
       };
+      const origem = d.origemImportacao || 'TOConline';
       upsertEmpresa({
         id,
         nome: profile.nomeCliente,
@@ -1136,6 +1138,7 @@ function AppContent() {
         profile,
         // O que não cabe no perfil fica guardado no registo do cliente.
         toc: {
+          origemImportacao: origem,
           id: d.tocId,
           website: d.website,
           telefone2: d.telefone2,
@@ -1161,8 +1164,8 @@ function AppContent() {
           importadoEm: now,
         },
       });
-      logAudit('import_toconline', profile.nomeCliente, {
-        nif, temMorada: !!d.morada, temEmail: !!d.email, temTelefone: !!d.telefone, tocId: d.tocId,
+      logAudit(/toconline/i.test(origem) ? 'import_toconline' : 'import_clientes', profile.nomeCliente, {
+        origem, nif, temMorada: !!d.morada, temEmail: !!d.email, temTelefone: !!d.telefone, tocId: d.tocId,
       }, id);
       n++;
     }

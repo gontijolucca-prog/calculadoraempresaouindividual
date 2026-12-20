@@ -56,6 +56,10 @@ describe('toconline — filtros', () => {
     const existentes = new Set(['501234567']);
     assert.deepEqual(filtrarClientes(lista, { soNovos: true }, existentes).map((c) => c.nome), ['João Silva', 'Condomínio Rua X', 'Câmara Municipal', 'Sem número', 'Empresa Beta, SA']);
   });
+  it('só novos com clientes sem NIF compara pelo nome normalizado', () => {
+    const nomes = new Set(['sem numero']);
+    assert.deepEqual(filtrarClientes(lista, { soNovos: true }, new Set(), nomes).map((c) => c.nome), ['Restaurante Alfa, Lda', 'João Silva', 'Condomínio Rua X', 'Câmara Municipal', 'Empresa Beta, SA']);
+  });
   it('localidades únicas ordenadas', () => {
     assert.deepEqual(localidadesDe(lista), ['Fátima', 'Leiria', 'Ourém']);
   });

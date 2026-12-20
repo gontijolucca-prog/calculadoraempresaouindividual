@@ -58,6 +58,8 @@ export interface TocCustomerDraft {
   isencaoCodigo?: string;
   isencaoLegislacao?: string;
   isencaoTexto?: string;
+  /** Como o cliente entrou (ex.: API TOConline, ficheiro de outro software). */
+  origemImportacao?: string;
   raw?: Record<string, unknown>;
 }
 

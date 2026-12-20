@@ -9,6 +9,7 @@
 
 import type { TocCustomerDraft } from './toconline';
 import { nifAgrupavel } from './nif';
+import { normalizarNome } from './mapaClientes';
 
 export type TipoCliente = 'empresa' | 'particular' | 'outro' | 'sem-nif';
 
@@ -43,13 +44,21 @@ export function filtrarClientes(
   lista: TocCustomerDraft[],
   filtros: FiltrosToc,
   nifsExistentes: Set<string> = new Set(),
+  nomesExistentes: Set<string> = new Set(),
 ): TocCustomerDraft[] {
   const q = norm(filtros.q || '').trim();
   const tipos = filtros.tipos?.length ? new Set(filtros.tipos) : null;
   const digitos = filtros.digitos?.length ? new Set(filtros.digitos) : null;
   const loc = norm(filtros.localidade || '').trim();
   return lista.filter((c) => {
-    if (filtros.soNovos) { const dn = nifAgrupavel(c.nif) ?? ''; if (dn && nifsExistentes.has(dn)) return false; }
+    if (filtros.soNovos) {
+      const dn = nifAgrupavel(c.nif) ?? '';
+      if (dn) { if (nifsExistentes.has(dn)) return false; }
+      else {
+        const nome = normalizarNome(c.nome);
+        if (nome && nomesExistentes.has(nome)) return false;
+      }
+    }
     if (tipos && !tipos.has(classificarNif(c.nif))) return false;
     if (digitos && !digitos.has(primeiroDigito(c.nif))) return false;
     if (loc && norm(c.localidade) !== loc) return false;

@@ -5,7 +5,7 @@ import {
   History, RotateCcw,
   Calculator, Car, Ticket, User, BarChart2, Home, Building, Banknote, Receipt, TrendingUp,
   LayoutDashboard, UserCircle,
-  Files, Loader2, CheckCircle, AlertTriangle, Info,
+  Files, Loader2, CheckCircle, AlertTriangle, Info, FileSpreadsheet,
 } from 'lucide-react';
 import {
   listEmpresas, listSimulacoes, deleteSimulacao,
@@ -17,7 +17,9 @@ import { limparDuplicadas } from './lib/dedupeAcao';
 import { SIM_LABELS, type SimView } from './lib/simSummary';
 import { cn } from './lib/utils';
 import TOCOnlineImport from './components/TOCOnlineImport';
+import ImportarFicheiroClientesModal from './components/ImportarFicheiroClientesModal';
 import { consumeTocOpen, type TocCustomerDraft } from './lib/toconline';
+import { normalizarNome } from './lib/mapaClientes';
 import type { SaftLoteResumo } from './lib/saftLote';
 
 type NavOpts = { openPackage?: boolean; toggleFlow?: boolean };
@@ -67,6 +69,7 @@ export default function EmpresasList({ onNavigate, onSelect, onNovaEmpresaManual
   const [confirmDelete, setConfirmDelete] = useState<EmpresaRecord | null>(null);
   const [showNovaModal, setShowNovaModal] = useState(false);
   const [showTOC, setShowTOC] = useState(false);
+  const [showImportarFicheiro, setShowImportarFicheiro] = useState(false);
   // Abre o modal do TOConline: (a) se o callback OAuth já deixou a flag, ou
   // (b) quando o callback terminar DEPOIS deste componente montar (evento).
   // Sem o evento havia corrida: a lista montava antes do fetch acabar e o
@@ -213,15 +216,24 @@ export default function EmpresasList({ onNavigate, onSelect, onNovaEmpresaManual
             <h1 className="text-[34px] sm:text-[40px] font-[800] text-[#0B1D2D] tracking-[-1px] leading-none">
               Lista de Empresas
             </h1>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               {onImportTOCOnline && (
-                <button
-                  type="button"
-                  onClick={() => setShowTOC(true)}
-                  className="inline-flex items-center gap-2 bg-white border border-[#E2E8F0] text-[#0B1D2D] px-4 py-2.5 rounded-[10px] text-[13px] font-[700] hover:bg-zinc-50 active:scale-[0.98] transition-all"
-                >
-                  <Download className="w-4 h-4" /> Importar TOConline
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowImportarFicheiro(true)}
+                    className="inline-flex items-center gap-2 bg-white border border-[#E2E8F0] text-[#0B1D2D] px-4 py-2.5 rounded-[10px] text-[13px] font-[700] hover:bg-zinc-50 active:scale-[0.98] transition-all"
+                  >
+                    <FileSpreadsheet className="w-4 h-4" /> Importar de outro software
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowTOC(true)}
+                    className="inline-flex items-center gap-2 bg-white border border-[#E2E8F0] text-[#0B1D2D] px-4 py-2.5 rounded-[10px] text-[13px] font-[700] hover:bg-zinc-50 active:scale-[0.98] transition-all"
+                  >
+                    <Download className="w-4 h-4" /> Importar TOConline
+                  </button>
+                </>
               )}
               <button
                 type="button"
@@ -310,7 +322,18 @@ export default function EmpresasList({ onNavigate, onSelect, onNovaEmpresaManual
         <TOCOnlineImport
           onClose={() => { setShowTOC(false); setEmpresas(listEmpresas()); }}
           onImport={(drafts) => { const n = onImportTOCOnline(drafts); setEmpresas(listEmpresas()); return n; }}
-          existingNifs={new Set(empresas.map(e => (e.nif || '').replace(/\D/g, '')) )}
+          existingNifs={new Set(empresas.map(e => nifAgrupavel(e.nif) ?? '').filter(Boolean))}
+          existingNames={new Set(empresas.map(e => normalizarNome(e.nome)).filter(Boolean))}
+        />
+      )}
+
+      {/* Importar clientes de outros softwares (CSV/Excel) */}
+      {showImportarFicheiro && onImportTOCOnline && (
+        <ImportarFicheiroClientesModal
+          onClose={() => { setShowImportarFicheiro(false); setEmpresas(listEmpresas()); }}
+          onImport={(drafts) => { const n = onImportTOCOnline(drafts); setEmpresas(listEmpresas()); return n; }}
+          existingNifs={new Set(empresas.map(e => nifAgrupavel(e.nif) ?? '').filter(Boolean))}
+          existingNames={new Set(empresas.map(e => normalizarNome(e.nome)).filter(Boolean))}
         />
       )}
 

@@ -12,7 +12,7 @@
 //  - {action:'refresh', oauthUrl, clientId, secret, refreshToken}
 //  - {action:'customers', apiUrl, accessToken}
 
-import { urlClientes, mapTocCustomer, explicarErroOauth } from '../_toc';
+import { urlClientes, urlClientesSemInclude, urlClientesSimples, mapTocCustomer, explicarErroOauth } from '../_toc';
 import { verifyFirebaseRequest } from '../_auth';
 
 /** fetch com prazo: uma resposta pendurada do TOConline não pode prender a Function. */
@@ -76,7 +76,10 @@ export function isAllowedTocUrl(raw: string): boolean {
     const u = new URL(raw);
     if (u.protocol !== 'https:') return false;
     const h = u.hostname.toLowerCase();
-    return h === 'toconline.pt' || h.endsWith('.toconline.pt');
+    // A documentação oficial usa toconline.pt (OAuth/appXX) e também
+    // apiv1.toconline.com (API comercial) — ambos os domínios são da TOConline.
+    return h === 'toconline.pt' || h.endsWith('.toconline.pt')
+      || h === 'toconline.com' || h.endsWith('.toconline.com');
   } catch { return false; }
 }
 
@@ -236,12 +239,23 @@ export const onRequestPost = async (ctx: { request: Request; env: Record<string,
     if (!isAllowedTocUrl(apiUrl)) return json({ error: 'api_url_invalido' }, 400, origin);
 
     const out: any[] = [];
+    const idsVistos = new Set<string>();
     let firstRaw: any = null;
     let pagesFetched = 0;
     let lastMeta: any = null;
     let page = 1;
-    for (let guard = 0; guard < 25; guard++) {
-      const url = urlClientes(apiUrl, page);
+    // 0 = página + include; 1 = página sem include; 2 = /customers simples.
+    // A documentação oficial atual mostra /customers sem parâmetros; se a API
+    // recusar o include ou a paginação, degrada em vez de falhar a importação.
+    let modo: 0 | 1 | 2 = 0;
+    let parouPorRepeticao = false;
+    let itensIgnorados = 0;
+    for (let guard = 0; guard < 100; guard++) {
+      const url = modo === 0
+        ? urlClientes(apiUrl, page)
+        : modo === 1
+          ? urlClientesSemInclude(apiUrl, page)
+          : urlClientesSimples(apiUrl);
       let r: Response;
       try {
         r = await fetchComPrazo(url, {
@@ -256,6 +270,10 @@ export const onRequestPost = async (ctx: { request: Request; env: Record<string,
       }
       if (r.status === 401) {
         return json({ error: 'nao_autorizado', status: 401 }, 401, origin);
+      }
+      if (r.status === 400 && page === 1 && modo < 2) {
+        modo = (modo + 1) as 1 | 2;
+        continue;
       }
       if (!r.ok) {
         const t = await r.text();
@@ -278,15 +296,35 @@ export const onRequestPost = async (ctx: { request: Request; env: Record<string,
         else if (inc?.type === 'customers_defaults') defaults.set(String(inc.id), inc);
         else if (inc?.type === 'tax_exemption_reasons') isencoes.set(String(inc.id), inc);
       }
-      for (const it of items) out.push(mapTocCustomer(it, { addresses, emails, defaults, isencoes }));
+      let novos = 0;
+      for (const it of items) {
+        const id = it?.id != null ? String(it.id) : '';
+        if (id) {
+          // Se a API ignorar a paginação e devolver a mesma página, não duplica.
+          if (idsVistos.has(id)) { itensIgnorados++; continue; }
+          idsVistos.add(id);
+        }
+        out.push(mapTocCustomer(it, { addresses, emails, defaults, isencoes }));
+        novos++;
+      }
       pagesFetched++;
-      const totalPages = j.meta?.totalPages ?? j.meta?.['total-pages'];
-      if (items.length < 100 || (typeof totalPages === 'number' && page >= totalPages)) break;
+      if (novos === 0) { parouPorRepeticao = true; break; }
+      if (modo === 2) break;
+      const totalPages = Number(j.meta?.totalPages ?? j.meta?.['total-pages'] ?? NaN);
+      const temNext = typeof j.links?.next === 'string' && j.links.next.length > 0;
+      const continua = Number.isFinite(totalPages)
+        ? page < totalPages
+        : temNext || items.length >= 100;
+      if (!continua) break;
       page++;
     }
     const debug = {
       pagesFetched,
       total: out.length,
+      modoFallback: modo,
+      comInclude: modo === 0,
+      parouPorRepeticao,
+      itensIgnorados,
       semNif: out.filter((x: any) => !x.nif).length,
       comMorada: out.filter((x: any) => !!x.morada).length,
       comLocalidade: out.filter((x: any) => !!x.localidade).length,
