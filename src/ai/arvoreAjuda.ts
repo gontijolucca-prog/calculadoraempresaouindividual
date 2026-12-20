@@ -371,6 +371,7 @@ export const ARVORE: Record<string, NoAjuda> = {
       { rotulo: 'Equipa, cargos e acessos', proximo: 'gab-equipa' },
       { rotulo: 'Trocar de gabinete', proximo: 'esc-gabinetes' },
       { rotulo: 'Base legal e diplomas', proximo: 'esc-legal' },
+      { rotulo: 'Contabilidade: lançamentos, balancete e SAF-T', proximo: 'esc-contabilidade' },
     ],
   },
   'esc-definicoes': {
@@ -397,6 +398,11 @@ export const ARVORE: Record<string, NoAjuda> = {
     id: 'esc-legal',
     texto: 'A Base Legal reúne os diplomas e as taxas usadas nos cálculos (OE 2026), com ligação ao texto oficial.',
     destino: { view: 'legal', guia: 'legal' },
+  },
+  'esc-contabilidade': {
+    id: 'esc-contabilidade',
+    texto: 'Na vista Contabilidade (com uma empresa ativa) registas lançamentos, consultas o balancete, fechas períodos, vês a trilha de auditoria e descarregas o SAF-T (PT) 1.04_01 e cópias de segurança.',
+    destino: { view: 'contabilidade', guia: 'contabilidade' },
   },
 
   // ── Problemas ───────────────────────────────────────────────────────────

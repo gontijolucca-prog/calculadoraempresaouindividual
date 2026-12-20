@@ -12,7 +12,7 @@ export type ViewKey =
   | 'diagnostico' | 'imoveis' | 'imt' | 'salario' | 'irs' | 'previsa'
   | 'legal' | 'office-settings' | 'historico' | 'exportar' | 'hub'
   | 'gabinete' | 'gab-visao-geral' | 'gab-equipa' | 'gab-agenda' | 'gab-tarefas' | 'gab-obrigacoes' | 'gab-cofre'
-  | 'aquisicao' | 'custos' | 'proposta'
+  | 'aquisicao' | 'custos' | 'proposta' | 'contabilidade'
   | 'gab-dashboard' | 'gab-mapa-controlo' | 'gab-mapa-rh' | 'gab-mapa-geral' | 'gab-lixeira';
 
 export interface GuiaPasso {
@@ -574,6 +574,21 @@ export const GUIAS: Record<ViewKey, Guia> = {
       { titulo: 'Restaurar', corpo: 'Restaurar devolve o registo à lista original, com os dados como estavam quando foi apagado.', alvo: { texto: 'Restaurar' } },
       { titulo: 'Apagar definitivo', corpo: 'Só administradores podem apagar definitivamente, e não há volta a dar depois de confirmar.', alvo: { texto: 'Apagar definitivo' } },
       { titulo: 'Esvaziar e limpar órfãs', corpo: 'Esvaziar lixeira (só administradores e só com registos) purga tudo de uma vez. Limpar órfãs remove apenas os registos presos a clientes já apagados de vez — aparece quando há órfãs e tens permissão.', alvo: { texto: 'Esvaziar lixeira' } },
+    ],
+  },
+
+  contabilidade: {
+    titulo: 'Contabilidade',
+    intro: 'Livro de lançamentos por empresa: plano de contas, balancete, fechos, auditoria, exportação SAF-T (PT) 1.04_01 e cópias de segurança.',
+    acao: 'Configura o exercício, publica um lançamento equilibrado e descarrega o SAF-T.',
+    passos: [
+      { titulo: 'Novo lançamento', corpo: 'Escolhe o diário, a data, o tipo e o número do documento; preenche pelo menos uma linha a débito e uma a crédito com o mesmo total e publica. Campos com asterisco são obrigatórios.', alvo: { texto: 'Novo lançamento' } },
+      { titulo: 'Movimentos publicados', corpo: 'Cada movimento publicado fica imutável. Para corrigir, usa Reverter movimento: é criado um novo movimento com os débitos e créditos trocados e o original mantém-se.', alvo: { texto: 'Movimentos publicados' } },
+      { titulo: 'Balancete', corpo: 'O Balancete mostra abertura, movimentos e fechos por conta, com as integradoras a somar as subcontas. Podes mostrar só as contas com valores.', alvo: { texto: 'Balancete' } },
+      { titulo: 'Plano de contas', corpo: 'O Plano de contas distingue GR (1.º grau), GA (integradora) e GM (movimento). Só contas GM recebem lançamentos e cada uma leva o código de taxonomia SNC.', alvo: { texto: 'Plano de contas' } },
+      { titulo: 'Exercício e aberturas', corpo: 'Em Exercício e aberturas preenches os dados do cabeçalho SAF-T, os saldos de abertura (equilibrados) e fechas os meses que já não devem receber movimentos.', alvo: { texto: 'Exercício e aberturas' } },
+      { titulo: 'Auditoria', corpo: 'A Auditoria guarda quem fez o quê e quando: publicações, reversões, fechos, configuração, exportações e restauros.', alvo: { texto: 'Trilha de auditoria' } },
+      { titulo: 'SAF-T e arquivo', corpo: 'Em SAF-T e arquivo a aplicação valida tudo antes de deixar descarregar o XML 1.04_01. Também podes descarregar e restaurar cópias de segurança JSON.', alvo: { texto: 'Descarregar SAF-T (XML)' } },
     ],
   },
 };

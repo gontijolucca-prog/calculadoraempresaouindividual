@@ -9,7 +9,7 @@ export type ViewId =
   | 'empresas' | 'profile' | 'tax' | 'vehicle' | 'ticket' | 'selfss'
   | 'diagnostico' | 'imoveis' | 'imt' | 'salario' | 'irs' | 'previsa'
   | 'aquisicao' | 'custos' | 'proposta' | 'hub' | 'gabinete'
-  | 'historico' | 'exportar' | 'office-settings' | 'legal';
+  | 'historico' | 'exportar' | 'office-settings' | 'legal' | 'contabilidade';
 
 export type FillField = { path: string; value: string | number | boolean; label: string };
 
@@ -32,7 +32,7 @@ const VIEW_IDS = new Set<string>([
   'empresas', 'profile', 'tax', 'vehicle', 'ticket', 'selfss', 'diagnostico',
   'imoveis', 'imt', 'salario', 'irs', 'previsa', 'aquisicao', 'custos',
   'proposta', 'hub', 'gabinete', 'historico', 'exportar',
-  'office-settings', 'legal',
+  'office-settings', 'legal', 'contabilidade',
 ]);
 
 const FILL_TARGETS = new Set<string>([

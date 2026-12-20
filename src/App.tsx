@@ -24,6 +24,7 @@ import AuthView from './AuthView';
 import EmpresasList from './EmpresasList';
 import ClientHub from './ClientHub';
 import ExportarRelatorio from './ExportarRelatorio';
+import ContabilidadeView from './ContabilidadeView';
 import type { AppMode } from './ModeSelector';
 import {
   getCurrentEmpresaId,
@@ -143,7 +144,7 @@ type ViewType =
   | 'profile' | 'tax' | 'vehicle' | 'ticket' | 'selfss'
   | 'diagnostico' | 'imoveis' | 'imt' | 'salario' | 'irs' | 'legal'
   | 'previsa' | 'aquisicao' | 'custos' | 'office-settings' | 'empresas' | 'historico' | 'exportar' | 'hub'
-  | 'gabinete' | 'proposta';
+  | 'gabinete' | 'proposta' | 'contabilidade';
 
 // Default landing view when the user picks a mode.
 const DEFAULT_VIEW_BY_MODE: Record<AppMode, ViewType> = {
@@ -173,6 +174,7 @@ const VIEW_TITLES: Record<ViewType, string> = {
   historico: 'Histórico de Simulações',
   exportar: 'Relatórios',
   hub: 'Menu do Cliente',
+  contabilidade: 'Contabilidade',
 };
 
 /**
@@ -1885,6 +1887,9 @@ function AppContent() {
           : simGate)}
         {view === 'previsa' && (currentEmpresaId
           ? <PreviSaSimulator initialState={previSaState} onStateChange={handlePreviSaStateChange} />
+          : simGate)}
+        {view === 'contabilidade' && (currentEmpresaId
+          ? <ContabilidadeView empresaId={currentEmpresaId} empresaNome={clientProfile.nomeCliente || ''} empresaNif={clientProfile.nif || ''} utilizador={_autorPessoa || accountEmail || 'utilizador'} />
           : simGate)}
         {view === 'historico' && (
           <SimulacoesHistory

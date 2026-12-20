@@ -5,7 +5,7 @@ import {
   ClipboardList, Upload, LogOut, Receipt,
   ChevronDown, ChevronRight, TrendingUp, Settings, UserPlus, Building2,
   Menu, X, Clock, Briefcase, ListOrdered, Package, History, FileDown, LayoutDashboard, LayoutGrid, Table2,
-  CheckSquare, Calendar, Lock, Users, Presentation, ListChecks, Trash2, Scale, CalendarClock } from 'lucide-react';
+  CheckSquare, Calendar, Lock, Users, Presentation, ListChecks, Trash2, Scale, CalendarClock, BookOpen } from 'lucide-react';
 import { requestOpenPackage, requestFlowToggle } from './lib/profileIntent';
 import { cn } from './lib/utils';
 import TopBarGlobal from './components/TopBarGlobal';
@@ -18,7 +18,7 @@ type ViewType =
   | 'profile' | 'tax' | 'vehicle' | 'aquisicao' | 'ticket' | 'selfss'
   | 'diagnostico' | 'imoveis' | 'imt' | 'salario' | 'irs' | 'legal'
   | 'previsa' | 'custos' | 'office-settings' | 'empresas' | 'historico' | 'exportar' | 'hub'
-  | 'gabinete' | 'proposta';
+  | 'gabinete' | 'proposta' | 'contabilidade';
 
 
 // Títulos usados na barra de topo global (uma por vista).
@@ -28,6 +28,7 @@ const TOPBAR_TITLES: Partial<Record<ViewType, string>> = {
   imoveis: 'Imóveis', imt: 'IMT', salario: 'Salário', irs: 'IRS', previsa: 'Previsão',
   legal: 'Base Legal', gabinete: 'Gabinete', proposta: 'Fazer Proposta', historico: 'Histórico', custos: 'Custos Diferidos',
   exportar: 'Exportar', hub: 'Simuladores', 'office-settings': 'Escritório',
+  contabilidade: 'Contabilidade',
 };
 
 export interface LayoutProps {
@@ -62,7 +63,7 @@ export interface LayoutProps {
 // Which simulator views are reachable from each mode (besides legal which is always open).
 const VIEWS_BY_MODE: Record<AppMode, ViewType[]> = {
   'novo-cliente': ['profile'],
-  empresa: ['gabinete', 'empresas', 'profile', 'historico', 'tax', 'vehicle', 'aquisicao', 'ticket', 'selfss', 'imoveis', 'imt', 'salario', 'irs', 'diagnostico', 'previsa', 'custos'],
+  empresa: ['gabinete', 'empresas', 'profile', 'historico', 'tax', 'vehicle', 'aquisicao', 'ticket', 'selfss', 'imoveis', 'imt', 'salario', 'irs', 'diagnostico', 'previsa', 'custos', 'contabilidade'],
 };
 
 const MODE_META: Record<AppMode, { label: string; Icon: typeof Building2; color: string; soft: string }> = {
@@ -383,6 +384,7 @@ export function SidebarLayout({ view, setView, prevView, openLegal, onSAFTUpload
             </div>
             {/* Simuladores: abre a grid do cliente + dropdown só com os 10 simuladores.
                 O Perfil do Cliente saiu da sidebar — abre-se na Lista de Empresas. */}
+            <NavItem label="Contabilidade" Icon={BookOpen} onClick={() => go('contabilidade')} current={active === 'contabilidade'} title="Lançamentos, balancete, SAF-T (PT) e arquivo contabilístico" />
             <NavItem label="Simuladores" Icon={LayoutGrid} onClick={() => { if (isSimActive) setSimMenuOpen((v) => !v); else { goClient('hub'); setSimMenuOpen(true); } }} current={active === 'hub'} chevronOpen={simMenuOpen} title="Grelha de simuladores do cliente ativo" />
             <div className={cn("grid transition-all duration-700 ease-in-out motion-reduce:transition-none", simMenuOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}>
               <div className="overflow-hidden">
@@ -473,6 +475,7 @@ export function SidebarLayout({ view, setView, prevView, openLegal, onSAFTUpload
     {
       id: 'ferramentas', label: 'Ferramentas', align: 'right',
       items: [
+        { label: 'Contabilidade', desc: 'Lançamentos, balancete, SAF-T (PT) e arquivo', Icon: BookOpen, current: view === 'contabilidade', onClick: () => go('contabilidade') },
         { label: 'Base Legal', desc: 'Referências legais e cálculo', Icon: Info, current: view === 'legal', onClick: () => runAction(openLegal) },
         { label: 'Definições do Escritório', desc: 'Dados do gabinete e honorários', Icon: Settings, current: view === 'office-settings', onClick: () => go('office-settings') },
         ...(onLogout ? [{ label: 'Sair', desc: 'Terminar sessão', Icon: LogOut, onClick: () => runAction(onLogout) }] : []),

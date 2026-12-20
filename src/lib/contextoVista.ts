@@ -12,6 +12,7 @@ const GRUPO_VIEW: Record<string, string> = {
   ticket: 'Simuladores', selfss: 'Simuladores', diagnostico: 'Simuladores', imoveis: 'Simuladores',
   imt: 'Simuladores', salario: 'Simuladores', irs: 'Simuladores', previsa: 'Simuladores',
   custos: 'Ferramentas', legal: 'Ferramentas', 'office-settings': 'Ferramentas',
+  contabilidade: 'Contabilidade',
 };
 
 /** Títulos das vistas (espelham a barra de topo). */
@@ -21,6 +22,7 @@ export const TITULOS_VISTA: Record<string, string> = {
   imoveis: 'Imóveis', imt: 'IMT', salario: 'Salário', irs: 'IRS', previsa: 'Previsão',
   legal: 'Base Legal', gabinete: 'Gabinete', proposta: 'Fazer Proposta', historico: 'Histórico',
   custos: 'Custos Diferidos', exportar: 'Exportar', hub: 'Simuladores', 'office-settings': 'Escritório',
+  contabilidade: 'Contabilidade',
 };
 
 /** Etiquetas das tabs do gabinete (a tab ativa completa o contexto). */
