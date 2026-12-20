@@ -148,10 +148,13 @@ describe('contabilidade (servidor) — escritas append-only e restauro', () => {
     }, { utilizador: 'ana', agora: 30 });
     if (!r.ok || !r.contab || !r.lancamento) throw new Error('publicar');
 
-    const escritas = calcularEscritas('gabinete/g1/contabilidade/emp_1', c, r.contab, 'u_1', 30);
+    const escritas = calcularEscritas('gabinete/g1/contabilidade/emp_1', c, r.contab, 'u_1', 30, { updateTime: '2026-12-20T15:00:00Z' });
     const paths = escritas.map((w) => w.path);
     assert.equal(paths.length, 3);
     assert.ok(paths.includes('gabinete/g1/contabilidade/emp_1'));
+    assert.deepEqual(escritas[0].precondition, { updateTime: '2026-12-20T15:00:00Z' });
+    // Só a config leva a pré-condição de concorrência; os documentos novos são criações.
+    assert.equal(escritas.slice(1).some((w) => w.precondition), false);
     assert.ok(paths.includes(`gabinete/g1/contabilidade/emp_1/lancamentos/${r.lancamento.id}`));
     assert.ok(paths.some((p) => p.startsWith('gabinete/g1/contabilidade/emp_1/auditoria/')));
     assert.equal(r.lancamento.id, r.lancamento.id.replace(/[^a-z0-9_]/gi, ''));

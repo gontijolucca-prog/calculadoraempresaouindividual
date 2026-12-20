@@ -45,7 +45,9 @@ Ainda **não** existe candidatura submetida nem selo.
 
 ## O que falta fazer neste repositório antes destes passos
 
-- Base de dados central + perfis/regras de acesso + auditoria server-side.
-- Salvaguarda remota e restauro comprovado.
-- Manual e documentação completos da versão a candidatar.
-- Bateria de testes de contabilidade e validação no validador oficial.
+- Teste de aceitação com contas reais de cada perfil e teste de concorrência
+  com duas sessões reais (bloqueio otimista já implementado).
+- Bateria de ciclo contabilístico completo e validação no validador oficial.
+- Ensaio formal do restauro do artefacto diário encriptado do Firestore.
+- Fechar o manual e a documentação da versão a candidatar (o manual técnico
+  está em `MANUAL-UTILIZADOR.md`; falta revisão e versionamento final).

@@ -17,6 +17,7 @@ import {
   origemPermitida,
 } from '../_equipaAccess';
 import { ContabError, executarAcaoContabilidade } from '../_contabilidade';
+import { FirestoreCommitError } from '../_firebaseAdmin';
 
 type PagesFunction = (ctx: { request: Request; env: Record<string, unknown> }) => Promise<Response>;
 
@@ -44,7 +45,19 @@ export const onRequestPost: PagesFunction = async ({ request, env }) => {
       return jsonResponse({ erro: 'json_invalido' }, 400, origin);
     }
 
-    const contab = await executarAcaoContabilidade(env, auth, body);
+    // Se outra operação alterou a config entretanto, a pré-condição do commit
+    // falha; recarrega-se o estado e repete-se a operação (máximo 3 tentativas).
+    let contab: Awaited<ReturnType<typeof executarAcaoContabilidade>> | null = null;
+    for (let tentativa = 0; tentativa < 3 && !contab; tentativa++) {
+      try {
+        contab = await executarAcaoContabilidade(env, auth, body);
+      } catch (error) {
+        const conflito = error instanceof FirestoreCommitError
+          && (error.status === 400 || error.status === 409 || error.status === 412);
+        if (!conflito || tentativa === 2) throw error;
+      }
+    }
+    if (!contab) throw new Error('Contabilidade sem resposta após tentativas');
     return jsonResponse({ ok: true, contab }, 200, origin);
   } catch (error) {
     if (error instanceof ContabError) {

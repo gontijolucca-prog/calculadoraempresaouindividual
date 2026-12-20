@@ -100,7 +100,7 @@ export function observarContabilidadeRemota(
   };
 
   try {
-    unsubs.push(onSnapshot(doc(db, base), (snap) => {
+    unsubs.push(onSnapshot(doc(db, base), { includeMetadataChanges: true }, (snap) => {
       primeiro.config = true;
       fromCache = snap.metadata.fromCache;
       config = snap.exists() ? { data: snap.data() as Record<string, unknown> } : null;

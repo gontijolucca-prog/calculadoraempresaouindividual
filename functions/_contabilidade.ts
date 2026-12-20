@@ -214,7 +214,7 @@ export function validarSaldosAberturaInput(payload: unknown): ContabilidadeEmpre
   if (entradas.length > 1000) throw new ContabError('abertura_invalida', 400, ['Demasiadas contas na abertura.']);
   const saldos: ContabilidadeEmpresa['saldosAbertura'] = {};
   for (const [id, valor] of entradas) {
-    if (!ID_RE.test(id)) throw new ContabError('abertura_invalida', 400, [`Conta inválida: ${id}.`]);
+    if (!/^[0-9]{2,30}$/.test(id)) throw new ContabError('abertura_invalida', 400, [`Conta inválida: ${id}.`]);
     const par = objeto(valor, `conta ${id}`);
     const d = par.debito;
     const c = par.credito;
@@ -276,6 +276,8 @@ interface DocListado { path: string; data: Record<string, unknown> }
 export interface EstadoRemoto {
   base: string;
   contab: ContabilidadeEmpresa | null;
+  /** `updateTime` do documento de configuração; usado como pré-condição de concorrência. */
+  configUpdateTime?: string;
   docs: { lancamentos: DocListado[]; auditoria: DocListado[]; fechos: DocListado[] };
 }
 
@@ -341,7 +343,12 @@ export async function carregarEstadoRemoto(
   ]);
   const docs = { lancamentos: lancDocs, auditoria: auditDocs, fechos: fechoDocs };
   if (!configDoc) return { base, contab: null, docs };
-  return { base, contab: normalizarContab(configDoc.data, empresaId, lancDocs, auditDocs, fechoDocs), docs };
+  return {
+    base,
+    contab: normalizarContab(configDoc.data, empresaId, lancDocs, auditDocs, fechoDocs),
+    configUpdateTime: configDoc.updateTime,
+    docs,
+  };
 }
 
 /** Constrói os documentos a escrever para uma ação normal (append-only). */
@@ -351,11 +358,13 @@ export function calcularEscritas(
   depois: ContabilidadeEmpresa,
   uid: string,
   agoraMs: number,
+  configPrecondition?: FirestoreBatchWrite['precondition'],
 ): FirestoreBatchWrite[] {
   const escritas: FirestoreBatchWrite[] = [];
   const meta = { _uid: uid, _atualizadoEm: agoraMs };
   escritas.push({
     path: base,
+    ...(configPrecondition ? { precondition: configPrecondition } : {}),
     data: {
       versao: depois.versao,
       empresaId: depois.empresaId,
@@ -394,11 +403,13 @@ export function calcularEscritasRestauro(
   depois: ContabilidadeEmpresa,
   uid: string,
   agoraMs: number,
+  configPrecondition?: FirestoreBatchWrite['precondition'],
 ): FirestoreBatchWrite[] {
   const escritas: FirestoreBatchWrite[] = [];
   const meta = { _uid: uid, _atualizadoEm: agoraMs };
   escritas.push({
     path: base,
+    ...(configPrecondition ? { precondition: configPrecondition } : {}),
     data: {
       versao: depois.versao,
       empresaId: depois.empresaId,
@@ -472,6 +483,11 @@ export async function executarAcaoContabilidade(
   const utilizador = auth.email || auth.uid || 'utilizador';
   const estado = await carregarEstadoRemoto(env, gabineteId, empresaId, fetchImpl);
   const antes = estado.contab;
+  // Concorrência otimista: qualquer operação escreve a config; se outro
+  // utilizador a alterou entretanto, o commit falha e a API recarrega e repete.
+  const configPrecondition: FirestoreBatchWrite['precondition'] = antes
+    ? (estado.configUpdateTime ? { updateTime: estado.configUpdateTime } : { exists: true })
+    : { exists: false };
 
   let depois: ContabilidadeEmpresa;
   let escritas: FirestoreBatchWrite[] | null = null;
@@ -512,7 +528,7 @@ export async function executarAcaoContabilidade(
       ...depois.auditoria,
       eventoRestauro(depois, utilizador, agora, `Cópia de segurança restaurada (${depois.lancamentos.length} movimentos, exercício ${depois.exercicio?.ano ?? '?'}).`),
     ];
-    escritas = calcularEscritasRestauro(estado.base, estado, depois, auth.uid, agora);
+    escritas = calcularEscritasRestauro(estado.base, estado, depois, auth.uid, agora, configPrecondition);
   } else {
     if (!acesso.editar) throw new ContabError('sem_permissao_edicao_contabilidade', 403);
 
@@ -599,7 +615,7 @@ export async function executarAcaoContabilidade(
           throw new ContabError('acao_invalida', 400);
       }
     }
-    escritas = calcularEscritas(estado.base, antes, depois, auth.uid, agora);
+    escritas = calcularEscritas(estado.base, antes, depois, auth.uid, agora, configPrecondition);
   }
 
   await commitFirestoreBatch(env, escritas, fetchImpl);

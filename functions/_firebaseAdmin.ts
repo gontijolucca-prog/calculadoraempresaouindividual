@@ -415,6 +415,19 @@ export interface FirestoreBatchWrite {
    * enquanto couberem no limite de 500 operações do Firestore.
    */
   data?: Record<string, unknown> | null;
+  /**
+   * Pré-condição opcional para concorrência otimista: `updateTime` exige que
+   * o documento não tenha mudado desde essa versão; `exists: false` exige que
+   * ainda não exista.
+   */
+  precondition?: { updateTime?: string; exists?: boolean };
+}
+
+export class FirestoreCommitError extends Error {
+  constructor(public readonly status: number, message: string) {
+    super(message);
+    this.name = 'FirestoreCommitError';
+  }
 }
 
 /**
@@ -431,7 +444,7 @@ export async function commitFirestoreBatch(
   if (writes.length === 0) return;
   const headers = await firestoreHeaders(env, fetchImpl);
   const project = projectId(env);
-  const firestoreWrites = writes.map((w) => {
+  const firestoreWrites: Array<Record<string, unknown>> = writes.map((w) => {
     const cleanPath = w.path.split('/').filter(Boolean).join('/');
     const name = `projects/${project}/databases/(default)/documents/${cleanPath}`;
     if (w.data == null) return { delete: name };
@@ -440,7 +453,10 @@ export async function commitFirestoreBatch(
         .filter(([, v]) => v !== undefined)
         .map(([k, v]) => [k, toFirestoreValue(v)]),
     );
-    return { update: { name, fields } };
+    const out: Record<string, unknown> = { update: { name, fields } };
+    if (w.precondition?.exists === false) out.currentDocument = { exists: false };
+    else if (w.precondition?.updateTime) out.currentDocument = { updateTime: w.precondition.updateTime };
+    return out;
   });
   // 400 por lote: uma operação normal cabe sempre num único commit atómico;
   // restauros grandes são divididos em lotes sequenciais.
@@ -451,7 +467,7 @@ export async function commitFirestoreBatch(
       headers: { ...headers, 'Content-Type': 'application/json' },
       body: JSON.stringify({ writes: chunk }),
     });
-    if (!res.ok) throw new Error(`Firestore COMMIT falhou (${res.status})`);
+    if (!res.ok) throw new FirestoreCommitError(res.status, `Firestore COMMIT falhou (${res.status})`);
   }
 }
 
