@@ -1889,7 +1889,7 @@ function AppContent() {
           ? <PreviSaSimulator initialState={previSaState} onStateChange={handlePreviSaStateChange} />
           : simGate)}
         {view === 'contabilidade' && (currentEmpresaId
-          ? <ContabilidadeView empresaId={currentEmpresaId} empresaNome={clientProfile.nomeCliente || ''} empresaNif={clientProfile.nif || ''} utilizador={_autorPessoa || accountEmail || 'utilizador'} />
+          ? <ContabilidadeView empresaId={currentEmpresaId} empresaNome={clientProfile.nomeCliente || ''} empresaNif={clientProfile.nif || ''} utilizador={_autorPessoa || accountEmail || 'utilizador'} role={gabRole} />
           : simGate)}
         {view === 'historico' && (
           <SimulacoesHistory

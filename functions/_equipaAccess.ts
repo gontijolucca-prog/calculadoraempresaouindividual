@@ -228,10 +228,12 @@ const PERMISSOES_BASE: Record<string, string[]> = {
     'editar-operacional', 'editar-clientes', 'gerir-obrigacoes',
     'ver-cofre', 'editar-cofre', 'apagar', 'restaurar', 'purgar',
     'gerir-equipa', 'gerir-acessos', 'gerir-gabinete',
+    'ver-contabilidade', 'editar-contabilidade',
   ],
   contabilista: [
     'editar-operacional', 'editar-clientes', 'gerir-obrigacoes',
     'ver-cofre', 'editar-cofre', 'apagar', 'restaurar',
+    'ver-contabilidade', 'editar-contabilidade',
   ],
   estagiaria: ['editar-operacional'],
 };

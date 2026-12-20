@@ -173,6 +173,14 @@ service cloud.firestore {
     function podeVerCofre(gabineteId) {
       return gabRoleIs(gabineteId, ['admin', 'contabilista']) || roleHasPerm(gabineteId, 'ver-cofre');
     }
+    // Contabilidade: admin/contabilista ou cargo personalizado com permissão
+    // própria. As escritas do cliente são todas recusadas nestas coleções;
+    // só a API autenticada (Admin SDK) grava, depois de validar o domínio.
+    function podeVerContabilidade(gabineteId) {
+      return gabRoleIs(gabineteId, ['admin', 'contabilista'])
+        || roleHasPerm(gabineteId, 'ver-contabilidade')
+        || roleHasPerm(gabineteId, 'editar-contabilidade');
+    }
     function podeEditarCol(gabineteId, col) {
       return gabRoleIs(gabineteId, ['admin', 'contabilista'])
         || (col == 'cofre' && roleHasPerm(gabineteId, 'editar-cofre'))
@@ -208,13 +216,14 @@ service cloud.firestore {
     }
 
     match /gabinete/{officeId}/{col}/{docId} {
-      // O cofre só é legível por admin/contabilista — a estagiária nem por API.
-      allow read: if gabIsUser(officeId)
+      // O cofre só é legível por admin/contabilista - a estagiária nem por API.
+      // `contabilidade` tem regras próprias (só leitura pelo cliente; ver abaixo).
+      allow read: if col != 'contabilidade' && gabIsUser(officeId)
         && (col != 'cofre' || podeVerCofre(officeId));
-      allow create: if gabIsUser(officeId)
+      allow create: if col != 'contabilidade' && gabIsUser(officeId)
         && isValidGabineteDoc(request.resource.data)
         && (!isColRestrita(col) || podeEditarCol(officeId, col));
-      allow update: if gabIsUser(officeId)
+      allow update: if col != 'contabilidade' && gabIsUser(officeId)
         && isValidGabineteDoc(request.resource.data)
         && (
           isColRestrita(col)
@@ -222,11 +231,31 @@ service cloud.firestore {
             : (!isLixeiraChange(resource.data, request.resource.data) || podeLixeira(officeId))
         );
       // Purga definitiva: só admin (cofre: admin+contabilista; restantes: membros).
-      allow delete: if gabIsUser(officeId) && (
+      allow delete: if col != 'contabilidade' && gabIsUser(officeId) && (
         isColLixeira(col)
           ? (gabRoleIs(officeId, ['admin']) || roleHasPerm(officeId, 'purgar'))
           : podeApagarCol(officeId, col)
       );
+    }
+
+    // Contabilidade por empresa: config, movimentos, auditoria e fechos.
+    // Leitura para quem tem permissão no gabinete; escrita de clientes proibida.
+    // A API /api/contabilidade grava com Admin SDK e valida tudo no servidor.
+    match /gabinete/{officeId}/contabilidade/{empresaId} {
+      allow read: if podeVerContabilidade(officeId);
+      allow write: if false;
+      match /lancamentos/{lancId} {
+        allow read: if podeVerContabilidade(officeId);
+        allow write: if false;
+      }
+      match /auditoria/{eventoId} {
+        allow read: if podeVerContabilidade(officeId);
+        allow write: if false;
+      }
+      match /fechos/{fechoId} {
+        allow read: if podeVerContabilidade(officeId);
+        allow write: if false;
+      }
     }
     match /gabinete/{officeId} {
       allow read: if gabIsUser(officeId);

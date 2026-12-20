@@ -56,12 +56,21 @@ describe('contabilidade — cópia de segurança e restauro', () => {
 
 describe('contabilidade — vista', () => {
   it('renderiza sem rebentar o título, separadores e aviso de obrigatoriedade', () => {
-    const html = renderToStaticMarkup(createElement(ContabilidadeView, { empresaId: 'emp_ui', empresaNome: 'Empresa UI, Lda', empresaNif: '509123456', utilizador: 'ana@teste.pt' }));
+    const html = renderToStaticMarkup(createElement(ContabilidadeView, { empresaId: 'emp_ui', empresaNome: 'Empresa UI, Lda', empresaNif: '509123456', utilizador: 'ana@teste.pt', role: 'admin' }));
     assert.ok(html.includes('Contabilidade'));
     assert.ok(html.includes('Lançamentos'));
     assert.ok(html.includes('SAF-T e arquivo'));
     assert.ok(html.includes('Novo lançamento'));
     // O campo obrigatório está assinalado.
     assert.ok(html.includes('obrigatórios'));
+  });
+
+  it('sem cargo ou sem permissão não mostra o livro', () => {
+    const semCargo = renderToStaticMarkup(createElement(ContabilidadeView, { empresaId: 'emp_ui', empresaNome: 'Empresa UI, Lda', utilizador: 'ana@teste.pt' }));
+    assert.ok(semCargo.includes('A verificar permissões'));
+    assert.ok(!semCargo.includes('Novo lançamento'));
+    const estagiaria = renderToStaticMarkup(createElement(ContabilidadeView, { empresaId: 'emp_ui', empresaNome: 'Empresa UI, Lda', utilizador: 'ana@teste.pt', role: 'estagiaria' }));
+    assert.ok(estagiaria.includes('não tem permissão'));
+    assert.ok(!estagiaria.includes('Novo lançamento'));
   });
 });

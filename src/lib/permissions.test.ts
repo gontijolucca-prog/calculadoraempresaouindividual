@@ -4,7 +4,7 @@ import { can, deriveRole, tabsGabinete, setCustomRolesCache } from './permission
 
 describe('permissions — matriz por cargo', () => {
   it('admin pode tudo', () => {
-    for (const a of ['editar-operacional','editar-clientes','gerir-obrigacoes','ver-cofre','editar-cofre','apagar','restaurar','purgar','gerir-equipa','gerir-acessos','gerir-gabinete'] as const) {
+    for (const a of ['editar-operacional','editar-clientes','gerir-obrigacoes','ver-cofre','editar-cofre','apagar','restaurar','purgar','gerir-equipa','gerir-acessos','gerir-gabinete','ver-contabilidade','editar-contabilidade'] as const) {
       assert.equal(can('admin', a), true, a);
     }
   });
@@ -18,6 +18,8 @@ describe('permissions — matriz por cargo', () => {
     assert.equal(can('contabilista', 'gerir-equipa'), false);
     assert.equal(can('contabilista', 'gerir-acessos'), false);
     assert.equal(can('contabilista', 'gerir-gabinete'), false);
+    assert.equal(can('contabilista', 'ver-contabilidade'), true);
+    assert.equal(can('contabilista', 'editar-contabilidade'), true);
   });
 
   it('estagiária só edita operacional — sem apagar, sem cofre, sem ficha/obrigações', () => {
@@ -26,6 +28,8 @@ describe('permissions — matriz por cargo', () => {
     assert.equal(can('estagiaria', 'ver-cofre'), false);
     assert.equal(can('estagiaria', 'editar-clientes'), false);
     assert.equal(can('estagiaria', 'gerir-obrigacoes'), false);
+    assert.equal(can('estagiaria', 'ver-contabilidade'), false);
+    assert.equal(can('estagiaria', 'editar-contabilidade'), false);
   });
 
   it('sem cargo não há permissões', () => {
@@ -58,6 +62,7 @@ describe('permissions — matriz completa (espelho das firestore.rules)', () => 
     'editar-operacional', 'editar-clientes', 'gerir-obrigacoes',
     'ver-cofre', 'editar-cofre', 'apagar', 'restaurar', 'purgar',
     'gerir-equipa', 'gerir-acessos', 'gerir-gabinete',
+    'ver-contabilidade', 'editar-contabilidade',
   ] as const;
 
   const esperado: Record<string, Record<string, boolean>> = {
@@ -67,12 +72,14 @@ describe('permissions — matriz completa (espelho das firestore.rules)', () => 
       'ver-cofre': true, 'editar-cofre': true, 'apagar': true, 'restaurar': true,
       'purgar': false, 'gerir-equipa': false, 'gerir-gabinete': false,
       'gerir-acessos': false,
+      'ver-contabilidade': true, 'editar-contabilidade': true,
     },
     estagiaria: {
       'editar-operacional': true, 'editar-clientes': false, 'gerir-obrigacoes': false,
       'ver-cofre': false, 'editar-cofre': false, 'apagar': false, 'restaurar': false,
       'purgar': false, 'gerir-equipa': false, 'gerir-gabinete': false,
       'gerir-acessos': false,
+      'ver-contabilidade': false, 'editar-contabilidade': false,
     },
   };
 

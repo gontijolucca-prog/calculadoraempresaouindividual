@@ -407,6 +407,54 @@ export async function patchFirestoreDoc<T = Record<string, unknown>>(
   if (!res.ok) throw new Error(`Firestore PATCH falhou (${res.status})`);
 }
 
+export interface FirestoreBatchWrite {
+  path: string;
+  /**
+   * Conteúdo completo do documento. `null`/`undefined` apaga o documento.
+   * As escritas são feitas numa única chamada `documents:commit` (atómica)
+   * enquanto couberem no limite de 500 operações do Firestore.
+   */
+  data?: Record<string, unknown> | null;
+}
+
+/**
+ * Escreve (cria/substitui) ou apaga vários documentos numa chamada atómica
+ * ao Firestore, com privilégios de serviço. Usado pela API de contabilidade
+ * para que um movimento e o respetivo evento de auditoria nunca fiquem
+ * separados por uma falha a meio.
+ */
+export async function commitFirestoreBatch(
+  env: Env,
+  writes: FirestoreBatchWrite[],
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  if (writes.length === 0) return;
+  const headers = await firestoreHeaders(env, fetchImpl);
+  const project = projectId(env);
+  const firestoreWrites = writes.map((w) => {
+    const cleanPath = w.path.split('/').filter(Boolean).join('/');
+    const name = `projects/${project}/databases/(default)/documents/${cleanPath}`;
+    if (w.data == null) return { delete: name };
+    const fields = Object.fromEntries(
+      Object.entries(w.data)
+        .filter(([, v]) => v !== undefined)
+        .map(([k, v]) => [k, toFirestoreValue(v)]),
+    );
+    return { update: { name, fields } };
+  });
+  // 400 por lote: uma operação normal cabe sempre num único commit atómico;
+  // restauros grandes são divididos em lotes sequenciais.
+  for (let i = 0; i < firestoreWrites.length; i += 400) {
+    const chunk = firestoreWrites.slice(i, i + 400);
+    const res = await fetchImpl(firestoreCommitUrl(env), {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ writes: chunk }),
+    });
+    if (!res.ok) throw new Error(`Firestore COMMIT falhou (${res.status})`);
+  }
+}
+
 export interface FirestoreArrayTransform {
   fieldPath: string;
   append?: unknown[];

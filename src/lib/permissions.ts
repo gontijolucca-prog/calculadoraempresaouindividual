@@ -16,7 +16,9 @@ export type PermissionAction =
   | 'purgar'
   | 'gerir-equipa'
   | 'gerir-acessos'
-  | 'gerir-gabinete';
+  | 'gerir-gabinete'
+  | 'ver-contabilidade'
+  | 'editar-contabilidade';
 
 export const PERMISSION_LABELS: Record<PermissionAction, string> = {
   'editar-operacional': 'Trabalho do dia a dia (tarefas, contactos, documentos)',
@@ -30,6 +32,8 @@ export const PERMISSION_LABELS: Record<PermissionAction, string> = {
   'gerir-equipa': 'Gerir a equipa e os cargos',
   'gerir-acessos': 'Criar, repor e remover acessos de colaboradores',
   'gerir-gabinete': 'Gerir o gabinete',
+  'ver-contabilidade': 'Ver a contabilidade (lançamentos, balancete e SAF-T)',
+  'editar-contabilidade': 'Registar lançamentos, fechos e restauros na contabilidade',
 };
 
 const MATRIX: Record<GabineteRoleBase, PermissionAction[]> = {
@@ -37,10 +41,12 @@ const MATRIX: Record<GabineteRoleBase, PermissionAction[]> = {
     'editar-operacional', 'editar-clientes', 'gerir-obrigacoes',
     'ver-cofre', 'editar-cofre', 'apagar', 'restaurar', 'purgar',
     'gerir-equipa', 'gerir-acessos', 'gerir-gabinete',
+    'ver-contabilidade', 'editar-contabilidade',
   ],
   contabilista: [
     'editar-operacional', 'editar-clientes', 'gerir-obrigacoes',
     'ver-cofre', 'editar-cofre', 'apagar', 'restaurar',
+    'ver-contabilidade', 'editar-contabilidade',
   ],
   estagiaria: ['editar-operacional'],
 };

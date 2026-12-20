@@ -17,9 +17,11 @@ import {
 } from './planoContas';
 import type {
   CategoriaConta,
+  ConfigSaft,
   ContaContabil,
   ContabilidadeEmpresa,
   ContextoUtilizador,
+  DadosExercicio,
   DadosNovoLancamento,
   EventoAuditoriaContabil,
   LancamentoContabil,
@@ -399,7 +401,7 @@ function inserirLancamento(
   contab: ContabilidadeEmpresa,
   dados: DadosNovoLancamento,
   ctx: ContextoUtilizador,
-  extra: { reversaoDe?: string; descricao?: string; docArquivo?: string; tipo?: TipoLancamento } = {},
+  extra: { reversaoDe?: string; descricao?: string; docArquivo?: string; tipo?: TipoLancamento; idFixo?: string } = {},
 ): ResultadoLancamento {
   const { utilizador, agoraMs } = normalizarUtilizador(ctx);
   const dataDocumento = (dados.dataDocumento ?? '').trim();
@@ -418,7 +420,9 @@ function inserirLancamento(
   }));
   const transactionId = `${dataDocumento} ${diarioId} ${docArquivo}`;
   const lancamento: LancamentoContabil = {
-    id: novoId('lan_'),
+    // A reversão usa um id determinístico: o servidor recusa uma segunda
+    // reversão do mesmo movimento e a ligação ao original fica verificável.
+    id: extra.idFixo ?? novoId('lan_'),
     transactionId,
     diarioId,
     periodo: Number.isInteger(periodo) ? periodo : 0,
@@ -502,8 +506,45 @@ export function reverterLancamento(
       linhas,
     },
     ctx,
-    { reversaoDe: original.id, descricao, docArquivo, tipo: 'R' },
+    { reversaoDe: original.id, descricao, docArquivo, tipo: 'R', idFixo: `rev_${original.id}` },
   );
+}
+
+/** Configuração do exercício e do cabeçalho SAF-T (operação auditada). */
+export function atualizarConfiguracao(
+  contab: ContabilidadeEmpresa,
+  exercicio: DadosExercicio,
+  taxonomia: TaxonomiaSaft,
+  configSaft: ConfigSaft,
+  utilizador: string,
+  agoraMs: number = Date.now(),
+): ContabilidadeEmpresa {
+  const evento = erroEvento(
+    contab,
+    utilizador,
+    'alterar_configuracao',
+    'Atualizados os dados do exercício, do cabeçalho SAF-T ou do referencial de taxonomia.',
+    agoraMs,
+  );
+  return {
+    ...contab,
+    exercicio: { ...exercicio },
+    taxonomia,
+    configSaft: { ...configSaft },
+    auditoria: [...contab.auditoria, evento],
+    atualizadoEm: agoraMs,
+  };
+}
+
+/** Registo de exportação do SAF-T (operação auditada). */
+export function registarExportacaoSaft(
+  contab: ContabilidadeEmpresa,
+  utilizador: string,
+  detalhe: string,
+  agoraMs: number = Date.now(),
+): ContabilidadeEmpresa {
+  const evento = erroEvento(contab, utilizador, 'exportar_saft', detalhe.slice(0, 400), agoraMs);
+  return { ...contab, auditoria: [...contab.auditoria, evento], atualizadoEm: agoraMs };
 }
 
 export function fecharPeriodo(

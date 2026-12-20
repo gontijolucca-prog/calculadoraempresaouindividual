@@ -6,32 +6,32 @@
  * consultar o balancete e a trilha de auditoria, exportar o SAF-T (PT) 1.04_01
  * e criar/restaurar cópias de segurança.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, BookOpen, CheckCircle2, Download, Lock, Plus, RotateCcw, Save, Trash2, Upload,
 } from 'lucide-react';
+import type { GabineteRole } from './lib/gabinetes';
+import { can } from './lib/permissions';
 import {
   adicionarConta,
   calcularBalancete,
+  criarContabilidadeInicial,
   dataIsoLocal,
   definirSaldosAbertura,
-  fecharPeriodo,
   formatarEur,
   parseEurCentavos,
   publicarLancamento,
-  reverterLancamento,
   type LinhaBalancete,
 } from './lib/contabilidade/motor';
 import { gerarSaftXml, validarParaSaft } from './lib/contabilidade/saft';
+import { exportarBackupJson, validarBackupJson } from './lib/contabilidade/backup';
 import {
-  atualizarConfiguracao,
-  carregarContabilidade,
-  exportarBackupJson,
-  guardarContabilidade,
-  registarExportacaoSaft,
-  restaurarBackup,
-  validarBackupJson,
-} from './lib/contabilidade/store';
+  ErroContabilidade,
+  mensagemErroContabilidade,
+  observarContabilidadeRemota,
+  pedirAcaoContabilidade,
+  type AcaoContabilidade,
+} from './lib/contabilidade/cloud';
 import type { ContabilidadeEmpresa, TipoLancamento } from './lib/contabilidade/tipos';
 
 interface Props {
@@ -39,6 +39,8 @@ interface Props {
   empresaNome?: string;
   empresaNif?: string;
   utilizador: string;
+  /** Cargo no gabinete ativo; sem cargo não há acesso à contabilidade. */
+  role?: GabineteRole | null;
 }
 
 type Tab = 'lancamentos' | 'balancete' | 'contas' | 'exercicio' | 'auditoria' | 'saft';
@@ -122,45 +124,109 @@ function saldosParaTexto(c: ContabilidadeEmpresa): Record<string, { debito: stri
   return out;
 }
 
-export default function ContabilidadeView({ empresaId, empresaNome, empresaNif, utilizador }: Props) {
-  const [contab, setContab] = useState<ContabilidadeEmpresa>(() => carregarContabilidade(empresaId));
+export default function ContabilidadeView({ empresaId, empresaNome, empresaNif, utilizador, role }: Props) {
+  const podeVer = !!role && (can(role, 'ver-contabilidade') || can(role, 'editar-contabilidade'));
+  const podeEditar = !!role && can(role, 'editar-contabilidade');
+  const podeRestaurar = !!role && can(role, 'gerir-gabinete');
+
+  function sementeAtual(): ContabilidadeEmpresa {
+    const base = criarContabilidadeInicial(empresaId, { nome: empresaNome || '', nif: empresaNif || '' });
+    // 0 para o primeiro estado remoto substituir sempre a semente local.
+    return { ...base, atualizadoEm: 0 };
+  }
+
+  const [contab, setContab] = useState<ContabilidadeEmpresa>(() => sementeAtual());
   const [tab, setTab] = useState<Tab>('lancamentos');
   const [aviso, setAviso] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null);
   const [errosForm, setErrosForm] = useState<string[]>([]);
+  const [estadoRemoto, setEstadoRemoto] = useState<'a_verificar' | 'ok' | 'negado' | 'erro'>('a_verificar');
+  const [fromCache, setFromCache] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const contabRef = useRef(contab);
+  const saldosSujosRef = useRef(false);
 
   useEffect(() => {
-    setContab(carregarContabilidade(empresaId));
-  }, [empresaId]);
+    contabRef.current = contab;
+  }, [contab]);
 
   useEffect(() => {
     if (!aviso) return;
-    const t = window.setTimeout(() => setAviso(null), 5000);
+    const t = window.setTimeout(() => setAviso(null), 6000);
     return () => window.clearTimeout(t);
   }, [aviso]);
 
-  const aplicar = (next: ContabilidadeEmpresa) => {
-    setContab(next);
-    if (!guardarContabilidade(next)) {
-      setAviso({ tipo: 'erro', texto: 'Não foi possível guardar neste browser (armazenamento cheio ou bloqueado). Descarregue uma cópia de segurança.' });
+  // Fonte de verdade: Firestore (leitura em tempo real). Sem permissão não se
+  // abre nada; a semente local só serve para preencher o primeiro formulário
+  // quando a empresa ainda não tem contabilidade guardada no servidor.
+  useEffect(() => {
+    if (!role) {
+      setEstadoRemoto('a_verificar');
+      return;
+    }
+    if (!podeVer) {
+      setEstadoRemoto('negado');
+      return;
+    }
+    const semente = sementeAtual();
+    contabRef.current = semente;
+    setContab(semente);
+    saldosSujosRef.current = false;
+    setSaldosTexto(saldosParaTexto(semente));
+    setEstadoRemoto('a_verificar');
+    const parar = observarContabilidadeRemota(empresaId, {
+      onEstado(remota, info) {
+        setFromCache(info.fromCache);
+        setEstadoRemoto('ok');
+        if (!remota) return;
+        // Um snapshot antigo nunca pode apagar uma operação já confirmada pela API.
+        if (remota.atualizadoEm >= contabRef.current.atualizadoEm) {
+          contabRef.current = remota;
+          setContab(remota);
+          if (!saldosSujosRef.current) setSaldosTexto(saldosParaTexto(remota));
+        }
+      },
+      onErro(codigo) {
+        if (codigo === 'sem_permissao') {
+          setEstadoRemoto('negado');
+          return;
+        }
+        setEstadoRemoto('erro');
+        setAviso({
+          tipo: 'erro',
+          texto: codigo === 'sem_sessao'
+            ? 'A sessão expirou. Volta a entrar para continuar.'
+            : 'Sem ligação ao servidor de contabilidade. Os dados podem estar desatualizados.',
+        });
+      },
+    });
+    return parar;
+    // A semente só se renova quando muda a empresa, o cargo ou os dados base.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [empresaId, role, podeVer, empresaNome, empresaNif]);
+
+  /** Envia uma operação à API e só aplica o estado depois de o servidor confirmar. */
+  const executar = async (
+    action: AcaoContabilidade,
+    payload: unknown,
+    mensagem: (c: ContabilidadeEmpresa) => string,
+  ): Promise<ContabilidadeEmpresa | null> => {
+    setOcupado(true);
+    try {
+      const next = await pedirAcaoContabilidade(empresaId, action, payload);
+      contabRef.current = next;
+      setContab(next);
+      setAviso({ tipo: 'ok', texto: mensagem(next) });
+      return next;
+    } catch (erro) {
+      setAviso({ tipo: 'erro', texto: mensagemErroContabilidade(erro) });
+      if (action === 'publicar' && erro instanceof ErroContabilidade && erro.erros.length) {
+        setErrosForm(erro.erros.slice(0, 8));
+      }
+      return null;
+    } finally {
+      setOcupado(false);
     }
   };
-
-  // Sugere nome/NIF da empresa na primeira configuração, sem esconder o que já foi escrito.
-  useEffect(() => {
-    if (contab.exercicio.nome && contab.exercicio.nif) return;
-    if (!empresaNome && !empresaNif) return;
-    setContab((c) => ({
-      ...c,
-      exercicio: {
-        ...c.exercicio,
-        nome: c.exercicio.nome || empresaNome || '',
-        nif: c.exercicio.nif || (empresaNif ?? '').replace(/\D/g, ''),
-        companyId: c.exercicio.companyId || (empresaNif ?? '').replace(/\D/g, ''),
-      },
-    }));
-    // Só na entrada; alterações posteriores são guardadas pelo utilizador.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // ── Lançamentos ───────────────────────────────────────────────────────────
   const [form, setForm] = useState(() => ({
@@ -197,8 +263,9 @@ export default function ContabilidadeView({ empresaId, empresaNome, empresaNif, 
     setForm((f) => ({ ...f, linhas: f.linhas.map((l, i) => (i === idx ? { ...l, ...patch } : l)) }));
   };
 
-  const publicar = (e: React.FormEvent) => {
+  const publicar = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!podeEditar || ocupado) return;
     const erros: string[] = [];
     const linhas = form.linhas.map((l, i) => {
       const debito = l.debito.trim() ? parseEurCentavos(l.debito) : 0;
@@ -213,7 +280,7 @@ export default function ContabilidadeView({ empresaId, empresaNome, empresaNif, 
       };
     });
     if (erros.length) { setErrosForm(erros); return; }
-    const r = publicarLancamento(contab, {
+    const dados = {
       diarioId: form.diarioId,
       dataDocumento: form.dataDocumento,
       dataMovimento: form.dataMovimento || form.dataDocumento,
@@ -221,11 +288,13 @@ export default function ContabilidadeView({ empresaId, empresaNome, empresaNif, 
       docArquivo: form.docArquivo,
       tipo: form.tipo,
       linhas,
-    }, { utilizador, agora: Date.now() });
-    if (!r.ok) { setErrosForm(r.erros); return; }
-    aplicar(r.contab);
+    };
+    // Validação local imediata (mesmas regras do servidor) para erros de formulário.
+    const r = publicarLancamento(contab, dados, { utilizador, agora: Date.now() });
+    if (!r.ok) { setErrosForm(r.erros ?? ['Lançamento inválido.']); return; }
     setErrosForm([]);
-    setAviso({ tipo: 'ok', texto: `Movimento ${r.lancamento.transactionId} publicado.` });
+    const next = await executar('publicar', dados, () => `Movimento ${r.lancamento?.transactionId ?? ''} publicado.`);
+    if (!next) return;
     setForm((f) => ({
       ...f,
       docArquivo: '',
@@ -234,12 +303,13 @@ export default function ContabilidadeView({ empresaId, empresaNome, empresaNif, 
     }));
   };
 
-  const reverter = (lancamentoId: string, transactionId: string) => {
+  const reverter = async (lancamentoId: string, transactionId: string) => {
+    if (!podeEditar || ocupado) return;
     if (!window.confirm(`Reverter o movimento ${transactionId}? Será criado um novo movimento com os débitos e créditos trocados; o original fica intacto.`)) return;
-    const r = reverterLancamento(contab, lancamentoId, { utilizador, agora: Date.now() });
-    if (!r.ok) { setAviso({ tipo: 'erro', texto: r.erros[0] ?? 'Não foi possível reverter.' }); return; }
-    aplicar(r.contab);
-    setAviso({ tipo: 'ok', texto: `Criada a reversão ${r.lancamento.transactionId}. O movimento original mantém-se.` });
+    await executar('reverter', { lancamentoId }, (c) => {
+      const reversao = c.lancamentos.find((l) => l.reversaoDe === lancamentoId);
+      return `Criada a reversão ${reversao?.transactionId ?? ''}. O movimento original mantém-se.`;
+    });
   };
 
   const lancamentosOrdenados = useMemo(
@@ -260,13 +330,14 @@ export default function ContabilidadeView({ empresaId, empresaNome, empresaNif, 
 
   // ── Plano de contas ───────────────────────────────────────────────────────
   const [novaConta, setNovaConta] = useState({ id: '', descricao: '', agrupadora: '', taxonomia: '' });
-  const acrescentarConta = (e: React.FormEvent) => {
+  const acrescentarConta = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!podeEditar || ocupado) return;
     const r = adicionarConta(contab, novaConta, utilizador, Date.now());
-    if (!r.ok) { setAviso({ tipo: 'erro', texto: r.erros[0] ?? 'Conta inválida.' }); return; }
-    aplicar(r.contab);
+    if (!r.ok) { setAviso({ tipo: 'erro', texto: r.erros?.[0] ?? 'Conta inválida.' }); return; }
+    const next = await executar('adicionar_conta', novaConta, () => `Conta ${novaConta.id.trim()} acrescentada.`);
+    if (!next) return;
     setNovaConta({ id: '', descricao: '', agrupadora: novaConta.agrupadora, taxonomia: '' });
-    setAviso({ tipo: 'ok', texto: `Conta ${r.contab.contas[r.contab.contas.length - 1]?.id} acrescentada.` });
   };
 
   // ── Exercício / configuração ──────────────────────────────────────────────
@@ -276,13 +347,18 @@ export default function ContabilidadeView({ empresaId, empresaNome, empresaNif, 
   const atualizarConfig = (campo: keyof ContabilidadeEmpresa['configSaft'], valor: string | number) => {
     setContab((c) => ({ ...c, configSaft: { ...c.configSaft, [campo]: valor } }));
   };
-  const guardarConfiguracao = () => {
-    aplicar(atualizarConfiguracao(contab, contab.exercicio, contab.taxonomia, contab.configSaft, utilizador, Date.now()));
-    setAviso({ tipo: 'ok', texto: 'Dados do exercício e do SAF-T guardados e registados na auditoria.' });
+  const guardarConfiguracao = async () => {
+    if (!podeEditar || ocupado) return;
+    await executar('configurar', {
+      exercicio: contab.exercicio,
+      taxonomia: contab.taxonomia,
+      configSaft: contab.configSaft,
+    }, () => 'Dados do exercício e do SAF-T guardados no servidor e registados na auditoria.');
   };
 
   const [saldosTexto, setSaldosTexto] = useState<Record<string, { debito: string; credito: string }>>(() => saldosParaTexto(contab));
-  const guardarAberturas = () => {
+  const guardarAberturas = async () => {
+    if (!podeEditar || ocupado) return;
     const saldos: ContabilidadeEmpresa['saldosAbertura'] = {};
     const erros: string[] = [];
     for (const [id, par] of Object.entries(saldosTexto) as [string, { debito: string; credito: string }][]) {
@@ -296,46 +372,73 @@ export default function ContabilidadeView({ empresaId, empresaNome, empresaNif, 
     }
     if (erros.length) { setAviso({ tipo: 'erro', texto: erros[0] }); return; }
     const r = definirSaldosAbertura(contab, saldos, utilizador, Date.now());
-    if (!r.ok) { setAviso({ tipo: 'erro', texto: r.erros[0] ?? 'Saldos de abertura inválidos.' }); return; }
-    aplicar(r.contab);
-    setAviso({ tipo: 'ok', texto: 'Saldos de abertura guardados.' });
+    if (!r.ok) { setAviso({ tipo: 'erro', texto: r.erros?.[0] ?? 'Saldos de abertura inválidos.' }); return; }
+    const next = await executar('abertura', saldos, () => 'Saldos de abertura guardados no servidor.');
+    if (!next) return;
+    saldosSujosRef.current = false;
+    setSaldosTexto(saldosParaTexto(next));
   };
 
-  const fechar = (mes: number) => {
+  const fechar = async (mes: number) => {
+    if (!podeEditar || ocupado) return;
     const nomeMes = new Date(contab.exercicio.ano, mes - 1, 1).toLocaleDateString('pt-PT', { month: 'long' });
-    if (!window.confirm(`Fechar ${nomeMes} de ${contab.exercicio.ano}? Depois de fechado, este período recusa novos lançamentos e reversões.`)) return;
-    const r = fecharPeriodo(contab, contab.exercicio.ano, mes, utilizador, Date.now());
-    if (!r.ok) { setAviso({ tipo: 'erro', texto: r.erros[0] ?? 'Não foi possível fechar o período.' }); return; }
-    aplicar(r.contab);
-    setAviso({ tipo: 'ok', texto: `Período ${mes}/${contab.exercicio.ano} fechado.` });
+    const ano = contab.exercicio.ano;
+    if (!window.confirm(`Fechar ${nomeMes} de ${ano}? Depois de fechado, este período recusa novos lançamentos e reversões.`)) return;
+    await executar('fechar', { ano, periodo: mes }, () => `Período ${mes}/${ano} fechado.`);
   };
 
   // ── SAF-T / arquivo ───────────────────────────────────────────────────────
   const errosSaft = useMemo(() => validarParaSaft(contab), [contab]);
   const [errosExport, setErrosExport] = useState<string[]>([]);
-  const exportarSaft = () => {
+  const exportarSaft = async () => {
+    if (ocupado || errosSaft.length > 0 || estadoRemoto !== 'ok') return;
     const r = gerarSaftXml(contab, { dataCriacao: dataIsoLocal() });
     if (!r.ok) { setErrosExport(r.erros); return; }
     setErrosExport([]);
-    const next = registarExportacaoSaft(contab, utilizador, `Exportado SAF-T (PT) 1.04_01 com ${contab.lancamentos.length} movimentos.`);
-    aplicar(next);
+    // A API regista a exportação (auditoria no servidor) antes de o ficheiro sair.
+    const next = await executar('registar_exportacao', undefined, () => 'SAF-T (PT) exportado. O ficheiro foi validado antes de ser descarregado.');
+    if (!next) return;
     descarregarFicheiro(`SAFT-PT_${contab.exercicio.nif}_${contab.exercicio.ano}.xml`, r.xml, 'application/xml;charset=utf-8');
-    setAviso({ tipo: 'ok', texto: 'SAF-T (PT) exportado. O ficheiro foi validado antes de ser descarregado.' });
   };
   const exportarBackup = () => {
     descarregarFicheiro(`estudo360-contabilidade-${contab.exercicio.nif || contab.empresaId}-${dataIsoLocal()}.json`, exportarBackupJson(contab), 'application/json;charset=utf-8');
     setAviso({ tipo: 'ok', texto: 'Cópia de segurança descarregada.' });
   };
   const restaurarFicheiro = async (file: File) => {
+    if (!podeRestaurar || ocupado) return;
     const texto = await file.text();
     const val = validarBackupJson(texto);
-    if (!val.ok) { setAviso({ tipo: 'erro', texto: val.erros[0] ?? 'Cópia inválida.' }); return; }
-    if (!window.confirm('Restaurar esta cópia de segurança? Os dados atuais da contabilidade desta empresa serão substituídos.')) return;
-    const next = restaurarBackup(contab, val.contab, utilizador, Date.now());
-    aplicar(next);
+    if (!val.ok) { setAviso({ tipo: 'erro', texto: val.erros?.[0] ?? 'Cópia inválida.' }); return; }
+    const quando = val.contab?.lancamentos.length ?? 0;
+    if (!window.confirm(`Restaurar esta cópia de segurança (${quando} movimento(s))? O livro central desta empresa passa a refletir a cópia; a operação fica na auditoria.`)) return;
+    const next = await executar('restaurar', texto, () => 'Cópia de segurança restaurada no servidor.');
+    if (!next) return;
+    saldosSujosRef.current = false;
     setSaldosTexto(saldosParaTexto(next));
-    setAviso({ tipo: 'ok', texto: 'Cópia de segurança restaurada.' });
   };
+
+  if (!role) {
+    return (
+      <div className="mx-auto w-full max-w-[1180px] px-4 py-10 sm:px-6">
+        <h1 className="flex items-center gap-2 text-[24px] font-[800] tracking-[-0.4px] text-[#0B1D2D]">
+          <BookOpen className="h-6 w-6 text-[var(--accent)]" aria-hidden="true" />
+          Contabilidade
+        </h1>
+        <p className="mt-2 text-[13px] font-[600] text-[#64748B]">A verificar permissões do teu perfil…</p>
+      </div>
+    );
+  }
+  if (!podeVer || estadoRemoto === 'negado') {
+    return (
+      <div className="mx-auto w-full max-w-[1180px] px-4 py-10 sm:px-6">
+        <h1 className="flex items-center gap-2 text-[24px] font-[800] tracking-[-0.4px] text-[#0B1D2D]">
+          <BookOpen className="h-6 w-6 text-[var(--accent)]" aria-hidden="true" />
+          Contabilidade
+        </h1>
+        <p className="mt-2 text-[13px] font-[600] text-[#64748B]">O teu perfil não tem permissão para ver a contabilidade deste gabinete.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto w-full max-w-[1180px] px-4 py-5 sm:px-6">
@@ -348,12 +451,23 @@ export default function ContabilidadeView({ empresaId, empresaNome, empresaNif, 
           <p className="mt-1 max-w-2xl text-[13px] font-[500] text-[#64748B]">
             Lançamentos, balancete e SAF-T (PT) 1.04_01 por empresa. Cada movimento publicado fica imutável; correções fazem-se por reversão.
           </p>
+          <p className="mt-1 text-[11.5px] font-[700] text-[#64748B]" role="status">
+            {estadoRemoto === 'a_verificar' && 'A carregar a contabilidade guardada no servidor…'}
+            {estadoRemoto === 'ok' && (fromCache ? 'Guardado no servidor do gabinete · a mostrar cópia local enquanto não há rede.' : 'Guardado no servidor do gabinete · sincronizado em tempo real.')}
+            {estadoRemoto === 'erro' && 'Sem ligação ao servidor de contabilidade. As operações de escrita estão indisponíveis.'}
+          </p>
         </div>
         <div className="rounded-[10px] border border-[#E2E8F0] bg-white px-3 py-2 text-[12px] font-[700] text-[#0F172A]">
           {contab.exercicio.nome || empresaNome || 'Empresa sem nome'} · {contab.exercicio.ano}
           {contab.exercicio.nif ? ` · NIF ${contab.exercicio.nif}` : ''}
         </div>
       </div>
+
+      {!podeEditar && (
+        <div className="mt-3 rounded-[12px] border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12.5px] font-[600] text-amber-900">
+          O teu perfil só pode consultar a contabilidade. Lançamentos, fechos e restauros ficam reservados a quem tem permissão de edição.
+        </div>
+      )}
 
       <div className="mt-4 flex flex-wrap gap-1.5 border-b border-[#E2E8F0] pb-2" role="tablist" aria-label="Áreas da contabilidade">
         {TABS.map((t) => (
@@ -420,7 +534,7 @@ export default function ContabilidadeView({ empresaId, empresaNome, empresaNif, 
             <div className="mt-4 space-y-2">
               <div className="flex items-center justify-between">
                 <h3 className="text-[12px] font-[800] uppercase tracking-[1px] text-[#64748B]">Linhas do movimento</h3>
-                <button type="button" onClick={() => setForm((f) => ({ ...f, linhas: [...f.linhas, linhaVazia()] }))} className={btnGhost}>
+                <button type="button" disabled={ocupado || !podeEditar} onClick={() => setForm((f) => ({ ...f, linhas: [...f.linhas, linhaVazia()] }))} className={btnGhost}>
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Linha
                 </button>
               </div>
@@ -469,8 +583,8 @@ export default function ContabilidadeView({ empresaId, empresaNome, empresaNif, 
               </div>
             )}
 
-            <button type="submit" className={`${btnPrimary} mt-4 w-full`}>
-              <Save className="h-4 w-4" aria-hidden="true" /> Publicar lançamento
+            <button type="submit" disabled={ocupado || !podeEditar} className={`${btnPrimary} mt-4 w-full`}>
+              <Save className="h-4 w-4" aria-hidden="true" /> {ocupado ? 'A guardar…' : 'Publicar lançamento'}
             </button>
           </form>
 
@@ -528,7 +642,7 @@ export default function ContabilidadeView({ empresaId, empresaNome, empresaNif, 
                         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
                           <span>Registo no sistema: {l.sistemaEm} · Período {l.periodo}</span>
                           {!l.reversaoDe && !foiRevertido && (
-                            <button type="button" onClick={() => reverter(l.id, l.transactionId)} className="inline-flex items-center gap-1.5 rounded-[8px] border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11.5px] font-[800] text-amber-900 hover:bg-amber-100">
+                            <button type="button" disabled={ocupado || !podeEditar} onClick={() => void reverter(l.id, l.transactionId)} className="inline-flex items-center gap-1.5 rounded-[8px] border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11.5px] font-[800] text-amber-900 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50">
                               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> Reverter movimento
                             </button>
                           )}
@@ -638,7 +752,7 @@ export default function ContabilidadeView({ empresaId, empresaNome, empresaNif, 
               </div>
               <AberturaInput id="conta-tax" label="Código de taxonomia SNC" value={novaConta.taxonomia} onChange={(v) => setNovaConta({ ...novaConta, taxonomia: v.replace(/\D/g, '') })} placeholder="ex.: 379" maxLength={3} required />
             </div>
-            <button type="submit" className={`${btnPrimary} mt-4 w-full`}><Plus className="h-4 w-4" aria-hidden="true" /> Acrescentar conta</button>
+            <button type="submit" disabled={ocupado || !podeEditar} className={`${btnPrimary} mt-4 w-full`}><Plus className="h-4 w-4" aria-hidden="true" /> Acrescentar conta</button>
           </form>
         </div>
       )}
@@ -685,7 +799,7 @@ export default function ContabilidadeView({ empresaId, empresaNome, empresaNif, 
                 </div>
                 <AberturaInput id="cfg-versao" label="Versão da aplicação" value={contab.configSaft.productVersion} onChange={(v) => atualizarConfig('productVersion', v)} maxLength={30} required />
               </div>
-              <button type="button" onClick={guardarConfiguracao} className={`${btnPrimary} mt-4`}>
+              <button type="button" disabled={ocupado || !podeEditar} onClick={() => void guardarConfiguracao()} className={`${btnPrimary} mt-4`}>
                 <Save className="h-4 w-4" aria-hidden="true" /> Guardar e registar na auditoria
               </button>
             </div>
@@ -699,7 +813,7 @@ export default function ContabilidadeView({ empresaId, empresaNome, empresaNif, 
                     const fechado = !!contab.periodosFechados[`${contab.exercicio.ano}-${String(mes).padStart(2, '0')}`];
                     const nome = new Date(contab.exercicio.ano, mes - 1, 1).toLocaleDateString('pt-PT', { month: 'short' });
                     return (
-                      <button key={mes} type="button" disabled={fechado} onClick={() => fechar(mes)} className={`flex items-center justify-center gap-1.5 rounded-[9px] border px-2 py-2 text-[12px] font-[800] ${fechado ? 'cursor-default border-slate-200 bg-slate-100 text-slate-500' : 'border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-slate-50'}`} title={fechado ? 'Período fechado' : `Fechar ${nome}`}>
+                      <button key={mes} type="button" disabled={fechado || ocupado || !podeEditar} onClick={() => void fechar(mes)} className={`flex items-center justify-center gap-1.5 rounded-[9px] border px-2 py-2 text-[12px] font-[800] disabled:cursor-not-allowed disabled:opacity-60 ${fechado ? 'border-slate-200 bg-slate-100 text-slate-500' : 'border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-slate-50'}`} title={fechado ? 'Período fechado' : `Fechar ${nome}`}>
                         {fechado && <Lock className="h-3 w-3" aria-hidden="true" />} {nome} {fechado ? '· fechado' : ''}
                       </button>
                     );
@@ -720,17 +834,17 @@ export default function ContabilidadeView({ empresaId, empresaNome, empresaNif, 
                         <tr key={c.id} className="border-t border-slate-100">
                           <td className="px-2 py-1.5"><span className="font-[800]">{c.id}</span> <span className="text-slate-500">{c.descricao}</span></td>
                           <td className="px-2 py-1">
-                            <input aria-label={`Abertura a débito da conta ${c.id}`} inputMode="decimal" value={saldosTexto[c.id]?.debito || ''} onChange={(e) => setSaldosTexto((s) => ({ ...s, [c.id]: { debito: e.target.value, credito: e.target.value ? '' : (s[c.id]?.credito || '') } }))} placeholder="0,00" className={inputCls} />
+                            <input aria-label={`Abertura a débito da conta ${c.id}`} inputMode="decimal" value={saldosTexto[c.id]?.debito || ''} onChange={(e) => { saldosSujosRef.current = true; setSaldosTexto((s) => ({ ...s, [c.id]: { debito: e.target.value, credito: e.target.value ? '' : (s[c.id]?.credito || '') } })); }} placeholder="0,00" className={inputCls} />
                           </td>
                           <td className="px-2 py-1">
-                            <input aria-label={`Abertura a crédito da conta ${c.id}`} inputMode="decimal" value={saldosTexto[c.id]?.credito || ''} onChange={(e) => setSaldosTexto((s) => ({ ...s, [c.id]: { credito: e.target.value, debito: e.target.value ? '' : (s[c.id]?.debito || '') } }))} placeholder="0,00" className={inputCls} />
+                            <input aria-label={`Abertura a crédito da conta ${c.id}`} inputMode="decimal" value={saldosTexto[c.id]?.credito || ''} onChange={(e) => { saldosSujosRef.current = true; setSaldosTexto((s) => ({ ...s, [c.id]: { credito: e.target.value, debito: e.target.value ? '' : (s[c.id]?.debito || '') } })); }} placeholder="0,00" className={inputCls} />
                           </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-                <button type="button" onClick={guardarAberturas} className={`${btnGhost} mt-3`}>
+                <button type="button" disabled={ocupado || !podeEditar} onClick={() => void guardarAberturas()} className={`${btnGhost} mt-3`}>
                   <Save className="h-4 w-4" aria-hidden="true" /> Guardar saldos de abertura
                 </button>
               </details>
@@ -791,7 +905,7 @@ export default function ContabilidadeView({ empresaId, empresaNome, empresaNif, 
                 {errosExport.slice(0, 5).map((e, i) => <div key={i}>{e}</div>)}
               </div>
             )}
-            <button type="button" onClick={exportarSaft} disabled={errosSaft.length > 0} className={`${btnPrimary} mt-4`}>
+            <button type="button" onClick={() => void exportarSaft()} disabled={errosSaft.length > 0 || ocupado || estadoRemoto !== 'ok'} className={`${btnPrimary} mt-4`}>
               <Download className="h-4 w-4" aria-hidden="true" /> Descarregar SAF-T (XML)
             </button>
             <p className="mt-2 text-[11.5px] font-[500] text-[#64748B]">A exportação fica registada na auditoria com a data/hora e o utilizador.</p>
@@ -801,17 +915,21 @@ export default function ContabilidadeView({ empresaId, empresaNome, empresaNif, 
             <h2 className="text-[16px] font-[800] text-[#0B1D2D]">Arquivo e salvaguarda</h2>
             <p className="mt-0.5 text-[12px] font-[500] text-[#64748B]">A cópia de segurança inclui plano de contas, diários, abertura, movimentos, fechos e auditoria. O restauro só aceita cópias validadas do Estudo360.</p>
             <div className="mt-3 flex flex-col gap-2">
-              <button type="button" onClick={exportarBackup} className={btnGhost}>
+              <button type="button" onClick={exportarBackup} disabled={estadoRemoto !== 'ok'} className={btnGhost}>
                 <Download className="h-4 w-4" aria-hidden="true" /> Descarregar cópia de segurança (JSON)
               </button>
-              <label className={`${btnGhost} cursor-pointer`}>
-                <Upload className="h-4 w-4" aria-hidden="true" /> Restaurar cópia de segurança
-                <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) void restaurarFicheiro(f); e.target.value = ''; }} />
-              </label>
+              {podeRestaurar ? (
+                <label className={`${btnGhost} cursor-pointer ${ocupado ? 'pointer-events-none opacity-50' : ''}`}>
+                  <Upload className="h-4 w-4" aria-hidden="true" /> Restaurar cópia de segurança
+                  <input type="file" accept="application/json,.json" disabled={ocupado} className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) void restaurarFicheiro(f); e.target.value = ''; }} />
+                </label>
+              ) : (
+                <p className="text-[11.5px] font-[500] text-[#64748B]">Só um administrador do gabinete pode restaurar uma cópia de segurança.</p>
+              )}
             </div>
             <div className="mt-4 rounded-[10px] bg-[#F8FAFC] p-3 text-[11.5px] font-[500] text-[#64748B]">
               <p><strong className="text-[#0F172A]">Resumo atual:</strong> {contab.lancamentos.length} movimento(s), {contab.contas.length} conta(s), {contab.auditoria.length} evento(s) de auditoria.</p>
-              <p className="mt-1">Cópia local neste browser. Descarregue o JSON regularmente para guardar fora do computador.</p>
+              <p className="mt-1">Livro guardado no servidor do gabinete (Firestore). O JSON é uma cópia externa: descarrega-a regularmente.</p>
             </div>
           </div>
         </div>
