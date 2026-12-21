@@ -2,21 +2,16 @@
  * Feedback reportado no AI Contabilista: problemas E sugestões de melhoria.
  * É gravado pelo cliente em `ai_suggestions` (tipo='problema'|'sugestao');
  * este endpoint serve para a equipa de dev o ler/atualizar sem abrir a app:
- *   GET   /api/ai-tickets[?tipo=problema|sugestao] → lista (mais recentes primeiro)
- *   PATCH /api/ai-tickets {id,status} → muda o estado (novo|visto|feito)
- * Autenticação: header `x-admin-secret` = secret AI_ADMIN_SECRET (Cloudflare).
- * Sem secret configurado → 503 (fail closed).
+ *   GET    /api/ai-tickets[?tipo=problema|sugestao] → lista (mais recentes primeiro)
+ *   PATCH  /api/ai-tickets {id,status} → muda o estado (novo|visto|feito)
+ *   DELETE /api/ai-tickets?id=… → apaga permanentemente o ticket
+ * Autenticação: header `x-admin-secret` = AI_ADMIN_SECRET ou TICKETS_LINK_TOKEN
+ * (chave do link público, ver _adminAuth.ts). Sem secret → 503 (fail closed).
  */
-import { firestoreList, patchFirestoreDoc } from '../_firebaseAdmin';
+import { firestoreList, patchFirestoreDoc, deleteFirestoreDoc } from '../_firebaseAdmin';
+import { autorizado, ID_DOC_RE } from '../_adminAuth';
 
 type Env = Record<string, unknown>;
-
-function autorizado(request: Request, env: Env): 'ok' | 'nao-configurado' | 'nao' {
-  const secret = String(env.AI_ADMIN_SECRET || '');
-  if (!secret) return 'nao-configurado';
-  const given = request.headers.get('x-admin-secret') || '';
-  return given === secret ? 'ok' : 'nao';
-}
 
 const json = (obj: unknown, status = 200) =>
   new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
@@ -87,11 +82,25 @@ export async function onRequestPatch({ request, env }: { request: Request; env: 
   try { body = (await request.json()) as Record<string, unknown>; } catch { return json({ error: 'JSON inválido.' }, 400); }
   const id = String(body.id ?? '').trim();
   const status = String(body.status ?? '').trim();
-  if (!id || !STATUS_VALIDOS.has(status)) return json({ error: 'Envie {id, status} com status novo|visto|feito.' }, 400);
+  if (!ID_DOC_RE.test(id) || !STATUS_VALIDOS.has(status)) return json({ error: 'Envie {id, status} com status novo|visto|feito.' }, 400);
   try {
     await patchFirestoreDoc(env, `ai_suggestions/${id}`, { status });
     return json({ ok: true, id, status });
   } catch (e) {
     return json({ error: 'Falha a atualizar: ' + (e instanceof Error ? e.message : String(e)) }, 500);
+  }
+}
+
+export async function onRequestDelete({ request, env }: { request: Request; env: Env }): Promise<Response> {
+  const a = autorizado(request, env);
+  if (a === 'nao-configurado') return json({ error: 'AI_ADMIN_SECRET não configurado no servidor.' }, 503);
+  if (a === 'nao') return json({ error: 'Não autorizado.' }, 401);
+  const id = String(new URL(request.url).searchParams.get('id') ?? '').trim();
+  if (!ID_DOC_RE.test(id)) return json({ error: 'Envie ?id=… com o identificador do ticket.' }, 400);
+  try {
+    await deleteFirestoreDoc(env, `ai_suggestions/${id}`);
+    return json({ ok: true, id });
+  } catch (e) {
+    return json({ error: 'Falha a apagar: ' + (e instanceof Error ? e.message : String(e)) }, 500);
   }
 }

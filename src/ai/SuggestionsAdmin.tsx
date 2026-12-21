@@ -7,8 +7,76 @@ import { listSuggestions, setSuggestionStatus, deleteSuggestion, type Suggestion
 // Vista de administração ESCONDIDA das sugestões do AI Contabilista.
 // Acede-se via #ai-sugestoes no URL (ex.: estudo360.pt/#ai-sugestoes). Não está
 // na navegação — é para a equipa de dev / um contabilista verem o que o bot recolheu.
+//
+// Link público (qualquer pessoa com o link, ex. no telemóvel):
+//   estudo360.pt/#ai-sugestoes?k=<chave>
+// Com a chave (?k=) a página fala com /api/ai-tickets e /api/erros pela
+// TICKETS_LINK_TOKEN do servidor — sem exigir conta de administração.
+// Sem chave, mantém-se o acesso direto ao Firestore (só administração).
 
-const HASH = '#ai-sugestoes';
+const HASH_PREFIX = '#ai-sugestoes';
+
+/** Lê o hash atual: ativo se a vista de tickets está aberta; chave = ?k= do link. */
+function lerLink(): { ativo: boolean; chave: string | null } {
+  if (typeof location === 'undefined') return { ativo: false, chave: null };
+  const hash = location.hash || '';
+  if (!hash.startsWith(HASH_PREFIX)) return { ativo: false, chave: null };
+  const q = hash.indexOf('?');
+  const chave = q >= 0 ? (new URLSearchParams(hash.slice(q + 1)).get('k') || '').slice(0, 200) || null : null;
+  return { ativo: true, chave };
+}
+
+interface TicketApi {
+  id: string;
+  tipo?: string;
+  title?: string;
+  detail?: string;
+  area?: string | null;
+  autor?: string | null;
+  vista?: string | null;
+  createdAt?: number | null;
+  status?: string;
+  anexos?: Suggestion['anexos'];
+}
+
+function ticketParaSuggestion(t: TicketApi): Suggestion {
+  const status = t.status === 'visto' || t.status === 'feito' || t.status === 'novo' ? t.status : 'novo';
+  return {
+    id: t.id,
+    tipo: t.tipo === 'problema' ? 'problema' : 'sugestao',
+    title: String(t.title ?? ''),
+    detail: String(t.detail ?? ''),
+    area: t.area ?? undefined,
+    autor: t.autor ?? undefined,
+    vista: t.vista ?? undefined,
+    createdAt: typeof t.createdAt === 'number' ? t.createdAt : 0,
+    status,
+    origem: 'cloud',
+    anexos: Array.isArray(t.anexos) ? t.anexos : undefined,
+  };
+}
+
+async function apiTickets(chave: string, method: string, path = '', body?: Record<string, unknown>): Promise<Response> {
+  return fetch(`/api/ai-tickets${path}`, {
+    method,
+    headers: {
+      'x-admin-secret': chave,
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+}
+
+async function apiErros(chave: string, method: string, body?: Record<string, unknown>): Promise<Response> {
+  return fetch('/api/erros', {
+    method,
+    headers: {
+      'x-admin-secret': chave,
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+}
 
 function fmtDate(ts: number): string {
   if (!ts) return '—';
@@ -25,7 +93,8 @@ const STATUS_META: Record<Suggestion['status'], { label: string; cls: string }> 
 };
 
 export default function SuggestionsAdmin() {
-  const [active, setActive] = useState(() => typeof location !== 'undefined' && location.hash === HASH);
+  const [active, setActive] = useState(() => lerLink().ativo);
+  const [chave, setChave] = useState<string | null>(() => lerLink().chave);
   const [items, setItems] = useState<Suggestion[]>([]);
   const [cloudOk, setCloudOk] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -36,7 +105,43 @@ export default function SuggestionsAdmin() {
   const [erroApagar, setErroApagar] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
+    const { chave: chaveLink } = lerLink();
+    setChave(chaveLink);
     setLoading(true);
+    // Modo link público: lê pela API com a chave do link (sem conta de admin).
+    if (chaveLink) {
+      try {
+        const [rt, re] = await Promise.allSettled([
+          apiTickets(chaveLink, 'GET'),
+          apiErros(chaveLink, 'GET'),
+        ]);
+        if (rt.status === 'fulfilled' && rt.value.ok) {
+          const j = await rt.value.json().catch(() => ({}));
+          const tickets = Array.isArray(j?.tickets) ? j.tickets : [];
+          setItems(tickets.map(ticketParaSuggestion));
+          setCloudOk(true);
+        } else {
+          setItems([]);
+          setCloudOk(false);
+        }
+        if (re.status === 'fulfilled' && re.value.ok) {
+          const j = await re.value.json().catch(() => ({}));
+          const lista = Array.isArray(j?.erros) ? j.erros : [];
+          setErros(lista.slice(0, 20).map((x: Record<string, unknown>) => ({
+            id: String(x.id ?? ''),
+            msg: String(x.msg ?? ''),
+            url: String(x.url ?? ''),
+            build: String(x.build ?? ''),
+            createdAt: typeof x.createdAt === 'number' ? x.createdAt : 0,
+            stack: String(x.stack ?? ''),
+            resolvido: x.resolvido === true,
+          })));
+        } else {
+          setErros(null);
+        }
+      } finally { setLoading(false); }
+      return;
+    }
     try {
       const res = await listSuggestions();
       setItems(res.items);
@@ -62,12 +167,13 @@ export default function SuggestionsAdmin() {
 
   useEffect(() => {
     const onHash = () => {
-      const on = location.hash === HASH;
-      setActive(on);
-      if (on) refresh();
+      const link = lerLink();
+      setActive(link.ativo);
+      setChave(link.chave);
+      if (link.ativo) refresh();
     };
     window.addEventListener('hashchange', onHash);
-    if (location.hash === HASH) refresh();
+    if (lerLink().ativo) refresh();
     return () => window.removeEventListener('hashchange', onHash);
   }, [refresh]);
 
@@ -88,7 +194,16 @@ export default function SuggestionsAdmin() {
     if (!s.id) return; // fila local não tem id de cloud
     const next: Suggestion['status'] = s.status === 'novo' ? 'visto' : s.status === 'visto' ? 'feito' : 'novo';
     setItems((prev) => prev.map((x) => (x.id === s.id ? { ...x, status: next } : x)));
-    const ok = await setSuggestionStatus(s.id, next);
+    let ok = false;
+    const chaveLink = lerLink().chave;
+    try {
+      if (chaveLink) {
+        const r = await apiTickets(chaveLink, 'PATCH', '', { id: s.id, status: next });
+        ok = r.ok;
+      } else {
+        ok = await setSuggestionStatus(s.id, next);
+      }
+    } catch { ok = false; }
     if (!ok) setItems((prev) => prev.map((x) => (x.id === s.id ? { ...x, status: s.status } : x)));
   };
 
@@ -97,12 +212,21 @@ export default function SuggestionsAdmin() {
     if (!alvo?.id || aApagar) return;
     setAApagar(true);
     setErroApagar(null);
-    const ok = await deleteSuggestion(alvo.id);
+    let ok = false;
+    const chaveLink = lerLink().chave;
+    try {
+      if (chaveLink) {
+        const r = await apiTickets(chaveLink, 'DELETE', `?id=${encodeURIComponent(alvo.id)}`);
+        ok = r.ok;
+      } else {
+        ok = await deleteSuggestion(alvo.id);
+      }
+    } catch { ok = false; }
     if (ok) {
       setItems((prev) => prev.filter((x) => x.id !== alvo.id));
       setParaApagar(null);
     } else {
-      setErroApagar('Não foi possível apagar o ticket. Confirme se tem sessão de administração e tente novamente.');
+      setErroApagar('Não foi possível apagar o ticket. Verifique o link ou a sessão de administração e tente novamente.');
     }
     setAApagar(false);
   };
@@ -111,10 +235,17 @@ export default function SuggestionsAdmin() {
   const cycleErro = async (e: ErroRegisto) => {
     const next = !e.resolvido;
     setErros((prev) => (prev ? prev.map((x) => (x.id === e.id ? { ...x, resolvido: next } : x)) : prev));
+    const reverter = () => setErros((prev) => (prev ? prev.map((x) => (x.id === e.id ? { ...x, resolvido: !next } : x)) : prev));
+    const chaveLink = lerLink().chave;
     try {
-      await updateDoc(doc(db, 'erros', e.id), { resolvido: next });
+      if (chaveLink) {
+        const r = await apiErros(chaveLink, 'PATCH', { id: e.id, resolvido: next });
+        if (!r.ok) reverter();
+      } else {
+        await updateDoc(doc(db, 'erros', e.id), { resolvido: next });
+      }
     } catch {
-      setErros((prev) => (prev ? prev.map((x) => (x.id === e.id ? { ...x, resolvido: !next } : x)) : prev));
+      reverter();
     }
   };
 
@@ -174,8 +305,9 @@ export default function SuggestionsAdmin() {
                   <Inbox className="w-12 h-12 text-amber-400 mx-auto mb-3" strokeWidth={1.5} />
                   <p className="text-[15px] font-[700] text-[#475569]">Sem acesso à lista de sugestões.</p>
                   <p className="text-[13px] font-[500] text-[#94A3B8] mt-1 max-w-md mx-auto leading-relaxed">
-                    O feedback é gravado, mas as regras de segurança só deixam lê-lo às contas
-                    de administração do serviço. Esta conta não tem essa permissão.
+                    {chave
+                      ? 'A chave do link não foi aceite. Abra o link completo (com ?k=…) ou entre com uma conta de administração.'
+                      : 'O feedback é gravado, mas as regras de segurança só deixam lê-lo às contas de administração do serviço. Esta conta não tem essa permissão. Também pode abrir a página com o link público (?k=…) em qualquer dispositivo.'}
                   </p>
                 </>
               )}

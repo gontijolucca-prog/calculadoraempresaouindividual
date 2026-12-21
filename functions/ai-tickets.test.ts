@@ -2,7 +2,7 @@
 // sem secret ou com secret errado, falha antes de qualquer leitura/escrita).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { onRequestGet, onRequestPatch, mapearTicket } from './api/ai-tickets';
+import { onRequestGet, onRequestPatch, onRequestDelete, mapearTicket } from './api/ai-tickets';
 
 const ctx = (env: Record<string, unknown>, secret?: string, body?: unknown) => ({
   request: new Request('http://localhost/api/ai-tickets', {
@@ -32,6 +32,30 @@ describe('ai-tickets — autenticação', () => {
   it('PATCH com secret certo mas corpo inválido → 400', async () => {
     const r = await onRequestPatch(ctx({ AI_ADMIN_SECRET: 'segredo-certo' }, 'segredo-certo', { id: 'x', status: 'bogus' }) as never);
     assert.equal(r.status, 400);
+  });
+
+  it('link público: TICKETS_LINK_TOKEN também autentica (corpo inválido → 400)', async () => {
+    const r = await onRequestPatch(ctx({ TICKETS_LINK_TOKEN: 'chave-do-link' }, 'chave-do-link', { id: 'x', status: 'bogus' }) as never);
+    assert.equal(r.status, 400);
+  });
+
+  it('DELETE sem chave → 401; com chave mas sem id válido → 400', async () => {
+    const sem = await onRequestDelete({
+      request: new Request('http://localhost/api/ai-tickets?id=abc123'), env: { TICKETS_LINK_TOKEN: 'chave-do-link' },
+    } as never);
+    assert.equal(sem.status, 401);
+    const com = await onRequestDelete({
+      request: new Request('http://localhost/api/ai-tickets?id=../mal', { headers: { 'x-admin-secret': 'chave-do-link' } }),
+      env: { TICKETS_LINK_TOKEN: 'chave-do-link' },
+    } as never);
+    assert.equal(com.status, 400);
+  });
+
+  it('DELETE sem nenhuma chave configurada → 503 (fail closed)', async () => {
+    const r = await onRequestDelete({
+      request: new Request('http://localhost/api/ai-tickets?id=abc123'), env: {},
+    } as never);
+    assert.equal(r.status, 503);
   });
 });
 

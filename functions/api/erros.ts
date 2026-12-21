@@ -6,6 +6,7 @@
  *   GET  /api/erros → lista recentes (header x-admin-secret = AI_ADMIN_SECRET)
  */
 import { patchFirestoreDoc, firestoreList } from '../_firebaseAdmin';
+import { autorizado, ID_DOC_RE } from '../_adminAuth';
 
 type Env = Record<string, unknown>;
 const ORIGENS = new Set(['https://estudo360.pt', 'https://www.estudo360.pt', 'http://localhost:3000', 'http://127.0.0.1:3000']);
@@ -49,11 +50,12 @@ const json = (obj: unknown, status = 200) =>
   new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 
 /** Leitura para a equipa (mesma chave dos tickets): os erros acumulados
- *  deixam de ser invisíveis — GET /api/erros com x-admin-secret. */
+ *  deixam de ser invisíveis — GET /api/erros com x-admin-secret.
+ *  PATCH /api/erros {id,resolvido} → marca/desmarca como feito. */
 export async function onRequestGet({ request, env }: { request: Request; env: Env }): Promise<Response> {
-  const secret = String(env.AI_ADMIN_SECRET || '');
-  if (!secret) return json({ error: 'AI_ADMIN_SECRET não configurado no servidor.' }, 503);
-  if ((request.headers.get('x-admin-secret') || '') !== secret) return json({ error: 'Não autorizado.' }, 401);
+  const a = autorizado(request, env);
+  if (a === 'nao-configurado') return json({ error: 'AI_ADMIN_SECRET não configurado no servidor.' }, 503);
+  if (a === 'nao') return json({ error: 'Não autorizado.' }, 401);
   try {
     const docs = await firestoreList(env, 'erros');
     const erros = docs
@@ -71,5 +73,23 @@ export async function onRequestGet({ request, env }: { request: Request; env: En
     return json({ erros });
   } catch (e) {
     return json({ error: 'Falha a ler os erros: ' + (e instanceof Error ? e.message : String(e)) }, 500);
+  }
+}
+
+export async function onRequestPatch({ request, env }: { request: Request; env: Env }): Promise<Response> {
+  const a = autorizado(request, env);
+  if (a === 'nao-configurado') return json({ error: 'AI_ADMIN_SECRET não configurado no servidor.' }, 503);
+  if (a === 'nao') return json({ error: 'Não autorizado.' }, 401);
+  let body: Record<string, unknown>;
+  try { body = (await request.json()) as Record<string, unknown>; } catch { return json({ error: 'JSON inválido.' }, 400); }
+  const id = String(body.id ?? '').trim();
+  if (!ID_DOC_RE.test(id) || typeof body.resolvido !== 'boolean') {
+    return json({ error: 'Envie {id, resolvido} com resolvido verdadeiro/falso.' }, 400);
+  }
+  try {
+    await patchFirestoreDoc(env, `erros/${id}`, { resolvido: body.resolvido });
+    return json({ ok: true, id, resolvido: body.resolvido });
+  } catch (e) {
+    return json({ error: 'Falha a atualizar: ' + (e instanceof Error ? e.message : String(e)) }, 500);
   }
 }

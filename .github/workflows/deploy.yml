@@ -109,6 +109,19 @@ jobs:
           printf '%s' "$OMNIROUTE_URL" | npx wrangler@4 pages secret put OMNIROUTE_URL --project-name=estudo360
           printf '%s' "$OMNIROUTE_API_KEY" | npx wrangler@4 pages secret put OMNIROUTE_API_KEY --project-name=estudo360
 
+      # Link público da página de tickets (#ai-sugestoes?k=…): a chave vive só
+      # no servidor (TICKETS_LINK_TOKEN) e nunca no bundle; best-effort.
+      - name: Configurar secret do link de tickets no Pages
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TICKETS_LINK_TOKEN: ${{ secrets.TICKETS_LINK_TOKEN }}
+        run: |
+          if [ -n "$TICKETS_LINK_TOKEN" ]; then
+            printf '%s' "$TICKETS_LINK_TOKEN" | npx wrangler@4 pages secret put TICKETS_LINK_TOKEN --project-name=estudo360
+          fi
+
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:

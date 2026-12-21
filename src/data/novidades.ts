@@ -39,6 +39,23 @@ export interface VersaoNovidades {
 
 export const NOVIDADES: VersaoNovidades[] = [
   {
+    id: '2026-12-21-link-tickets-telemovel',
+    data: '2026-12-21',
+    titulo: 'Tickets abrem por link no telemóvel',
+    resumo:
+      'A página de tickets passa a abrir com um link com chave em qualquer dispositivo, sem exigir conta de administração.',
+    itens: [
+      {
+        titulo: 'Abrir os tickets no telemóvel',
+        antes:
+          'A página de tickets só abria com conta de administração; no telemóvel mostrava “Sem acesso à lista de sugestões”.',
+        agora:
+          'Com o link com chave (?k=…), a página abre em qualquer dispositivo e mostra tickets, filtros e erros recentes. Sem a chave, continua a exigir administração.',
+        tipo: 'melhoria',
+      },
+    ],
+  },
+  {
     id: '2026-12-21-apagar-tickets',
     data: '2026-12-21',
     titulo: 'Apagar tickets permanentemente',
