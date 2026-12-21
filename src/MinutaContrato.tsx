@@ -3,6 +3,7 @@ import type { ClientProfile } from './ClientProfile';
 import type { OfficeSettings } from './lib/officeSettings';
 import { type HonorariosConfig, type PropostaResultado, calcularProposta } from './lib/honorarios';
 import { PDF_COLORS, paletaPdf, type PaletaPdf } from './lib/pdfTheme';
+import { nomeMarcaDocumento } from './lib/marcaDocumento';
 
 // Paleta do documento — definida no render a partir do accent do escritório.
 let C: PaletaPdf = PDF_COLORS;
@@ -59,6 +60,7 @@ export default function MinutaContrato({
   // Inferência: se cliente é uma sociedade (não ENI), assume pessoa coletiva.
   const pessoaColetiva = clienteEhPessoaColetiva ?? ['lda', 'unipessoal', 'sa', 'socio_unico'].includes(profile.tipoEntidade);
   const escritorioSociedade = office.tipo === 'sociedade';
+  const nomeEscritorio = nomeMarcaDocumento(office);
 
   const moradaCliente = [profile.morada, profile.codigoPostal, profile.localidade].filter(Boolean).join(', ');
   const moradaEscritorio = [office.morada, office.codigoPostal, office.localidade].filter(Boolean).join(', ');
@@ -132,7 +134,7 @@ export default function MinutaContrato({
       {/* Vista de formulário para mobile — layout vertical legível */}
       <div className="mc-mobile-form" style={{ display: 'none', maxWidth: 480, margin: '0 auto', padding: 16 }}>
         <h2 style={{ fontSize: 18, fontWeight: 800, color: C.dark, marginBottom: 12 }}>Contrato de Prestação de Serviços</h2>
-        <p style={{ fontSize: 13, color: C.medium, marginBottom: 16 }}>Escritório: {office.nome || '—'} · Cliente: {[profile.nomeCliente, profile.nif].filter(Boolean).join(' · ') || '—'}</p>
+        <p style={{ fontSize: 13, color: C.medium, marginBottom: 16 }}>Escritório: {nomeEscritorio} · Cliente: {[profile.nomeCliente, profile.nif].filter(Boolean).join(' · ') || '—'}</p>
         <div style={{ background: C.white, borderRadius: 12, padding: 16, border: `1px solid ${C.line}`, fontSize: 14, lineHeight: 1.8, color: C.dark }}>
           <p style={{ marginBottom: 12 }}>Contrato de prestação de serviços contabilísticos entre o escritório e o cliente.</p>
           <p style={{ marginBottom: 12 }}><strong>Objeto:</strong> Prestação de serviços de contabilidade, fiscalidade e administração.</p>
@@ -150,7 +152,7 @@ export default function MinutaContrato({
         {office.logoDataUrl && (
           <img src={office.logoDataUrl} alt="" style={{ display: 'block', margin: '0 auto 4mm', maxHeight: '22mm', maxWidth: '56mm', objectFit: 'contain' }} />
         )}
-        <div className="mc-kicker">{office.nome || 'Contabilidade Certificada'}</div>
+        <div className="mc-kicker">{nomeEscritorio}</div>
         <h1>Contrato de Prestação de Serviços</h1>
         <div className="mc-rule" />
         <p className="mc-sub">Adaptado do modelo publicado pela Ordem dos Contabilistas Certificados</p>
@@ -338,13 +340,13 @@ export default function MinutaContrato({
         </p>
 
         <div className="mc-keep" style={{ marginTop: 36, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
-          <Signature label="Primeiro Outorgante" sub={escritorioSociedade ? `${office.nome}\n(Representada por ${office.representanteLegal || '...'})` : `${office.nome}\nCédula prof. ${office.cedulaProfissional}`} />
+          <Signature label="Primeiro Outorgante" sub={escritorioSociedade ? `${nomeEscritorio}\n(Representada por ${office.representanteLegal || '...'})` : `${nomeEscritorio}\nCédula prof. ${office.cedulaProfissional}`} />
           <Signature label="Segundo Outorgante" sub={profile.nomeCliente} />
         </div>
 
         <p style={{ marginTop: 28, fontSize: '8pt', color: C.medium, textAlign: 'center', fontStyle: 'italic' }}>
           Este contrato constitui uma adaptação do modelo publicado pela Ordem dos Contabilistas Certificados (OCC),
-          preenchida automaticamente pelo Estudo 360 com os dados do escritório e do cliente. As Partes devem revê-la antes de assinar.
+          preenchida automaticamente com os dados do escritório e do cliente. As Partes devem revê-la antes de assinar.
         </p>
       </div>
     </div>

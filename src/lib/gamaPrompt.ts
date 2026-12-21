@@ -8,6 +8,7 @@
  * que o editor usa — para o papel e o ecrã dizerem o mesmo número.
  */
 import type { OfficeSettings } from './officeSettings';
+import { nomeMarcaDocumento } from './marcaDocumento';
 import { PRAZO_ALTERACAO_DIAS, type HonorariosConfig } from './honorarios';
 import { pricingFor, type DeckCliente } from './deck/build';
 
@@ -43,7 +44,7 @@ export function buildGamaPrompt(
   const faturacao = (b.faturacao || '').trim() || (cliente?.profile?.faturaçaoAnualPrevista ? `${Number(cliente.profile.faturaçaoAnualPrevista).toLocaleString('pt-PT')} €` : 'não indicada');
   const objetivo = (b.objetivo || '').trim() || 'ter as obrigações em dia e decidir com números';
 
-  linhas.push(`# Proposta de Serviços de Contabilidade — ${o.nome || 'Estudo 360'}`);
+  linhas.push(`# Proposta de Serviços de Contabilidade — ${nomeMarcaDocumento(o)}`);
   linhas.push(`${nome} · ${new Intl.DateTimeFormat('pt-PT', { dateStyle: 'long' }).format(new Date())}`);
   linhas.push('');
 
@@ -99,7 +100,7 @@ export function buildGamaPrompt(
   if (ids) linhas.push(ids);
   linhas.push('');
   linhas.push('---');
-  linhas.push('_Proposta gerada no Estudo 360° — conteúdo editável no Gamma._');
+  linhas.push(`_Proposta gerada por ${nomeMarcaDocumento(o)} — conteúdo editável no Gamma._`);
 
   return linhas.join('\n');
 }

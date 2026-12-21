@@ -4,6 +4,7 @@ import { calculate, reavaliar3PPC } from './previsaCalc';
 import { sanitizePdf, slugFicheiro } from './reportPdf';
 import { paletaRgb } from './pdfTheme';
 import { loadOfficeSettings } from './officeSettings';
+import { nomeMarcaDocumento } from './marcaDocumento';
 
 export interface PrevisãoEscritorio {
   nome?: string;
@@ -47,19 +48,13 @@ export function criarPrevisãoPdf(state: PreviSaState, nome: string, escritorio:
 
   const logo = String(escritorio.logoDataUrl || '');
   let xTexto = 10;
+  let logoDesenhado = false;
   if (logo.startsWith('data:image')) {
     const formato = logo.includes('image/png') ? 'PNG' : 'JPEG';
-    try { doc.addImage(logo, formato, 10, 5, 18, 18); xTexto = 32; } catch { /* formato exótico */ }
+    try { doc.addImage(logo, formato, 10, 5, 18, 18); xTexto = 32; logoDesenhado = true; } catch { /* formato exótico: segue só com o nome */ }
   }
-  if (xTexto === 10) {
-    doc.setFillColor(...P.blue);
-    doc.roundedRect(10, 8, 12, 12, 2.5, 2.5, 'F');
-    doc.setTextColor(...P.white);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
-    doc.text('360', 16, 15.6, { align: 'center' });
-    xTexto = 26;
-  }
+  // Sem logo, o NOME do escritório ocupa o lugar da marca (nunca um "360").
+  const nomeEscritorio = nomeMarcaDocumento(escritorio);
 
   const occ = [escritorio.cedulaProfissional ? `Cédula ${escritorio.cedulaProfissional}` : '', escritorio.numeroInscricaoOCC ? `OCC ${escritorio.numeroInscricaoOCC}` : ''].filter(Boolean).join(' · ');
   const contacto = [escritorio.email, escritorio.telefone].filter(Boolean).join(' · ');
@@ -67,13 +62,13 @@ export function criarPrevisãoPdf(state: PreviSaState, nome: string, escritorio:
 
   doc.setTextColor(...P.dark);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10.5);
-  doc.text(sanitizePdf(escritorio.nome || 'Estudo 360'), xTexto, 12.6);
+  doc.setFontSize(logoDesenhado ? 10.5 : 12);
+  doc.text(sanitizePdf(nomeEscritorio), xTexto, logoDesenhado ? 12.6 : 12.8);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(6.6);
   doc.setTextColor(...P.medium);
-  doc.text(sanitizePdf([escritorio.nif ? `NIF ${escritorio.nif}` : '', occ, contacto].filter(Boolean).join(' · ')), xTexto, 16.6, { maxWidth: 130 });
-  if (morada) doc.text(sanitizePdf(morada), xTexto, 20.2, { maxWidth: 130 });
+  doc.text(sanitizePdf([escritorio.nif ? `NIF ${escritorio.nif}` : '', occ, contacto].filter(Boolean).join(' · ')), xTexto, logoDesenhado ? 16.6 : 17.2, { maxWidth: 130 });
+  if (morada) doc.text(sanitizePdf(morada), xTexto, logoDesenhado ? 20.2 : 20.6, { maxWidth: 130 });
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(6.2);
@@ -283,7 +278,7 @@ export function criarPrevisãoPdf(state: PreviSaState, nome: string, escritorio:
     const contacto = [escritorio.email, escritorio.telefone].filter(Boolean).join(' · ');
     const morada = [escritorio.morada, escritorio.codigoPostal, escritorio.localidade].filter(Boolean).join(', ');
     const occ = [escritorio.cedulaProfissional ? `Cédula ${escritorio.cedulaProfissional}` : '', escritorio.numeroInscricaoOCC ? `OCC ${escritorio.numeroInscricaoOCC}` : ''].filter(Boolean).join(' · ');
-    doc.text(sanitizePdf([escritorio.nome || 'Estudo 360', escritorio.nif ? `NIF ${escritorio.nif}` : '', occ, contacto].filter(Boolean).join(' · ')), 14, yP + 25);
+    doc.text(sanitizePdf([nomeEscritorio, escritorio.nif ? `NIF ${escritorio.nif}` : '', occ, contacto].filter(Boolean).join(' · ')), 14, yP + 25);
     if (morada) doc.text(sanitizePdf(morada), 14, yP + 29.5);
   }
 
@@ -318,7 +313,7 @@ export function criarPrevisãoPdf(state: PreviSaState, nome: string, escritorio:
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(6.8);
   doc.setTextColor(...P.medium);
-  doc.text(`Gerado a ${new Date().toLocaleDateString('pt-PT')} · ${escritorio.nome || 'Estudo 360'}`, 10, 287);
+  doc.text(`Gerado a ${new Date().toLocaleDateString('pt-PT')} · ${nomeEscritorio}`, 10, 287);
   doc.text('Pág. 1/1', 200, 287, { align: 'right' });
 
   return doc;

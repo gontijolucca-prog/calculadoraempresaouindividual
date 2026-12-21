@@ -21,7 +21,7 @@ export function exportarFichaGabinetePdf(input: {
   const fmt = (ms?: number) => (ms ? new Intl.DateTimeFormat('pt-PT').format(new Date(ms)) : '—');
   const pdf = new RelatorioPdf({
     titulo: 'Ficha do cliente',
-    subtitulo: 'Visão 360 · resumo operacional do gabinete',
+    subtitulo: 'Resumo operacional do gabinete',
     cliente: cliente.nome,
     nif: cliente.nif,
     escritorio: { nome: office.nome, corPrimaria: office.corPrimaria, logoDataUrl: office.logoDataUrl },

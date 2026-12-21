@@ -4,6 +4,7 @@
  * preço vem de `pricingFor()` e o ajuste manual é registado no próprio deck.
  */
 import type { OfficeSettings } from '../officeSettings';
+import { nomeMarcaDocumento } from '../marcaDocumento';
 import { calcularProposta, PRAZO_ALTERACAO_DIAS, type HonorariosConfig } from '../honorarios';
 import { pricingFor, eur, type DeckCliente } from './build';
 import { newCardId, type DeckCard, type DeckDoc, type DeckTheme } from './types';
@@ -80,7 +81,7 @@ export function buildPropostaTailored(input: PropostaTailoredInput): DeckDoc {
       kind: 'cover',
       title: 'Proposta de Serviços de Contabilidade',
       subtitle: `${nome} · ${hoje()}`,
-      body: office.nome || 'Estudo 360',
+      body: nomeMarcaDocumento(office),
     },
     {
       id: newCardId(),
@@ -147,7 +148,7 @@ export function buildPropostaTailored(input: PropostaTailoredInput): DeckDoc {
         { label: 'Email', value: office.email || '' },
         { label: 'Telefone', value: office.telefone || '—' },
       ],
-      body: office.nome || 'Estudo 360',
+      body: nomeMarcaDocumento(office),
     },
   ];
 

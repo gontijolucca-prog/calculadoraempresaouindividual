@@ -9,6 +9,7 @@ import type { ClientProfile } from './ClientProfile';
 import type { OfficeSettings } from './lib/officeSettings';
 import type { PreviSaState } from './previSaState';
 import { PDF_COLORS as C } from './lib/pdfTheme';
+import { nomeMarcaDocumento } from './lib/marcaDocumento';
 
 export interface SimulatorPrintContextValue {
   view: SimView | null;
@@ -272,7 +273,7 @@ export function SimulatorPrintButton({ compact = false }: { compact?: boolean })
     ]);
 
     pdf.seccao('Escritório').tabela([
-      { label: 'Nome', valor: o.nome || 'Estudo 360' },
+      { label: 'Nome', valor: nomeMarcaDocumento(office, 'Por preencher') },
       { label: 'NIF', valor: o.nif || 'Por preencher' },
       { label: 'Cédula / OCC', valor: [o.cedulaProfissional, o.numeroInscricaoOCC].filter(Boolean).join(' · ') || 'Por preencher' },
       { label: 'Contacto', valor: [o.email, o.telefone].filter(Boolean).join(' · ') || 'Por preencher' },

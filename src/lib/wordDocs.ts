@@ -15,6 +15,7 @@ import type { PreviSaState } from '../previSaState';
 import { defaultPreviSaState } from '../previSaState';
 import { impostoEstimado } from './previsaCalc';
 import { PDF_COLORS as BASE, paletaPdf, type PaletaPdf } from './pdfTheme';
+import { nomeMarcaDocumento } from './marcaDocumento';
 
 // ─── Helpers de formatação ──────────────────────────────────────────────────
 
@@ -217,7 +218,6 @@ function wordShell(title: string, body: string): string {
 <head>
 <meta charset="utf-8">
 <meta name="ProgId" content="Word.Document">
-<meta name="Generator" content="Estudo 360">
 <title>${esc(title)}</title>
 <style>${construirEstilo()}</style>
 </head>
@@ -231,7 +231,7 @@ function cabecalho(c: Ctx, titulo: string, emEuros = true): string {
   // utilizador) continua escapado.
   const contacto = [c.office.email, c.office.telefone].filter(Boolean).map(esc).join(' · ');
   const identidade = [
-    c.office.nome ? esc(c.office.nome) : '',
+    esc(nomeMarcaDocumento(c.office)),
     c.office.nif ? `NIF ${esc(c.office.nif)}` : '',
     c.cedula ? `Cédula ${esc(c.cedula)}` : '',
     contacto,
@@ -247,7 +247,7 @@ ${emEuros ? '<div class="em-euros">(em euros)</div>' : ''}
 }
 
 function rodape(c: Ctx): string {
-  const escritorio = c.office.nome?.trim() || 'Estudo 360';
+  const escritorio = nomeMarcaDocumento(c.office);
   const contacto = [c.office.email, c.office.telefone, c.localEscritorio].filter(Boolean).map(esc).join(' · ');
   return `<div class="ftr">${esc(escritorio)}${contacto ? ` · ${contacto}` : ''}</div>`;
 }

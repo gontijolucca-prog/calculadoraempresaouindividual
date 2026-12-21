@@ -523,7 +523,7 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
           <div className="mt-4 flex items-start gap-2.5 rounded-[12px] border border-amber-200 bg-amber-50 px-4 py-3 no-print">
             <Building2 className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <p className="text-[12.5px] text-amber-800 font-[500] leading-relaxed">
-              Os dados do escritório estão incompletos — os documentos saem com o branding genérico em vez do seu nome e logo.{' '}
+              Os dados do escritório estão incompletos — os documentos saem sem o seu nome e logo completos.{' '}
               {onGoToOfficeSettings && (
                 <button type="button" onClick={onGoToOfficeSettings} className="font-[700] underline hover:text-amber-900">
                   Preencher Definições do Escritório →

@@ -21,13 +21,13 @@ export default function PropostaPublica({ slug }: Props) {
 
   useEffect(() => {
     let alive = true;
-    document.title = 'Proposta · Estudo 360°';
+    document.title = 'Proposta';
     loadPublicDeck(slug).then((r) => {
       if (!alive) return;
       setDeck(r.deck);
       setReason(r.reason);
       setLoading(false);
-      if (r.deck) document.title = `${r.deck.titulo} · ${r.deck.escritorio?.nome || 'Estudo 360°'}`;
+      if (r.deck) document.title = `${r.deck.titulo} · ${r.deck.escritorio?.nome?.trim() || 'Escritório'}`;
     });
     return () => { alive = false; };
   }, [slug]);
@@ -57,7 +57,7 @@ export default function PropostaPublica({ slug }: Props) {
   }
 
   const brand = {
-    nome: deck.escritorio?.nome || 'Estudo 360°',
+    nome: deck.escritorio?.nome?.trim() || 'Escritório',
     corPrimaria: deck.escritorio?.corPrimaria || 'var(--accent)',
     logoDataUrl: deck.escritorio?.logoDataUrl,
     email: deck.escritorio?.email,
@@ -92,7 +92,7 @@ export default function PropostaPublica({ slug }: Props) {
       </main>
 
       <footer className="no-print text-center pb-8 text-[11px] font-[600] text-[#94A3B8]">
-        Proposta gerada no Estudo 360°{expiraTxt ? ` · link válido até ${expiraTxt}` : ''}
+        {brand.nome}{expiraTxt ? ` · link válido até ${expiraTxt}` : ''}
       </footer>
 
       {/* Impressão: um card por página */}

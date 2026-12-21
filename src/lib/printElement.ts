@@ -8,6 +8,7 @@
 
 import { loadOfficeSettings } from './officeSettings';
 import { paletaPdf } from './pdfTheme';
+import { nomeMarcaDocumento } from './marcaDocumento';
 
 type OpcoesImpressao = {
   /** `true` (omissão) para mapas largos; `false` para documentos verticais. */
@@ -52,7 +53,7 @@ export function imprimirElemento(
         cab.appendChild(img);
       }
       const nome = document.createElement('span');
-      nome.textContent = off.nome?.trim() || 'Estudo 360';
+      nome.textContent = nomeMarcaDocumento(off);
       nome.setAttribute('style', `font:700 15px Georgia,serif;color:${pal.dark};`);
       cab.appendChild(nome);
       holder.appendChild(cab);

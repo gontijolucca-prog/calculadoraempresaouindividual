@@ -17,30 +17,7 @@ import {
 import type { OfficeSettings } from './lib/officeSettings';
 import type { HonorariosConfig } from './lib/honorarios';
 import { defaultProfile } from './lib/profileDefaults';
-
-// Converte o SVG do logotipo para PNG data URL via canvas
-const svgLogoToPng = (): Promise<string> => {
-  return new Promise((resolve) => {
-    const svgContent = `<svg viewBox="0 0 100 100" width="400" height="400" fill="none" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" fill="white"/><path d="M 70 20 A 35 35 0 1 1 35 22" stroke='var(--accent)' stroke-width="10" fill="none" stroke-linecap="round"/><path d="M 60 10 L 70 20 L 60 30" stroke="#003B8F" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><text x="50" y="64" font-family="Helvetica, Arial, sans-serif" font-size="28" font-weight="700" fill="#003B8F" text-anchor="middle">360</text></svg>`;
-    const canvas = document.createElement('canvas');
-    canvas.width = 400;
-    canvas.height = 400;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) { resolve(''); return; }
-    const img = new Image();
-    const blob = new Blob([svgContent], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    img.onload = () => {
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, 400, 400);
-      ctx.drawImage(img, 0, 0);
-      URL.revokeObjectURL(url);
-      resolve(canvas.toDataURL('image/png'));
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); resolve(''); };
-    img.src = url;
-  });
-};
+import { nomeMarcaDocumento } from './lib/marcaDocumento';
 
 // Rasteriza um logo SVG guardado (o jsPDF só desenha raster; sem isto o logo
 // do escritório saía invisível neste PDF). Outros formatos passam intactos.
@@ -328,10 +305,10 @@ export default function ClientProfile({
       import('jspdf'),
       import('./lib/reportPdf'),
     ]);
-    const logoGenerico = await svgLogoToPng();
-    const logoEscritorio = office?.logoDataUrl ? await rasterizarLogoSvg(office.logoDataUrl) : '';
-    const logoDataUrl = String(logoEscritorio || logoGenerico);
-    const officeName = office?.nome?.trim() || 'Estudo 360';
+    // Marca do gabinete: logo quando existe; sem logo, o nome do escritório
+    // ocupa o lugar da marca (nunca um logótipo genérico "360").
+    const logoDataUrl = office?.logoDataUrl ? await rasterizarLogoSvg(office.logoDataUrl) : '';
+    const officeName = nomeMarcaDocumento(office);
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const fiscalSummary: { label: string; valor: string }[] = [];
     // ─── COMPACT SINGLE-PAGE PDF ──────────────────────────────────────────
@@ -373,12 +350,13 @@ export default function ClientProfile({
     if (logoDataUrl) {
       try { doc.addImage(logoDataUrl, logoDataUrl.includes('image/png') ? 'PNG' : 'JPEG', ml, 1, 11, 11); } catch { /* formato exótico */ }
     }
+    const xMarca = logoDataUrl ? ml + 13 : ml;
     textC(NAVY);
-    doc.setFontSize(8.5); doc.setFont('helvetica', 'bold');
-    doc.text(officeName, ml + 13, 7.5);
+    doc.setFontSize(logoDataUrl ? 8.5 : 10); doc.setFont('helvetica', 'bold');
+    doc.text(officeName, xMarca, 7.5);
     textC(SLATE_500);
     doc.setFontSize(6.5); doc.setFont('helvetica', 'normal');
-    doc.text(office?.contabilistaResponsavel || 'Contabilidade', ml + 13, 11);
+    doc.text(office?.contabilistaResponsavel || 'Contabilidade', xMarca, 11);
     textC(SLATE_500);
     doc.setFontSize(7);
     doc.text('Simulação Fiscal • OE 2026', pw / 2, 8.5, { align: 'center' });
@@ -392,7 +370,7 @@ export default function ClientProfile({
     textC(SLATE_500);
     doc.setFontSize(6); doc.setFont('helvetica', 'normal');
     doc.text(
-      'Este relatório é uma estimativa. Consulte sempre um contabilista certificado (OCC).  Estudo 360 • OE 2026',
+      'Este relatório é uma estimativa. Consulte sempre um contabilista certificado (OCC).  Simulação Fiscal • OE 2026',
       pw / 2, ph - 4, { align: 'center' }
     );
 
@@ -411,7 +389,7 @@ export default function ClientProfile({
       drawC(SLATE_200); doc.line(0, ph - 9, pw, ph - 9);
       fill(MAROON); doc.rect(0, ph - 9, 3, 9, 'F');
       textC(SLATE_500); doc.setFontSize(6); doc.setFont('helvetica', 'normal');
-      doc.text('Este relatório é uma estimativa. Consulte sempre um contabilista certificado (OCC).  Estudo 360 • OE 2026', pw / 2, ph - 4, { align: 'center' });
+      doc.text('Este relatório é uma estimativa. Consulte sempre um contabilista certificado (OCC).  Simulação Fiscal • OE 2026', pw / 2, ph - 4, { align: 'center' });
     };
     textC(NAVY);
     doc.setFontSize(15); doc.setFont('helvetica', 'bold');

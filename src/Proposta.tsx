@@ -3,7 +3,8 @@ import type { ClientProfile } from './ClientProfile';
 import type { OfficeSettings } from './lib/officeSettings';
 import { calcularProposta, PRAZO_PROPOSTA_DIAS, type HonorariosConfig } from './lib/honorarios';
 import { imprimirUmaFolha } from './lib/printElement';
-import { PDF_COLORS, paletaPdf, type PaletaPdf } from './lib/pdfTheme';
+import { paletaPdf, PDF_COLORS, type PaletaPdf } from './lib/pdfTheme';
+import { nomeMarcaDocumento } from './lib/marcaDocumento';
 
 // Paleta do documento — definida no render a partir do accent do escritório.
 let C: PaletaPdf = PDF_COLORS;
@@ -90,6 +91,7 @@ export default function Proposta({ profile, office, honorarios, servicosIds, onS
   const removeCustom = (id: string) => setCustomLinhas(cs => cs.filter(c => c.id !== id));
 
   const cor = C.blue;
+  const nomeEscritorio = nomeMarcaDocumento(office);
   const valInput: React.CSSProperties = {
     width: 96, textAlign: 'right', fontWeight: 600, fontSize: '11pt',
     border: `1px solid ${C.line}`, borderRadius: 6, padding: '3px 6px',
@@ -167,12 +169,16 @@ export default function Proposta({ profile, office, honorarios, servicosIds, onS
         {/* Cabeçalho */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, marginBottom: 14 }}>
           <div style={{ flex: 1 }}>
+            {/* Marca do gabinete: logo quando existe; sem logo, o nome do
+                escritório ocupa o lugar da marca (nunca um "360" genérico). */}
             {office.logoDataUrl ? (
-              <img src={office.logoDataUrl} alt="" style={{ maxWidth: 76, maxHeight: 56, objectFit: 'contain', display: 'block', marginBottom: 7 }} />
+              <>
+                <img src={office.logoDataUrl} alt="" style={{ maxWidth: 76, maxHeight: 56, objectFit: 'contain', display: 'block', marginBottom: 7 }} />
+                <div style={{ fontWeight: 800, fontSize: '14pt', color: C.dark }}>{nomeEscritorio}</div>
+              </>
             ) : (
-              <div style={{ width: 31, height: 31, borderRadius: 8, background: C.blue, color: C.white, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: '9pt', marginBottom: 7 }}>360</div>
+              <div style={{ fontWeight: 800, fontSize: '16pt', color: C.dark, lineHeight: 1.1, marginBottom: 5 }}>{nomeEscritorio}</div>
             )}
-            <div style={{ fontWeight: 800, fontSize: '14pt', color: C.dark }}>{office.nome || '— configure o nome do escritório nas Definições —'}</div>
             <div style={{ fontSize: '9pt', color: C.medium, marginTop: 2, lineHeight: 1.5 }}>
               {office.tipo === 'sociedade' ? `NIPC ${office.nif || '—'}` : `Contabilista Certificado · NIF ${office.nif || '—'}`}<br/>
               {office.cedulaProfissional && `Cédula prof. n.º ${office.cedulaProfissional}`}
@@ -415,8 +421,8 @@ A presente proposta é válida por {PRAZO_PROPOSTA_DIAS} dias a contar da data a
         {/* Rodapé — escondido na impressão paged.js (.pp-foot), onde as margin-boxes
             do @page já dão o nome do escritório + "Página X de Y". */}
         <div className="pp-foot" style={{ position: 'relative', marginTop: 14, paddingTop: 8, borderTop: `1px solid ${C.line}`, fontSize: '8pt', color: C.medium, display: 'flex', justifyContent: 'space-between' }}>
-          <span>{office.nome || 'Escritório'}</span>
-          <span>Proposta gerada em {today()} via Estudo 360</span>
+          <span>{nomeEscritorio}</span>
+          <span>Proposta gerada em {today()}</span>
         </div>
       </div>
     </div>

@@ -11,6 +11,7 @@ import {
   Link2, Loader2, Plus, Printer, Sparkles, Trash2, X,
 } from 'lucide-react';
 import type { OfficeSettings } from './lib/officeSettings';
+import { nomeMarcaDocumento } from './lib/marcaDocumento';
 import type { HonorariosConfig } from './lib/honorarios';
 import type { DeckCard, DeckDoc, DeckTheme, CardKind } from './lib/deck/types';
 import { DECK_THEMES, newCardId, cleanText } from './lib/deck/types';
@@ -68,7 +69,7 @@ export default function PropostaEditor({ deck: initial, office, honorarios, clie
   const card = deck.cards[active] ?? deck.cards[0];
   const brand = useMemo(
     () => ({
-      nome: office.nome || 'Estudo 360°',
+      nome: nomeMarcaDocumento(office),
       corPrimaria: office.corPrimaria || 'var(--accent)',
       logoDataUrl: office.logoDataUrl,
       email: office.email,

@@ -2,6 +2,7 @@ import React from 'react';
 import type { ClientProfile } from './ClientProfile';
 import type { OfficeSettings } from './lib/officeSettings';
 import { paletaPdf } from './lib/pdfTheme';
+import { nomeMarcaDocumento } from './lib/marcaDocumento';
 
 /**
  * Capa do «Pacote cliente». Uma folha A4 autónoma, sem cabeçalho de relatório:
@@ -18,7 +19,7 @@ export default function PacoteCapa({
   office: OfficeSettings;
   ano?: number;
 }) {
-  const escritorio = office.nome?.trim() || 'Estudo 360';
+  const escritorio = nomeMarcaDocumento(office);
   const cliente = profile.nomeCliente?.trim() || 'Cliente';
   const accent = office.corPrimaria || '#0677FF';
   const C = paletaPdf(accent);

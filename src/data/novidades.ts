@@ -39,6 +39,23 @@ export interface VersaoNovidades {
 
 export const NOVIDADES: VersaoNovidades[] = [
   {
+    id: '2026-12-21-marca-documentos-gabinete',
+    data: '2026-12-21',
+    titulo: 'Documentos com o logo ou o nome do gabinete',
+    resumo:
+      'O canto dos documentos deixa de mostrar um “360” genérico: passa a mostrar o logo do gabinete ou, se não houver, o nome do escritório.',
+    itens: [
+      {
+        titulo: 'Logo do gabinete ou o nome do escritório no canto',
+        antes:
+          'Sem logo carregado, a Proposta de Honorários, os relatórios, as simulações e o Excel de honorários mostravam “360” ou “Estudo 360” no canto.',
+        agora:
+          'Em todos os documentos, o canto mostra o logo do gabinete; se não houver logo, mostra o nome do escritório (e, sem nome nas Definições, o nome do gabinete). As menções genéricas “Estudo 360” saíram dos documentos.',
+        tipo: 'correcao',
+      },
+    ],
+  },
+  {
     id: '2026-12-21-link-tickets-telemovel',
     data: '2026-12-21',
     titulo: 'Tickets abrem por link no telemóvel',

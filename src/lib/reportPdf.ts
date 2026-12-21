@@ -12,6 +12,7 @@
 import { jsPDF } from 'jspdf';
 import { paletaRgb } from './pdfTheme';
 import { loadOfficeSettings } from './officeSettings';
+import { nomeMarcaDocumento } from './marcaDocumento';
 
 export interface EscritorioPdf {
   nome?: string;
@@ -132,10 +133,10 @@ export class RelatorioPdf {
     try {
       this.doc.setProperties({
         title: opts.titulo,
-        subject: opts.subtitulo || 'Relatório Estudo 360',
-        author: (this.opts.escritorio?.nome || 'Estudo 360').trim(),
-        creator: 'Estudo 360',
-        keywords: 'Estudo 360, relatório, PDF',
+        subject: opts.subtitulo || 'Relatório',
+        author: nomeMarcaDocumento(this.opts.escritorio),
+        creator: nomeMarcaDocumento(this.opts.escritorio),
+        keywords: 'relatório, PDF',
       });
     } catch { /* versões antigas do jsPDF sem setProperties */ }
     this.cabecalho();
@@ -149,37 +150,31 @@ export class RelatorioPdf {
   private cabecalho() {
     const d = this.doc;
     const esc = this.opts.escritorio || {};
-    const nome = (esc.nome || 'Estudo 360').trim();
+    const nome = nomeMarcaDocumento(esc);
     const hoje = new Intl.DateTimeFormat('pt-PT', { dateStyle: 'long' }).format(new Date());
 
     // Fio de topo — assinatura discreta do documento.
     d.setFillColor(...this.cor);
     d.rect(0, 0, this.largura, 1.6, 'F');
 
-    // Cabeça: logo do escritório (se existir) ou a marca, data à direita.
+    // Cabeça: logo do escritório (se existir) ou o NOME do escritório no lugar
+    // da marca — nunca um "360" genérico. Data à direita.
     const logo = String(esc.logoDataUrl || '');
     let logoDesenhado = false;
     if (logo.startsWith('data:image') && !logo.includes('svg')) {
       const formato = logo.includes('image/jpeg') || logo.includes('image/jpg') ? 'JPEG' : 'PNG';
-      try { d.addImage(logo, formato, this.margem, this.y, 13, 13); logoDesenhado = true; } catch { /* formato estranho: cai para a caixa */ }
+      try { d.addImage(logo, formato, this.margem, this.y, 13, 13); logoDesenhado = true; } catch { /* formato estranho: segue só com o nome */ }
     }
-    if (!logoDesenhado) {
-      d.setFillColor(...this.cor);
-      d.roundedRect(this.margem, this.y, 13, 13, 2.5, 2.5, 'F');
-      d.setTextColor(...this.pal.white);
-      d.setFont('helvetica', 'bold');
-      d.setFontSize(this.fs(9));
-      d.text('360', this.margem + 6.5, this.y + 8.2, { align: 'center' });
-    }
+    const xMarca = logoDesenhado ? this.margem + 16 : this.margem;
 
     d.setFont('helvetica', 'bold');
-    d.setFontSize(this.fs(9.6));
+    d.setFontSize(this.fs(logoDesenhado ? 9.6 : 11));
     d.setTextColor(...this.pal.dark);
-    d.text(sanitizePdf(nome), this.margem + 16, this.y + 4.6);
+    d.text(sanitizePdf(nome), xMarca, this.y + (logoDesenhado ? 4.6 : 5.4));
     d.setFont('helvetica', 'normal');
     d.setFontSize(this.fs(6.1));
     d.setTextColor(...this.pal.medium);
-    d.text('DOCUMENTO CONFIDENCIAL · ESTUDO 360', this.margem + 16, this.y + 8.6, { charSpace: 0.45 });
+    d.text('DOCUMENTO CONFIDENCIAL', xMarca, this.y + (logoDesenhado ? 8.6 : 9.4), { charSpace: 0.45 });
     d.text(hoje.toUpperCase(), this.largura - this.margem, this.y + 4.2, { align: 'right', charSpace: 0.45 });
 
     this.y += this.v(21);
@@ -556,7 +551,7 @@ export class RelatorioPdf {
   private rodapes() {
     const d = this.doc;
     const total = d.getNumberOfPages();
-    const escritorio = (this.opts.escritorio?.nome || 'Estudo 360').trim();
+    const escritorio = nomeMarcaDocumento(this.opts.escritorio);
     const notaBase = this.opts.rodape
       || `Cálculos indicativos — confirme com o seu Contabilista Certificado.${this.notaOmitida ? ' Nota legal omitida por falta de espaço.' : ''}`;
     for (let p = 1; p <= total; p++) {

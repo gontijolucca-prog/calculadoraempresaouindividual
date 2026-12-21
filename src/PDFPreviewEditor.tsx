@@ -10,6 +10,7 @@ import { compararEnquadramentos } from './lib/fiscal';
 import { calcViatura } from './lib/viaturas';
 import { ajustarFolhasParaA4, reporZoomFolhas } from './lib/printFit';
 import { PDF_COLORS as PALETA_BASE, paletaPdf, type PaletaPdf } from './lib/pdfTheme';
+import { nomeMarcaDocumento } from './lib/marcaDocumento';
 
 // Paleta mutável, sincronizada com a cor do escritório a cada render
 // (mesmo padrão de Proposta/Minuta) — sem isto o relatório saía sempre azul.
@@ -58,38 +59,28 @@ interface Brand {
   subtitleShort: string;
   /** Subtítulo longo (capa) — "Contabilidade & Consultoria Fiscal". */
   subtitleLong: string;
-  /** Logo data URL (opcional). Se null, mostra o SVG fallback. */
+  /** Logo data URL (opcional). Se null, o cabeçalho mostra só o nome. */
   logoDataUrl: string | null;
 }
 
 function brandFromOffice(office?: OfficeSettings): Brand {
   const o = office;
-  const hasOffice = !!(o && (o.nome || o.logoDataUrl));
-  if (!hasOffice) {
-    return {
-      color: C.blue,
-      name: 'Estudo 360',
-      subtitleShort: 'Contabilidade',
-      subtitleLong: 'Contabilidade & Consultoria Fiscal',
-      logoDataUrl: null,
-    };
-  }
   return {
-    color: o!.corPrimaria || C.blue,
-    name: o!.nome || 'Estudo 360',
-    subtitleShort: o!.tipo === 'sociedade' ? 'Sociedade de Contabilidade' : 'Contabilidade Certificada',
-    subtitleLong: o!.tipo === 'sociedade' ? 'Sociedade de Contabilidade Certificada' : 'Contabilista Certificado',
-    logoDataUrl: o!.logoDataUrl || null,
+    color: o?.corPrimaria || C.blue,
+    name: nomeMarcaDocumento(o),
+    subtitleShort: o?.tipo === 'sociedade' ? 'Sociedade de Contabilidade' : 'Contabilidade Certificada',
+    subtitleLong: o?.tipo === 'sociedade' ? 'Sociedade de Contabilidade Certificada' : 'Contabilista Certificado',
+    logoDataUrl: o?.logoDataUrl || null,
   };
 }
 
-/** Logo: usa imagem do escritório se disponível, senão o logo oficial Estudo 360
- *  (orbe, /logo.svg — o mesmo do site). O caminho relativo resolve no iframe de
- *  impressão paged.js porque o iframe partilha a origem da app. */
+/** Logo do escritório quando existe; sem logo não se desenha nada — o nome do
+ *  escritório fica no texto ao lado (nunca o orbe genérico "Estudo 360"). */
 function BrandLogo({ brand, width, height }: { brand: Brand; width: number; height: number }) {
+  if (!brand.logoDataUrl) return null;
   return (
     <img
-      src={brand.logoDataUrl || '/logo.svg'}
+      src={brand.logoDataUrl}
       alt=""
       style={{ width, height, objectFit: 'contain', display: 'block' }}
     />
@@ -164,9 +155,11 @@ const SecHead = ({ title, bg }: { title: string; bg: string }) => (
 const PageHeader = ({ title, pageNum, brand }: { title: string; pageNum: number; brand: Brand }) => (
   <div style={{ background: `linear-gradient(120deg, ${C.dark} 0%, ${brand.color} 100%)`, color: 'white', padding: '5px 14mm', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '8pt', borderBottom: `2px solid ${C.blue}` }}>
     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-      <div style={{ background: 'white', borderRadius: 3, padding: '2px 3px', display: 'flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 18 }}>
-        <BrandLogo brand={brand} width={18} height={14} />
-      </div>
+      {brand.logoDataUrl && (
+        <div style={{ background: 'white', borderRadius: 3, padding: '2px 3px', display: 'flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 18 }}>
+          <BrandLogo brand={brand} width={18} height={14} />
+        </div>
+      )}
       <div>
         <div style={{ fontWeight: 800, fontSize: '7.5pt' }}>{brand.name}</div>
         <div style={{ fontSize: '6pt', opacity: 0.8 }}>{brand.subtitleShort}</div>
@@ -259,7 +252,7 @@ export default function PDFPreviewEditor({ profile, taxState, vehicleState, tick
         [contenteditable] { outline: none !important; }
         /* Rodapé fixo: o Chrome repete-o em todas as páginas físicas. */
         #pdf-editor-root::after {
-          content: attr(data-print-brand) " · Relatório confidencial · estudo360.pt";
+          content: attr(data-print-brand) " · Relatório confidencial";
           position: fixed; left: 16mm; right: 16mm; bottom: 5mm;
           padding-top: 2mm; border-top: 0.3pt solid ${C.line};
           font: 7.5pt Arial, sans-serif; color: ${C.medium}; text-align: right;
@@ -445,9 +438,11 @@ export default function PDFPreviewEditor({ profile, taxState, vehicleState, tick
 
           {/* Cover header — gradiente navy→azul com fio ciano (linguagem do site) */}
           <div style={{ background: `linear-gradient(120deg, ${NAVY} 0%, ${brand.color} 100%)`, color: 'white', padding: '14mm 14mm 10mm 14mm', display: 'flex', alignItems: 'center', gap: '10mm', borderBottom: `3px solid ${CYAN}` }}>
-            <div style={{ background: 'white', borderRadius: 5, padding: '4px 4px 2px 4px', flexShrink: 0 }}>
-              <BrandLogo brand={brand} width={44} height={36} />
-            </div>
+            {brand.logoDataUrl && (
+              <div style={{ background: 'white', borderRadius: 5, padding: '4px 4px 2px 4px', flexShrink: 0 }}>
+                <BrandLogo brand={brand} width={44} height={36} />
+              </div>
+            )}
             <div style={{ flex: 1 }}>
               <div contentEditable suppressContentEditableWarning
                 style={{ fontSize: '22pt', fontWeight: 800, outline: 'none', cursor: 'text', lineHeight: 1.1 }}>{brand.name}</div>
@@ -733,9 +728,11 @@ export default function PDFPreviewEditor({ profile, taxState, vehicleState, tick
 
             {/* Branding block */}
             <div style={{ background: brand.color, borderRadius: 4, padding: '8px 12px', marginTop: 14, display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div style={{ background: 'white', borderRadius: 4, padding: '3px 3px 1px 3px', flexShrink: 0 }}>
-                <BrandLogo brand={brand} width={28} height={22} />
-              </div>
+              {brand.logoDataUrl && (
+                <div style={{ background: 'white', borderRadius: 4, padding: '3px 3px 1px 3px', flexShrink: 0 }}>
+                  <BrandLogo brand={brand} width={28} height={22} />
+                </div>
+              )}
               <div>
                 <div contentEditable suppressContentEditableWarning
                   style={{ color: 'white', fontWeight: 800, fontSize: '9pt', outline: 'none', cursor: 'text' }}

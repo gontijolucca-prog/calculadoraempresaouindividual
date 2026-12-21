@@ -38,7 +38,25 @@ export interface GabineteMeta {
 
 const FORCE_SELECTOR_KEY = 'gabinete:forceSelector';
 const ACTIVE_KEY = 'gabinete:activeId';
+const NOME_CACHE_KEY = 'gabinete:nome:';
 let activeGabineteRuntime: string | null = null;
+
+/** Cache local do nome do gabinete: os documentos gerados antes de as
+ *  Definições do Escritório terem nome usam este nome como marca. */
+export function guardarNomeGabineteCache(id: string | null | undefined, nome: string | null | undefined): void {
+  const n = String(nome || '').trim();
+  if (!id || !n) return;
+  saveToStorage(`${NOME_CACHE_KEY}${id}`, n);
+}
+
+/** Nome do gabinete ativo em cache local (vazio se ainda não conhecido). */
+export function nomeGabineteEmCache(id?: string | null): string {
+  try {
+    const gid = id || getActiveGabineteId();
+    if (!gid) return '';
+    return String(loadFromStorage<string>(`${NOME_CACHE_KEY}${gid}`, '') || '').trim();
+  } catch { return ''; }
+}
 function perUidKey(uid: string) { return `gabinete:activeId:${uid}`; }
 
 export function getActiveGabineteId(): string | null {
@@ -131,13 +149,17 @@ export async function ensureDefaultGabinete(): Promise<string | null> {
   const ref = doc(db, 'gabinetes', uid);
   const snap = await getDoc(ref).catch(() => null);
   if (snap && snap.exists()) {
+    guardarNomeGabineteCache(uid, (snap.data() as GabineteMeta | undefined)?.nome);
     return uid;
   }
   // Se já tem algum gabinete como membro, não criar default
   try {
     const q = query(collection(db, 'gabinetes'), where('memberUids', 'array-contains', uid));
     const s = await getDocs(q).catch(() => null);
-    if (s && !s.empty) return s.docs[0].id;
+    if (s && !s.empty) {
+      guardarNomeGabineteCache(s.docs[0].id, (s.docs[0].data() as GabineteMeta | undefined)?.nome);
+      return s.docs[0].id;
+    }
   } catch {}
   // Criar default com id = uid (preserva path legado gabinete/{uid})
   const nome = u.displayName ? `Gabinete de ${u.displayName}` : email ? `Gabinete de ${email.split('@')[0]}` : 'Meu Gabinete';
@@ -153,6 +175,7 @@ export async function ensureDefaultGabinete(): Promise<string | null> {
     members: { [uid]: { role: 'admin', addedAt: now, email } },
   };
   await setDoc(ref, payload as any);
+  guardarNomeGabineteCache(uid, nome);
   return uid;
 }
 
@@ -179,6 +202,7 @@ export async function createGabinete(nome: string, nif?: string): Promise<string
   const nifTrim = nif?.trim();
   if (nifTrim) payload.nif = nifTrim;
   await setDoc(doc(db, 'gabinetes', id), payload as any);
+  guardarNomeGabineteCache(id, payload.nome);
   return id;
 }
 
@@ -192,7 +216,11 @@ export async function listMyGabinetes(): Promise<{ meus: GabineteMeta[]; erro?: 
   try {
     const q1 = query(collection(db, 'gabinetes'), where('memberUids', 'array-contains', uid));
     const s1 = await getDocs(q1);
-    meus = s1.docs.map(d => ({ ...(d.data() as GabineteMeta), id: d.id }));
+    meus = s1.docs.map(d => {
+      const meta = { ...(d.data() as GabineteMeta), id: d.id };
+      guardarNomeGabineteCache(d.id, meta.nome);
+      return meta;
+    });
   } catch (e) {
     erro = true;
     console.warn('[gabinetes] list membros falhou', e);
@@ -265,6 +293,7 @@ export async function getGabineteMeta(id: string, opts?: { force?: boolean }): P
   if (!snap || !snap.exists()) { metaCache.set(id, { at: Date.now(), meta: null }); return null; }
   const meta = snap.data() as GabineteMeta;
   metaCache.set(id, { at: Date.now(), meta });
+  guardarNomeGabineteCache(id, meta.nome);
   // Mantém a matriz de permissões a par dos cargos personalizados deste gabinete.
   try {
     const { setCustomRolesCache } = await import('./permissions');

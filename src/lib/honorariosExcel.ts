@@ -9,6 +9,7 @@
  */
 import { zipSync, strToU8 } from 'fflate';
 import { defaultHonorariosConfig, type HonorariosConfig, calcularProposta, type PropostaItem } from './honorarios';
+import { nomeMarcaDocumento } from './marcaDocumento';
 import type { ClientProfile } from '../ClientProfile';
 
 const escXml = (s: string) =>
@@ -161,12 +162,17 @@ function propostaItems(c: HonorariosConfig, tipo: string): PropostaItem[] {
  * Gera os bytes do .xlsx. `config` opcional — usa default quando não houver
  * configuração guardada (ou num contexto sem storage).
  */
-export function buildHonorariosXlsx(config: HonorariosConfig = defaultHonorariosConfig, corPrimaria?: string): Uint8Array {
+export function buildHonorariosXlsx(
+  config: HonorariosConfig = defaultHonorariosConfig,
+  corPrimaria?: string,
+  nomeEscritorio?: string,
+): Uint8Array {
   const eur = (n: number) => new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2 }).format(n);
+  const marca = String(nomeEscritorio || '').trim();
 
   // ── Folha 1 — Tabela de honorários ──
   const sheet1: (string | number)[][] = [];
-  sheet1.push(['TABELA DE HONORÁRIOS — Estudo 360']);
+  sheet1.push([marca ? `TABELA DE HONORÁRIOS — ${marca}` : 'TABELA DE HONORÁRIOS']);
   sheet1.push(['Configuração atual do escritório']);
   sheet1.push([]);
   sheet1.push(['Tipo de entidade', 'Mensalidade base (€/mês)']);
@@ -192,7 +198,7 @@ export function buildHonorariosXlsx(config: HonorariosConfig = defaultHonorarios
 
   // ── Folha 2 — Exemplos por tipo de entidade ──
   const sheet2: (string | number)[][] = [];
-  sheet2.push(['EXEMPLOS DE PROPOSTA — Estudo 360']);
+  sheet2.push([marca ? `EXEMPLOS DE PROPOSTA — ${marca}` : 'EXEMPLOS DE PROPOSTA']);
   sheet2.push(['Cálculo mensal sem IVA por tipo de entidade (perfil de exemplo)']);
   sheet2.push([]);
   const tipos = ['eni', 'unipessoal', 'socio_unico', 'lda', 'sa'] as const;
@@ -217,11 +223,14 @@ export function buildHonorariosXlsx(config: HonorariosConfig = defaultHonorarios
  *  Import dinâmico: mantém este módulo leve/testável em Node. */
 export async function downloadHonorariosExcel(config: HonorariosConfig = defaultHonorariosConfig): Promise<void> {
   let cor = '#0677FF';
+  let nome = '';
   try {
     const { loadOfficeSettings } = await import('./officeSettings');
-    cor = loadOfficeSettings().corPrimaria || cor;
+    const office = loadOfficeSettings();
+    cor = office.corPrimaria || cor;
+    nome = nomeMarcaDocumento(office);
   } catch { /* sem definições: cor base */ }
-  const bytes = buildHonorariosXlsx(config, cor);
+  const bytes = buildHonorariosXlsx(config, cor, nome);
   const blob = new Blob([bytes as unknown as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
