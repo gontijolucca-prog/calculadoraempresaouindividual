@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { X, RefreshCw, Inbox, Eye, CheckCircle2, Cloud, HardDrive, Bug } from 'lucide-react';
+import { X, RefreshCw, Inbox, Eye, CheckCircle2, Cloud, HardDrive, Bug, Trash2, AlertTriangle, Loader2 } from 'lucide-react';
 import { collection, getDocs, query, orderBy, limit, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { listSuggestions, setSuggestionStatus, type Suggestion } from './suggestions';
+import { listSuggestions, setSuggestionStatus, deleteSuggestion, type Suggestion } from './suggestions';
 
 // Vista de administração ESCONDIDA das sugestões do AI Contabilista.
 // Acede-se via #ai-sugestoes no URL (ex.: estudo360.pt/#ai-sugestoes). Não está
@@ -31,6 +31,9 @@ export default function SuggestionsAdmin() {
   const [loading, setLoading] = useState(false);
   const [filtro, setFiltro] = useState<'todos' | 'problema' | 'sugestao'>('todos');
   const [erros, setErros] = useState<ErroRegisto[] | null>(null);
+  const [paraApagar, setParaApagar] = useState<Suggestion | null>(null);
+  const [aApagar, setAApagar] = useState(false);
+  const [erroApagar, setErroApagar] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -68,6 +71,15 @@ export default function SuggestionsAdmin() {
     return () => window.removeEventListener('hashchange', onHash);
   }, [refresh]);
 
+  useEffect(() => {
+    if (!paraApagar) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !aApagar) { setParaApagar(null); setErroApagar(null); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [paraApagar, aApagar]);
+
   if (!active) return null;
 
   const close = () => { history.replaceState(null, '', location.pathname + location.search); setActive(false); };
@@ -78,6 +90,21 @@ export default function SuggestionsAdmin() {
     setItems((prev) => prev.map((x) => (x.id === s.id ? { ...x, status: next } : x)));
     const ok = await setSuggestionStatus(s.id, next);
     if (!ok) setItems((prev) => prev.map((x) => (x.id === s.id ? { ...x, status: s.status } : x)));
+  };
+
+  const confirmarApagar = async () => {
+    const alvo = paraApagar;
+    if (!alvo?.id || aApagar) return;
+    setAApagar(true);
+    setErroApagar(null);
+    const ok = await deleteSuggestion(alvo.id);
+    if (ok) {
+      setItems((prev) => prev.filter((x) => x.id !== alvo.id));
+      setParaApagar(null);
+    } else {
+      setErroApagar('Não foi possível apagar o ticket. Confirme se tem sessão de administração e tente novamente.');
+    }
+    setAApagar(false);
   };
 
   // Erro já resolvido: marca feito (persistido) e esbate o cartão.
@@ -197,12 +224,21 @@ export default function SuggestionsAdmin() {
                     </div>
                   </div>
                   {s.id && (
-                    <button type="button" onClick={() => cycle(s)}
-                      title="Alternar estado"
-                      className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] text-[12px] font-[700] text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] transition-colors">
-                      {s.status === 'novo' ? <Eye className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-                      {s.status === 'novo' ? 'Marcar visto' : s.status === 'visto' ? 'Marcar feito' : 'Reabrir'}
-                    </button>
+                    <div className="shrink-0 flex items-center gap-1.5">
+                      <button type="button" onClick={() => cycle(s)}
+                        title="Alternar estado"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] text-[12px] font-[700] text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] transition-colors">
+                        {s.status === 'novo' ? <Eye className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                        {s.status === 'novo' ? 'Marcar visto' : s.status === 'visto' ? 'Marcar feito' : 'Reabrir'}
+                      </button>
+                      <button type="button"
+                        onClick={() => { setErroApagar(null); setParaApagar(s); }}
+                        aria-label={`Apagar ticket: ${s.title}`}
+                        title="Apagar permanentemente"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[9px] text-[12px] font-[700] text-red-600 bg-white border border-red-200 hover:bg-red-50 transition-colors">
+                        <Trash2 className="w-3.5 h-3.5" /> Apagar
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>
@@ -254,6 +290,45 @@ export default function SuggestionsAdmin() {
           </div>
         </div>
       </div>
+
+      {paraApagar && (
+        <div className="fixed inset-0 z-[300] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="apagar-ticket-titulo">
+          <button type="button" aria-label="Cancelar" onClick={() => { if (!aApagar) { setParaApagar(null); setErroApagar(null); } }}
+            className="absolute inset-0 bg-black/50 backdrop-blur-sm cursor-default" />
+          <div className="relative w-full max-w-md rounded-[18px] bg-white shadow-2xl p-5">
+            <div className="flex items-start gap-3">
+              <span className="w-9 h-9 rounded-full bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-4.5 h-4.5" style={{ width: 18, height: 18 }} strokeWidth={2.4} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h3 id="apagar-ticket-titulo" className="text-[16px] font-[800] text-[#0F172A] leading-snug">Apagar ticket permanentemente?</h3>
+                <p className="text-[12.5px] font-[500] text-[#64748B] leading-relaxed mt-1">
+                  O ticket abaixo (incluindo anexos) é removido de vez. Esta ação não pode ser desfeita.
+                </p>
+                <p className="mt-2 rounded-[10px] bg-slate-50 border border-slate-200 px-3 py-2 text-[12.5px] font-[700] text-[#0F172A] break-words">
+                  {paraApagar.title || '(sem título)'}
+                </p>
+                {erroApagar && (
+                  <p role="alert" className="mt-2 rounded-[10px] bg-red-50 border border-red-200 px-3 py-2 text-[12px] font-[600] text-red-700">
+                    {erroApagar}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 mt-4">
+              <button type="button" disabled={aApagar} onClick={() => { setParaApagar(null); setErroApagar(null); }}
+                className="px-3.5 py-2 rounded-[10px] border border-slate-200 bg-white text-[12.5px] font-[700] text-[#334155] hover:bg-slate-50 disabled:opacity-50">
+                Cancelar
+              </button>
+              <button type="button" disabled={aApagar} onClick={() => { void confirmarApagar(); }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-red-600 text-white text-[12.5px] font-[800] hover:bg-red-700 disabled:opacity-60">
+                {aApagar ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                {aApagar ? 'A apagar…' : 'Apagar permanentemente'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

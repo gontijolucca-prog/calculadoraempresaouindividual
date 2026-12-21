@@ -322,13 +322,14 @@ service cloud.firestore {
     }
 
     match /ai_suggestions/{docId} {
-      // Feedback interno do bot: o admin lê tudo e muda estados; cada
-      // utilizador lê só os SEUS pedidos (uid) para ver o estado (novo/visto/feito).
+      // Feedback interno do bot: o admin lê tudo, muda estados e pode apagar
+      // permanentemente; cada utilizador lê só os SEUS pedidos (uid) para ver
+      // o estado (novo/visto/feito).
       allow read: if isAppAdmin()
         || (request.auth != null && resource.data.get('uid', '') == request.auth.uid);
       allow create: if request.auth != null && isValidSuggestion(request.resource.data);
       allow update: if isAppAdmin() && isSuggestionStatusOnly(resource.data, request.resource.data);
-      allow delete: if false;
+      allow delete: if isAppAdmin();
     }
 
     // Erros recolhidos pelo cliente: a escrita é só pela conta de serviço

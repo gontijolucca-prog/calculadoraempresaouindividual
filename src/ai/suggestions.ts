@@ -5,7 +5,7 @@
 // publicadas, ou offline), guarda em fila no localStorage — nada se perde.
 
 import {
-  collection, addDoc, getDocs, query, where, orderBy, limit, doc, updateDoc,
+  collection, addDoc, getDocs, query, where, orderBy, limit, doc, updateDoc, deleteDoc,
 } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
 
@@ -224,6 +224,16 @@ export async function listSuggestions(): Promise<{ items: Suggestion[]; cloudOk:
 export async function setSuggestionStatus(id: string, status: Suggestion['status']): Promise<boolean> {
   try {
     await updateDoc(doc(db, 'ai_suggestions', id), { status });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Apaga permanentemente um ticket/sugestão da cloud (só admin — regras). */
+export async function deleteSuggestion(id: string): Promise<boolean> {
+  try {
+    await deleteDoc(doc(db, 'ai_suggestions', id));
     return true;
   } catch {
     return false;

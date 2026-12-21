@@ -39,6 +39,23 @@ export interface VersaoNovidades {
 
 export const NOVIDADES: VersaoNovidades[] = [
   {
+    id: '2026-12-21-apagar-tickets',
+    data: '2026-12-21',
+    titulo: 'Apagar tickets permanentemente',
+    resumo:
+      'A página de tickets passa a deixar apagar um ticket de vez, com confirmação antes de remover.',
+    itens: [
+      {
+        titulo: 'Apagar tickets na página de administração',
+        antes:
+          'Na página de tickets só era possível mudar o estado (novo, visto ou feito); não havia forma de apagar um ticket pela app.',
+        agora:
+          'Cada ticket tem um botão “Apagar”. Pede confirmação e remove o ticket e os anexos de vez; só contas de administração podem apagar.',
+        tipo: 'nova',
+      },
+    ],
+  },
+  {
     id: '2026-12-21-importar-clientes-api',
     data: '2026-12-21',
     titulo: 'Importar clientes: um botão, APIs e tutoriais',
