@@ -197,18 +197,55 @@ describe('importação de clientes — utilidades', () => {
     assert.equal(JSON.parse(JSON.stringify(r)).software, 'phc');
   });
 
-  it('o modal de importação de ficheiro renderiza o ecrã inicial', async () => {
+  it('o modal unificado de importação renderiza a escolha de software', async () => {
     const React = await import('react');
     const { renderToStaticMarkup } = await import('react-dom/server');
-    const { default: Modal } = await import('../components/ImportarFicheiroClientesModal');
+    const { default: Modal } = await import('../components/ImportarClientesModal');
     const html = renderToStaticMarkup(React.createElement(Modal, {
       onClose: () => {},
       onImport: () => 0,
       existingNifs: new Set<string>(),
     }));
-    assert.ok(html.includes('Importar de outro software'));
-    assert.ok(html.includes('Arraste o ficheiro de clientes'));
+    assert.ok(html.includes('Importar clientes'));
+    assert.ok(html.includes('TOConline'));
+    assert.ok(html.includes('Moloni ON'));
+    assert.ok(html.includes('InvoiceXpress'));
+    assert.ok(html.includes('Vendus'));
     assert.ok(html.includes('Primavera'));
-    assert.ok(html.includes('Excel (.xlsx)'));
+    assert.ok(html.includes('Sage'));
+    assert.ok(html.includes('PHC'));
+    assert.ok(html.includes('API + ficheiro'));
+    assert.ok(html.includes('Ficheiro'));
+  });
+
+  it('o modal unificado abre no TOConline com tutorial e campos da API', async () => {
+    const React = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { default: Modal } = await import('../components/ImportarClientesModal');
+    const html = renderToStaticMarkup(React.createElement(Modal, {
+      onClose: () => {},
+      onImport: () => 0,
+      existingNifs: new Set<string>(),
+      initialFonte: 'toconline',
+    }));
+    assert.ok(html.includes('Importar do TOConline'));
+    assert.ok(html.includes('Ligação direta (API)'));
+    assert.ok(html.includes('Ficheiro CSV/Excel'));
+    assert.ok(html.includes('Empresa › Configurações › Dados API'));
+  });
+
+  it('o modal unificado abre no Primavera com o tutorial de exportação', async () => {
+    const React = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { default: Modal } = await import('../components/ImportarClientesModal');
+    const html = renderToStaticMarkup(React.createElement(Modal, {
+      onClose: () => {},
+      onImport: () => 0,
+      existingNifs: new Set<string>(),
+      initialFonte: 'primavera',
+    }));
+    assert.ok(html.includes('Importar do Primavera'));
+    assert.ok(html.includes('Vendas › Clientes'));
+    assert.ok(html.includes('Arraste o ficheiro de clientes'));
   });
 });

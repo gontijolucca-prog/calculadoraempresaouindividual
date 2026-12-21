@@ -1,11 +1,12 @@
 # Importar empresas/clientes do TOConline
 
 ## O que já existe
-- Botão **TOConline** na Lista de Empresas → modal de importação.
+- Botão único **Importar clientes** na Lista de Empresas → escolher **TOConline** → separador **Ligação direta (API)** (ou **Ficheiro CSV/Excel**).
 - OAuth 2.0 (authorization code) feito no browser; o segredo nunca vai para o Firestore.
 - Proxy `/api/toconline` no servidor: troca o código por token, renova e pagina os clientes (100/página).
 - Pré-visualização com marcação dos que já existem (por NIF) e importação em lote.
 - Credenciais ficam só no `localStorage` deste gabinete.
+- Guia dos restantes softwares (Moloni ON, Moloni clássico, InvoiceXpress, Vendus, Primavera, Sage, PHC) em `docs/IMPORTAR-CLIENTES.md`.
 
 ## O que a documentação diz (autenticação detalhada)
 - O endereço de retorno vem **pré-fixado** pela TOConline: `https://oauth.pstmn.io/v1/callback`.

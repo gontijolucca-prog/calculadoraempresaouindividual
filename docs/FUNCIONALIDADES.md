@@ -85,7 +85,7 @@ gabinete usam username+password e são repostos pelo dono em Equipa.
 | G3 | Timeout/fallback | 20 s por provider; nunca fica pendurado | ✅ |
 | G4 | Ações/sugestões | Navegar, abrir simulador, sugerir melhoria | ⚠️ |
 | G5 | Guias | "Aprender esta página" abre o guia (também por evento) | ✅ |
-| G6 | Importar TOConline | Ligar → filtrar → selecionar → importar; **certificado campo a campo** (24 campos × 5 clientes, 5/5 iguais, incluindo o registo completo guardado; emails, moradas extra, isenção e prazo incluídos; só entram os selecionados) | ✅ |
+| G6 | Importar clientes (API ou ficheiro) | Um só botão “Importar clientes”: ligação direta por API ao TOConline (certificado campo a campo: 24 campos × 5 clientes, 5/5 iguais), Moloni ON, Moloni clássico, InvoiceXpress e Vendus — cada um com tutorial próprio — ou ficheiro CSV/Excel (Primavera, Sage, PHC, etc.) com mapeamento ajustável, dedupe por NIF/nome e pré-visualização; credenciais isoladas por gabinete; **TOConline ao vivo**, restantes APIs com testes automáticos (ver `docs/IMPORTAR-CLIENTES.md`) | ✅ |
 
 ## H. Transversal
 | # | Funcionalidade | Como deve funcionar | Estado |

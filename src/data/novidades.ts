@@ -39,6 +39,39 @@ export interface VersaoNovidades {
 
 export const NOVIDADES: VersaoNovidades[] = [
   {
+    id: '2026-12-21-importar-clientes-api',
+    data: '2026-12-21',
+    titulo: 'Importar clientes: um botão, APIs e tutoriais',
+    resumo:
+      'A importação de clientes passa a ter um só botão, com ligação direta por API a mais softwares e um tutorial específico para cada um.',
+    itens: [
+      {
+        titulo: 'Um só botão para importar clientes',
+        antes:
+          'A Lista de Empresas tinha dois botões separados: “Importar TOConline” e “Importar de outro software”.',
+        agora:
+          'Há um só botão “Importar clientes”. Dentro dele escolhe o software e o método: ligação direta pela API ou ficheiro CSV/Excel.',
+        tipo: 'melhoria',
+      },
+      {
+        titulo: 'Ligação direta a Moloni, InvoiceXpress e Vendus',
+        antes:
+          'Só o TOConline é que ligava pela API; os outros softwares entravam apenas por ficheiro CSV ou Excel.',
+        agora:
+          'Além do TOConline, pode ligar pela API ao Moloni ON, Moloni clássico, InvoiceXpress e Vendus. As credenciais ficam guardadas só neste computador, ligadas ao gabinete.',
+        tipo: 'nova',
+      },
+      {
+        titulo: 'Tutorial próprio para cada software',
+        antes:
+          'O ecrã de importação dava uma indicação genérica e cada pessoa tinha de descobrir onde estava a chave ou a exportação.',
+        agora:
+          'Cada software mostra os passos certos: onde encontrar a chave/API (ex.: Conta → API no Moloni ON e no InvoiceXpress; Definições → Acessos → API no Vendus) ou como exportar clientes no Primavera, Sage e PHC.',
+        tipo: 'nova',
+      },
+    ],
+  },
+  {
     id: '2026-12-18-feedback-tutoriais',
     data: '2026-12-18',
     titulo: 'A tua opinião conta — e aprendes a app inteira',

@@ -1101,10 +1101,10 @@ function AppContent() {
 
   // "Inserir à mão": NÃO cria já a empresa. Abre um rascunho limpo no modo
   // "Novo Cliente" para o utilizador preencher; só entra na lista ao "Guardar".
-  // Importação de clientes (TOConline por API ou ficheiro de outro software):
+  // Importação de clientes (API ou ficheiro):
   // cria registos e não descarta clientes sem NIF (ficam com NIF vazio; o
   // utilizador completa depois na ficha). Deduplica por NIF e, sem NIF, por nome.
-  const handleImportTOCOnline = (drafts: import('./lib/toconline').TocCustomerDraft[]) => {
+  const handleImportClientes = (drafts: import('./lib/toconline').TocCustomerDraft[]) => {
     const existentes = new Set(listEmpresas().map(e => nifAgrupavel(e.nif) ?? '').filter(Boolean));
     const nomes = new Set(listEmpresas().map(e => normalizarNome(e.nome)).filter(Boolean));
     const now = Date.now();
@@ -1840,7 +1840,7 @@ function AppContent() {
             }}
             onDeleteEmpresa={handleDeleteEmpresa}
             canDelete={can(gabRole, 'apagar') || can(gabRole, 'purgar')}
-            onImportTOCOnline={handleImportTOCOnline}
+            onImportClientes={handleImportClientes}
             onImportSAFTLote={handleImportSAFTLote}
             onAfterMerge={() => {
               const id = getCurrentEmpresaId();

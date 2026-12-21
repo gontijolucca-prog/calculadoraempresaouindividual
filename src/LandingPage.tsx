@@ -305,7 +305,7 @@ export default function LandingPage({ onEnter, onCreateAccount }: Props) {
           <div className="lp-grid lp-grid2" style={{ gridTemplateColumns: '1fr 1fr', marginTop: 26 }}>
             {[
               ['Importar SAF-T', 'Lê o ficheiro do cliente e preenche perfil, contabilidade e simuladores.'],
-              ['Importar do TOConline', 'Com conta TOConline, a lista de empresas entra com um clique — sem duplicar NIF.'],
+              ['Importar clientes', 'Ligação pela API ao TOConline, Moloni, InvoiceXpress e Vendus — ou CSV/Excel de Primavera, Sage e PHC. Sem duplicar NIF.'],
               ['Assistente contabilístico', 'Responde em segundos e sem os nomes dos clientes: só sabe quantos são.'],
               ['Base legal', 'Cada simulação mostra o artigo e o pressuposto que usou.'],
             ].map(([t, d]) => (

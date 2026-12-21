@@ -68,7 +68,7 @@ export const ARVORE: Record<string, NoAjuda> = {
       { rotulo: 'Abrir ou trocar de cliente', proximo: 'empresa-abrir' },
       { rotulo: 'Menu rápido do cliente ativo', proximo: 'empresa-hub' },
       { rotulo: 'Editar o perfil de um cliente', proximo: 'empresa-editar' },
-      { rotulo: 'Importar clientes (TOConline ou outro software)', proximo: 'empresa-toc' },
+      { rotulo: 'Importar clientes (API ou ficheiro)', proximo: 'empresa-toc' },
       { rotulo: 'Limpar empresas duplicadas', proximo: 'empresa-duplicadas' },
       { rotulo: 'Eliminar um cliente', proximo: 'empresa-apagar' },
     ],
@@ -94,7 +94,7 @@ export const ARVORE: Record<string, NoAjuda> = {
   },
   'empresa-toc': {
     id: 'empresa-toc',
-    texto: 'A Lista de Empresas tem “Importar TOConline” (liga a conta e traz os clientes da API, ou usa um ficheiro CSV/Excel exportado de lá) e “Importar de outro software” (Primavera, Sage, PHC, Moloni, InvoiceXpress, Vendus, CSV genérico). Sem repetir clientes já existentes por NIF; os clientes sem NIF entram pelo nome e o NIF pode ser completado na ficha.',
+    texto: 'A Lista de Empresas tem um só botão “Importar clientes”. Escolha o software: TOConline, Moloni ON, Moloni clássico, InvoiceXpress ou Vendus ligam-se pela API com o tutorial de credenciais de cada um; Primavera, Sage e PHC importam por ficheiro CSV/Excel com o passo a passo de exportação. Sem repetir clientes já existentes por NIF; os clientes sem NIF entram pelo nome e o NIF pode ser completado na ficha.',
     destino: { view: 'empresas', guia: 'empresas' },
   },
   'empresa-duplicadas': {
