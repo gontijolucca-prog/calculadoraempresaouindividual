@@ -197,7 +197,7 @@ export function SimulatorPrintButton({ compact = false }: { compact?: boolean })
       cliente: profile.nomeCliente?.trim() || 'Por preencher',
       nif: profile.nif?.trim() || 'Por preencher',
       escritorio: { nome: office.nome, corPrimaria: office.corPrimaria, logoDataUrl: office.logoDataUrl },
-      nomeFicheiro: `Estudo360_${txt}_${profile.nomeCliente || ''}`,
+      nomeFicheiro: `Simulacao_${txt}_${profile.nomeCliente || ''}`,
     });
     const inputs = [...detailSimulacao(v, ctx.state), ...extraInputs(v, ctx.state)];
     const results = [...resultSimulacao(v, ctx.state, profile), ...extraResults(v, ctx.state, profile)];

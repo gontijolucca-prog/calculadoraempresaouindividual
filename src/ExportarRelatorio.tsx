@@ -9,6 +9,7 @@ import { parseSAFT } from './lib/saft';
 import { toast } from './lib/toast';
 import { loadFromStorage, saveToStorage } from './lib/storage';
 import { officeSettingsAreComplete, type OfficeSettings } from './lib/officeSettings';
+import { nomeMarcaDocumento } from './lib/marcaDocumento';
 import type { HonorariosConfig } from './lib/honorarios';
 import {
   DOC_TYPES, downloadAsWord, makeEditableHtml, serializeEditedDoc, fillStatusFor, hasPrevisãoData,
@@ -497,7 +498,7 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
     setPrintingPkg(true);
     printViaPaged(root, {
       title: docLabel,
-      footerLeft: office.nome || office.contabilistaResponsavel || '',
+      footerLeft: nomeMarcaDocumento(office),
       footerRight: '',
       onSettled: () => setPrintingPkg(false),
     });

@@ -3,7 +3,7 @@
 // Regra que este ficheiro protege: a Ata é assinada por clientes reais e não
 // pode afirmar factos que a app não tem (presenças, unanimidade, votação).
 // Se voltar a afirmar, o teste falha.
-import { buildActaAG } from './wordDocs';
+import { buildActaAG, buildDeclaracaoResponsabilidade } from './wordDocs';
 import type { EmpresaRecord } from './empresas';
 import type { OfficeSettings } from './officeSettings';
 
@@ -57,6 +57,14 @@ naoContem('com sócios', cheia, 'todos os Sócios presentes');
 
 // ── Ata continua a ser um documento com assinaturas
 ok('tem bloco de assinaturas', cheia.includes('_______________________________'));
+
+// ── Marca do escritório no topo (logo ou, sem logo, o nome) — nunca "Estudo 360"
+const corpoAta = cheia.split('<body>')[1] || '';
+ok('Ata: nome do escritório no topo', corpoAta.slice(0, 500).includes('Gabinete Teste'));
+const declaracao = buildDeclaracaoResponsabilidade(semSocios, escritorio);
+const corpoDecl = declaracao.split('<body>')[1] || '';
+ok('Declaração: nome do escritório no topo', corpoDecl.slice(0, 500).includes('Gabinete Teste'));
+ok('sem marca genérica Estudo 360', !vazia.includes('Estudo 360') && !cheia.includes('Estudo 360') && !declaracao.includes('Estudo 360'));
 
 if (fails) { console.error(`\n${fails} falha(s)`); process.exit(1); }
 console.log('\nTodos os testes da Ata passaram.');

@@ -225,6 +225,15 @@ function wordShell(title: string, body: string): string {
 </html>`;
 }
 
+/** Marca do escritório no topo de documentos sem cabeçalho de cliente (Ata,
+ *  Declaração): logo quando existe; sem logo, o nome do escritório. */
+function marcaEscritorio(c: Ctx): string {
+  const logo = c.office.logoDataUrl?.startsWith('data:image')
+    ? `<img src="${c.office.logoDataUrl}" alt="" style="display:block;max-height:16mm;max-width:52mm;object-fit:contain;margin-bottom:3pt" />`
+    : '';
+  return `<div style="margin:0 0 7pt">${logo}<b style="color:${C.dark};font-size:9.5pt">${esc(nomeMarcaDocumento(c.office))}</b></div>`;
+}
+
 function cabecalho(c: Ctx, titulo: string, emEuros = true): string {
   // `titulo` é um literal de confiança com entidades HTML (ç, ã…) — NÃO escapar,
   // senão o & das entidades fica duplamente escapado. O nome da empresa (dados do
@@ -635,7 +644,8 @@ export function buildDeclaracaoResponsabilidade(emp: EmpresaRecord, office: Offi
   const entidade = c.nome ? esc(c.nome) : FILL;
   const nif = c.nif ? esc(c.nif) : FILL;
   const local = c.localEscritorio ? esc(c.localEscritorio) : FILL;
-  const body = `<p style="text-align:right;color:${C.medium};font-size:8.5pt">(PROPOSTA)</p>
+  const body = `${marcaEscritorio(c)}
+<p style="text-align:right;color:${C.medium};font-size:8.5pt">(PROPOSTA)</p>
 <h1 class="title" style="text-align:center;border:0;color:${C.dark}">DECLARA&Ccedil;&Atilde;O DE RESPONSABILIDADE FINAL DE EXERC&Iacute;CIO</h1>
 <p>Nos termos do disposto no n.&ordm; 6 do Artigo 12.&ordm; do C&oacute;digo Deontol&oacute;gico dos Contabilistas Certificados, emite-se a presente declara&ccedil;&atilde;o a pedido do contabilista certificado ${nomeCC}, c&eacute;dula profissional n.&ordm; ${cedula}, a quem compete planificar, organizar, coordenar a execu&ccedil;&atilde;o da contabilidade e assumir a responsabilidade pela regularidade t&eacute;cnica, nas &aacute;reas contabil&iacute;stica e fiscal de ${entidade} (entidade), NIF/NIPC ${nif}, do exerc&iacute;cio fiscal de ${c.ano}.</p>
 <p>Para o efeito, declara-se como &eacute; nosso dever que:</p>
@@ -679,7 +689,8 @@ export function buildActaAG(emp: EmpresaRecord, office: OfficeSettings): string 
   const linhasSocios = socios.length
     ? socios.map(s => `<li>${s.nome?.trim() ? esc(s.nome) : FILL}; titular de quota social com valor nominal de ${quota(s.percentagem)}${s.percentagem ? ` (${fmt(s.percentagem)}% do capital)` : ''}.</li>`).join('')
     : `<li>${FILL}; titular de quota social com valor nominal de ${DASH}.</li>`;
-  const body = `<h1 class="title" style="text-align:center;border:0;color:${C.dark}">ATA N.&ordm; ${FILL}</h1>
+  const body = `${marcaEscritorio(c)}
+<h1 class="title" style="text-align:center;border:0;color:${C.dark}">ATA N.&ordm; ${FILL}</h1>
 <p>Reuni&atilde;o da Assembleia Geral de S&oacute;cios de <strong>${esc(c.nome)}</strong>${c.nif ? `, NIF ${esc(c.nif)}` : ''}, nos termos previstos no artigo 54.&ordm; do C&oacute;digo das Sociedades Comerciais (CSC).</p>
 <p>Data e hora da realiza&ccedil;&atilde;o da AG de s&oacute;cios: ${dataAG}, pelas ${FILL}.<br>
 Local da realiza&ccedil;&atilde;o da AG de s&oacute;cios: ${c.localEscritorio ? esc(c.localEscritorio) + ' &mdash; ' : ''}Sede Social da Entidade.</p>

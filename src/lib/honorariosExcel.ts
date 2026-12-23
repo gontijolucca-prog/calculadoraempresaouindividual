@@ -235,7 +235,7 @@ export async function downloadHonorariosExcel(config: HonorariosConfig = default
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'tabela-honorarios-estudo360.xlsx';
+  a.download = 'tabela-honorarios.xlsx';
   document.body.appendChild(a);
   a.click();
   a.remove();

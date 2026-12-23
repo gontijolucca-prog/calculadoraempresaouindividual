@@ -657,7 +657,7 @@ export default function ClientProfile({
     }
 
     // ── GRAVAR ───────────────────────────────────────────────────────────────
-    const filename = `Estudo360_${profile.nomeCliente || 'Simulacao'}_${today.getFullYear()}.pdf`;
+    const filename = `Ficha_${profile.nomeCliente || 'Simulacao'}_${today.getFullYear()}.pdf`;
     if (doc.getNumberOfPages() === 1 && officeBlockIncluded && y <= ph - 14) {
       doc.save(filename);
       return;

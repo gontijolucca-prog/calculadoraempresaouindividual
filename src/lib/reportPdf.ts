@@ -611,7 +611,7 @@ export class RelatorioPdf {
   }
 
   save(nome?: string): number {
-    const base = nome || this.opts.nomeFicheiro || `Estudo360-${this.opts.titulo}`;
+    const base = nome || this.opts.nomeFicheiro || this.opts.titulo || 'documento';
     const { doc, fator } = this.escolherParaUmaFolha();
     doc.save(`${slugFicheiro(base)}.pdf`);
     return fator;

@@ -235,7 +235,7 @@ export default function PropostaEditor({ deck: initial, office, honorarios, clie
         corPrimaria: office.corPrimaria,
         logoDataUrl: office.logoDataUrl,
       },
-      nomeFicheiro: `Proposta-${cliente?.nome || deck.clienteNome || 'Estudo360'}`,
+      nomeFicheiro: `Proposta-${cliente?.nome || deck.clienteNome || 'Cliente'}`,
     });
     pdf.seccao('Proposta em síntese').tabela(
       deck.cards.map((c, index) => ({
