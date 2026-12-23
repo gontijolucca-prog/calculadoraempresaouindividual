@@ -37,15 +37,17 @@ jobs:
 
       # Política de retenção/arquivo: cópias diárias (30 dias em artefactos) +
       # arquivo mensal cifrado numa release (mantido a longo prazo, >= 10 anos).
+      # Verifica se o mês já tem arquivo: se o run do dia 1 falhar/atrasar, o
+      # primeiro run bem-sucedido seguinte do mês cria o arquivo em falta.
       - name: Arquivo mensal cifrado (release)
-        if: github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$(date -u +%d)" = "01" ]; then
-            MES="$(date -u +%Y-%m)"
-            cp firestore-backup.enc "firestore-backup-${MES}.enc"
+          MES="$(date -u +%Y-%m)"
+          ARQ="firestore-backup-${MES}.enc"
+          if ! gh release view arquivo-backups --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "$ARQ"; then
+            cp firestore-backup.enc "$ARQ"
             gh release view arquivo-backups >/dev/null 2>&1 \
               || gh release create arquivo-backups --title "Arquivo de backups cifrados" --notes "Cópias diárias cifradas (AES-256-GCM) do Firestore. Política de retenção: docs/svat/MANUAL-UTILIZADOR.md."
-            gh release upload arquivo-backups "firestore-backup-${MES}.enc" --clobber
+            gh release upload arquivo-backups "$ARQ" --clobber
           fi

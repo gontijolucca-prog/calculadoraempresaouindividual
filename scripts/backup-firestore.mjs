@@ -147,8 +147,15 @@ async function dump(token) {
     }
   }
   async function descerSubcolecoesDoc(docPath) {
-    const collections = await listCollectionIds(token, docPath).catch(() => []);
+    // Sem esconder erros: se falhar a listagem de subcoleções de um documento
+    // que pode tê-las, o backup tem de falhar em vez de sair incompleto.
+    const collections = await listCollectionIds(token, docPath);
     for (const col of collections) await descerColecao(`${docPath}/${col}`);
+  }
+  async function descerEmpresasChunks(officeId) {
+    // `empresas/{officeId}/chunks` pode existir sem o documento pai
+    // `empresas/{officeId}` (apagado quando a carteira cresce acima do limite).
+    for (const doc of await listDocuments(token, `empresas/${officeId}/chunks`)) adicionar(doc);
   }
   async function descerGabinete(gid) {
     for (const col of COLECOES_GABINETE) {
@@ -178,10 +185,14 @@ async function dump(token) {
     const seg = path.split('/');
     if (seg[0] === 'gabinetes' && seg.length === 2) gids.add(seg[1]);
     if (seg[0] === 'gabinete' && seg.length === 2) gids.add(seg[1]);
+    if (seg[0] === 'empresas' && seg.length === 2) gids.add(seg[1]);
     const g = d.fields?.gabineteId?.stringValue || d.fields?.officeId?.stringValue;
     if (typeof g === 'string' && g) gids.add(g);
   }
-  for (const gid of gids) await descerGabinete(gid);
+  for (const gid of gids) {
+    await descerGabinete(gid);
+    await descerEmpresasChunks(gid);
+  }
   return acc;
 }
 

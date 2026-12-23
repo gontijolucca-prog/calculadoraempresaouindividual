@@ -41,7 +41,7 @@ describe('ciclo contabilístico completo — 2026 e 2027', () => {
       'IRC-EST26', 'ENC-81126', 'ENC-81226', 'ENC-81826']) {
       assert.ok(docs.has(d), `falta o documento ${d}`);
     }
-    for (const conta of ['2111', '711', '2433', '6224', '2431', '2211', '632', '635', '2312', '245', '242', '642', '438', '811', '8121', '818', '561']) {
+    for (const conta of ['2111', '721', '2433', '6224', '2431', '2211', '632', '635', '2312', '245', '242', '642', '438', '811', '8121', '818', '561']) {
       assert.ok(ls.some((l) => l.linhas.some((ln) => ln.contaId === conta)), `conta movimentada em falta: ${conta}`);
     }
   });
@@ -50,7 +50,7 @@ describe('ciclo contabilístico completo — 2026 e 2027', () => {
     const bal = calcularBalancete(ciclo.contab2026);
     assert.equal(bal.totais.movimentoDebito, bal.totais.movimentoCredito);
     const gm = (id: string) => bal.linhas.find((l) => l.contaId === id)!;
-    for (const id of ['6224', '632', '635', '642', '711', '811', '8121', '818', '2431', '2433', '2312', '245', '242', '2111', '2211']) {
+    for (const id of ['6224', '632', '635', '642', '721', '811', '8121', '818', '2431', '2433', '2312', '245', '242', '2111', '2211']) {
       assert.equal(gm(id).fechoDebito, 0, `${id} devia estar zerada (D)`);
       assert.equal(gm(id).fechoCredito, 0, `${id} devia estar zerada (C)`);
     }

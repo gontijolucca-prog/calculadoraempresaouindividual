@@ -112,7 +112,7 @@ export function construirCicloCompleto(): CicloCompleto {
     descricao: 'Prestação de serviços — fatura 1/2026',
     linhas: [
       linha('2111', 615_000, 0, 'Cliente — fatura 1/2026'),
-      linha('711', 0, 500_000, 'Vendas de serviços'),
+      linha('721', 0, 500_000, 'Prestações de serviços — serviço A'),
       linha('2433', 0, 115_000, 'IVA liquidado 23%'),
     ],
   });
@@ -231,7 +231,7 @@ export function construirCicloCompleto(): CicloCompleto {
     diarioId: 'G', dataDocumento: '2026-12-31', periodo: 13, tipo: 'A', docArquivo: 'ENC-REC26',
     descricao: 'Encerramento — contas de rendimentos',
     linhas: [
-      linha('711', 500_000, 0, 'Encerramento de vendas e prestações de serviços'),
+      linha('721', 500_000, 0, 'Encerramento de prestações de serviços'),
       linha('811', 0, 500_000, 'Resultado antes de impostos'),
     ],
   });
@@ -318,7 +318,7 @@ export function construirCicloCompleto(): CicloCompleto {
     descricao: 'Prestação de serviços — fatura 1/2027',
     linhas: [
       linha('2111', 246_000, 0, 'Cliente — fatura 1/2027'),
-      linha('711', 0, 200_000, 'Vendas de serviços'),
+      linha('721', 0, 200_000, 'Prestações de serviços — serviço A'),
       linha('2433', 0, 46_000, 'IVA liquidado 23%'),
     ],
   });

@@ -7,8 +7,10 @@
  * - Restaura TODOS os documentos para uma raiz temporária isolada
  *   (`_ensaio_restauro/{runId}/...`), em lotes atómicos, sem tocar nos dados
  *   reais; relê amostras e compara os campos; apaga tudo no fim.
+ * - Com ENSAIO_EMULADOR=1 (ou FIRESTORE_EMULATOR_HOST) usa o emulador local,
+ *   sem OAuth nem quota de produção.
  *
- * Requer BACKUP_KEY e FIREBASE_SERVICE_ACCOUNT_JSON.
+ * Requer BACKUP_KEY e, em produção, FIREBASE_SERVICE_ACCOUNT_JSON.
  * Uso: node scripts/ensaio-restauro.mjs <backup.enc>
  */
 import crypto from 'node:crypto';
@@ -76,9 +78,13 @@ if (problemas.length) {
   console.error('✗ Artefacto inválido: ' + [...new Set(problemas)].slice(0, 5).join('; '));
   process.exit(1);
 }
+if (!docs.length) {
+  console.error('✗ Backup sem documentos: ensaio recusado.');
+  process.exit(1);
+}
 console.log('✓ Artefacto decifrado, gzip/JSON legível e contagem/coleções íntegras.');
 
-// ── OAuth Google ────────────────────────────────────────────────────────────
+// ── OAuth Google (só produção) ──────────────────────────────────────────────
 const b64url = (input) => Buffer.from(input).toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
 async function accessToken() {
   const now = Math.floor(Date.now() / 1000);
@@ -129,13 +135,18 @@ async function commit(writes) {
 function nomeDoc(path) {
   return `projects/${project}/databases/(default)/documents/${RAIZ}/${path}`;
 }
+function caminhoDoc(doc) {
+  return String(doc.name).split('/documents/')[1];
+}
 
+let erroEnsaio = null;
+let limpezaOk = true;
 try {
   // ── Restaurar tudo para a raiz isolada (lotes de 400) ─────────────────────
   for (let i = 0; i < docs.length; i += 400) {
     const chunk = docs.slice(i, i + 400);
     const writes = chunk.map((d) => {
-      const path = String(d.name).split('/documents/')[1];
+      const path = caminhoDoc(d);
       escritos.push(path);
       return { update: { name: nomeDoc(path), fields: d.fields || {} } };
     });
@@ -143,13 +154,13 @@ try {
   }
   console.log(`✓ Restaurados ${escritos.length} documentos para ${RAIZ} (sem tocar nos dados reais).`);
 
-  // ── Reler amostras e comparar campos exatamente ───────────────────────────
+  // ── Reler amostras e comparar campos canonicamente ────────────────────────
   const amostra = [...docs.slice(0, 2), ...docs.slice(-2)];
   for (const d of docs.filter((x) => String(x.name).includes('/contabilidade/')).slice(0, 3)) amostra.push(d);
   const vistas = new Set();
   let amostrasOk = 0;
   for (const d of amostra) {
-    const path = String(d.name).split('/documents/')[1];
+    const path = caminhoDoc(d);
     if (vistas.has(path)) continue;
     vistas.add(path);
     const res = await fetch(`${BASE}/${RAIZ}/${path}`, { headers: { Authorization: `Bearer ${token}` } });
@@ -160,29 +171,53 @@ try {
       if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])]));
       return v;
     };
-    // A ordem das chaves no JSON do Firestore não é estável; comparar canónico.
     const igual = JSON.stringify(canon(lido.fields || {})) === JSON.stringify(canon(d.fields || {}));
     if (!igual) throw new Error(`campos diferentes após restauro: ${path}`);
     amostrasOk++;
   }
   console.log(`✓ ${amostrasOk} amostra(s) relida(s) do Firestore exatamente iguais às do backup.`);
+} catch (error) {
+  erroEnsaio = error;
+  console.error('✗ Ensaio falhou:', error?.message || String(error));
 } finally {
   // ── Apagar tudo o que o ensaio escreveu ───────────────────────────────────
   let apagados = 0;
+  let falhasLimpeza = 0;
   for (let i = 0; i < escritos.length; i += 400) {
     const chunk = escritos.slice(i, i + 400);
-    await commit(chunk.map((path) => ({ delete: nomeDoc(path) })))
-      .then(() => { apagados += chunk.length; })
-      .catch((e) => console.error('aviso: falha a limpar lote:', e.message));
+    const writes = chunk.map((path) => ({ delete: nomeDoc(path) }));
+    try {
+      await commit(writes);
+      apagados += chunk.length;
+    } catch (e1) {
+      try {
+        await commit(writes); // uma nova tentativa
+        apagados += chunk.length;
+      } catch (e2) {
+        falhasLimpeza += chunk.length;
+        console.error(`✗ falha a limpar lote de ${chunk.length} documentos:`, e2?.message || String(e2));
+      }
+    }
   }
-  // Confirmar que a raiz de ensaio ficou vazia (primeira amostra deve dar 404).
-  let sobrou = 'sem amostra';
-  if (docs.length) {
-    const path = String(docs[0].name).split('/documents/')[1];
-    const res = await fetch(`${BASE}/${RAIZ}/${path}`, { headers: { Authorization: `Bearer ${token}` } });
-    sobrou = res.status === 404 ? 'vazia' : `HTTP ${res.status}`;
+  // Confirmar que as amostras (primeira, última e contabilidade) já não existem.
+  let sobrou = 'vazia';
+  const verificacao = [docs[0], docs[docs.length - 1], ...docs.filter((x) => String(x.name).includes('/contabilidade/')).slice(0, 1)]
+    .filter(Boolean);
+  for (const d of verificacao) {
+    const res = await fetch(`${BASE}/${RAIZ}/${caminhoDoc(d)}`, { headers: { Authorization: `Bearer ${token}` } });
+    if (res.status !== 404) { sobrou = `HTTP ${res.status} em ${caminhoDoc(d)}`; break; }
   }
-  console.log(`Limpeza: ${apagados} documento(s) temporário(s) apagado(s); raiz de ensaio: ${sobrou}.`);
-  if (sobrou !== 'vazia' && sobrou !== 'sem amostra') process.exitCode = 1;
+  if (falhasLimpeza > 0 || sobrou !== 'vazia') limpezaOk = false;
+  console.log(`Limpeza: ${apagados}/${escritos.length} documento(s) temporário(s) apagado(s); raiz de ensaio: ${sobrou}.`);
+  if (!limpezaOk) console.error('✗ Limpeza incompleta: há documentos temporários remanescentes.');
+}
+
+if (erroEnsaio) {
+  console.error('RESULTADO: ensaio de restauro FALHOU.');
+  process.exit(1);
+}
+if (!limpezaOk) {
+  console.error('RESULTADO: ensaio de restauro FALHOU na limpeza.');
+  process.exit(1);
 }
 console.log('RESULTADO: ensaio de restauro PASSOU.');

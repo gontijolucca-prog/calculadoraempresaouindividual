@@ -9,6 +9,7 @@
  * Requer FIREBASE_SERVICE_ACCOUNT_JSON (segredo do GitHub Actions).
  * Uso: node --import tsx scripts/svat-aceitacao.ts
  */
+import crypto from 'node:crypto';
 import {
   createAuthUser,
   deleteAuthUser,
@@ -69,7 +70,8 @@ async function fsPatch(token: string, path: string, fields: Record<string, unkno
 const stamp = Date.now().toString(36);
 const gid = `gab_svat${stamp}`;
 const emailDe = (papel: string) => `svat.${papel}.${stamp}@estudo360.pt`;
-const password = `Svat!${stamp}Aa1`; // password temporária, nunca impressa
+// Password aleatória por execução (nunca derivada do gid impresso no log).
+const password = `Svat!${crypto.randomBytes(24).toString('base64url')}9a`;
 const uidsCriados: string[] = [];
 const empresas = { aceitacao: `emp_svat_${stamp}`, concurrencia: `emp_conc_${stamp}` };
 
@@ -79,7 +81,13 @@ const contas: Record<string, Conta> = {};
 async function criarConta(papel: string, role: string): Promise<Conta> {
   const email = emailDe(papel);
   const uid = `svat_${stamp}_${papel}`;
-  await createAuthUser(env, { localId: uid, email, password, displayName: `SVAT ${papel}`, claims: {} });
+  try {
+    await createAuthUser(env, { localId: uid, email, password, displayName: `SVAT ${papel}`, claims: {} });
+  } catch (e) {
+    // Se a conta ficou parcialmente criada (ex.: falha ao definir claims), tentar limpar.
+    await deleteAuthUser(env, uid).catch(() => {});
+    throw e;
+  }
   uidsCriados.push(uid);
   const login = await signInAuthPassword(env, email, password);
   if (!login?.idToken) throw new Error(`login falhou para ${papel}`);
@@ -89,14 +97,22 @@ async function criarConta(papel: string, role: string): Promise<Conta> {
 async function limparEmpresa(empresaId: string) {
   const base = `gabinete/${gid}/contabilidade/${empresaId}`;
   let apagados = 0;
+  let falhas = 0;
   for (const col of ['lancamentos', 'auditoria', 'fechos']) {
-    const docs = await firestoreList(env, `${base}/${col}`).catch(() => []);
+    let docs: Array<{ path: string; data: Record<string, unknown> }> = [];
+    try {
+      docs = await firestoreList(env, `${base}/${col}`);
+    } catch {
+      falhas++;
+      continue;
+    }
     for (const d of docs) {
-      if (d.path) { await deleteFirestoreDoc(env, d.path).catch(() => {}); apagados++; }
+      if (!d.path) continue;
+      try { await deleteFirestoreDoc(env, d.path); apagados++; } catch { falhas++; }
     }
   }
-  await deleteFirestoreDoc(env, base).catch(() => {});
-  return apagados;
+  try { await deleteFirestoreDoc(env, base); } catch { falhas++; }
+  return { apagados, falhas };
 }
 
 try {
@@ -230,12 +246,21 @@ try {
   failCount++;
   console.error('✗ exceção no ensaio:', (error as Error)?.message || String(error));
 } finally {
-  // Limpeza: apaga os dados temporários e as contas criadas.
+  // Limpeza: apaga os dados temporários e as contas criadas; falhas contam.
   let apagados = 0;
-  for (const empresaId of Object.values(empresas)) apagados += await limparEmpresa(empresaId).catch(() => 0);
-  await deleteFirestoreDoc(env, `gabinetes/${gid}`).catch(() => {});
-  for (const uid of uidsCriados) await deleteAuthUser(env, uid).catch(() => {});
-  console.log(`Limpeza: ${apagados} documento(s) de contabilidade, gabinete e ${uidsCriados.length} conta(s) temporária(s) removidos.`);
+  let falhasLimpeza = 0;
+  for (const empresaId of Object.values(empresas)) {
+    const r = await limparEmpresa(empresaId);
+    apagados += r.apagados;
+    falhasLimpeza += r.falhas;
+  }
+  try { await deleteFirestoreDoc(env, `gabinetes/${gid}`); } catch { falhasLimpeza++; }
+  let contasApagadas = 0;
+  for (const uid of uidsCriados) {
+    try { await deleteAuthUser(env, uid); contasApagadas++; } catch { falhasLimpeza++; }
+  }
+  console.log(`Limpeza: ${apagados} documento(s) de contabilidade, gabinete e ${contasApagadas}/${uidsCriados.length} conta(s) temporária(s) removidos${falhasLimpeza ? ` — ${falhasLimpeza} falha(s) de limpeza` : ''}.`);
+  if (falhasLimpeza) failCount++;
 }
 
 console.log(`\nRESULTADO: ${okCount} verificação(ões) passaram, ${failCount} falharam.`);
