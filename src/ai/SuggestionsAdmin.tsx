@@ -330,7 +330,11 @@ export default function SuggestionsAdmin() {
         <Inbox className="w-6 h-6" strokeWidth={2.2} />
         <div className="flex-1 min-w-0">
           <div className="text-[17px] font-[800] leading-tight">Feedback da app</div>
-          <div className="text-[12px] font-[600] text-white/70">{items.length} no total · {novos} por ver · {nProblemas} problema(s) · {nSugestoes} sugestão(ões)</div>
+          <div className="text-[12px] font-[600] text-white/70">
+            {!cloudOk && items.length === 0
+              ? 'Sem ligação ao serviço neste momento'
+              : `${items.length} no total · ${novos} por ver · ${nProblemas} problema(s) · ${nSugestoes} sugestão(ões)`}
+          </div>
         </div>
         <button type="button" onClick={refresh} aria-label="Atualizar"
           className="w-9 h-9 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 transition-colors">
@@ -467,7 +471,11 @@ export default function SuggestionsAdmin() {
               )}
             </h3>
             {erros === null ? (
-              <p className="text-[12px] font-[500] text-[#94A3B8] mt-1">Sem acesso à lista de erros nesta conta (só administração lê).</p>
+              <p className="text-[12px] font-[500] text-[#94A3B8] mt-1">
+                {chave
+                  ? (aviso ? 'Não foi possível ler os erros agora (limite temporário do serviço).' : 'Sem acesso à lista de erros.')
+                  : 'Sem acesso à lista de erros nesta conta (só administração lê).'}
+              </p>
             ) : erros.length === 0 ? (
               <p className="text-[12px] font-[500] text-[#64748B] mt-1">Sem erros registados — ótimo sinal.</p>
             ) : (
