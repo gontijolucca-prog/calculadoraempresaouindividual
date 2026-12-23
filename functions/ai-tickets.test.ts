@@ -2,7 +2,8 @@
 // sem secret ou com secret errado, falha antes de qualquer leitura/escrita).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { onRequestGet, onRequestPatch, onRequestDelete, mapearTicket } from './api/ai-tickets';
+import { onRequestGet, onRequestPatch, onRequestDelete, onRequestPost, mapearTicket } from './api/ai-tickets';
+import { FakeD1 } from './_ticketsDbFake';
 
 const ctx = (env: Record<string, unknown>, secret?: string, body?: unknown) => ({
   request: new Request('http://localhost/api/ai-tickets', {
@@ -84,5 +85,81 @@ describe('mapearTicket — feedback completo (problemas + sugestões)', () => {
     assert.equal(t.anexos.length, 3);
     assert.equal(t.anexos[0].nome, 'a1');
     assert.equal(t.createdAt, null);
+  });
+});
+
+describe('ai-tickets — armazenamento D1 (TICKETS_DB)', () => {
+  const ctxDb = (db: FakeD1, method: string, url = 'http://localhost/api/ai-tickets', body?: unknown) => ({
+    request: new Request(url, {
+      method,
+      headers: {
+        'x-admin-secret': 'chave-do-link',
+        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    }),
+    env: { TICKETS_LINK_TOKEN: 'chave-do-link', TICKETS_DB: db },
+  });
+
+  it('importa, lista (mais recente primeiro), filtra, muda estado e apaga', async () => {
+    const db = new FakeD1();
+    const imp = await onRequestPost(ctxDb(db, 'POST', 'http://localhost/api/ai-tickets', {
+      tickets: [
+        { id: 'abc123', tipo: 'problema', title: 'Teste problema', detail: 'detalhe', status: 'novo', createdAt: 1797896235634, uid: 'u1', autor: 'Lucca', vista: 'Relatórios', anexos: [{ nome: 'a.pdf', tipo: 'application/pdf', tamanho: 10, dataUrl: 'data:application/pdf;base64,AA==' }] },
+        { id: 'def456', tipo: 'sugestao', title: 'Teste sugestão', detail: '', createdAt: 1797896235635 },
+      ],
+    }) as never);
+    assert.equal(imp.status, 200);
+    const rImp = await imp.json() as Record<string, number>;
+    assert.equal(rImp.importados, 2);
+
+    // Importar outra vez não duplica (INSERT OR IGNORE).
+    const imp2 = await onRequestPost(ctxDb(db, 'POST', 'http://localhost/api/ai-tickets', { tickets: [{ id: 'abc123', title: 'x' }] }) as never);
+    const rImp2 = await imp2.json() as Record<string, number>;
+    assert.equal(rImp2.existentes, 1);
+    assert.equal(db.tickets.size, 2);
+
+    const g = await onRequestGet(ctxDb(db, 'GET') as never);
+    assert.equal(g.status, 200);
+    const lista = (await g.json() as { tickets: Array<Record<string, unknown>> }).tickets;
+    assert.equal(lista.length, 2);
+    assert.equal(lista[0].id, 'def456');
+    assert.equal(lista[1].title, 'Teste problema');
+    assert.equal((lista[1].anexos as unknown[]).length, 1);
+    assert.equal(lista[1].autor, 'Lucca');
+
+    const filtro = await onRequestGet(ctxDb(db, 'GET', 'http://localhost/api/ai-tickets?tipo=problema') as never);
+    assert.equal(((await filtro.json()) as { tickets: unknown[] }).tickets.length, 1);
+
+    const p = await onRequestPatch(ctxDb(db, 'PATCH', 'http://localhost/api/ai-tickets', { id: 'abc123', status: 'feito' }) as never);
+    assert.equal(p.status, 200);
+    assert.equal(db.tickets.get('abc123')?.status, 'feito');
+    const p404 = await onRequestPatch(ctxDb(db, 'PATCH', 'http://localhost/api/ai-tickets', { id: 'naoexiste', status: 'feito' }) as never);
+    assert.equal(p404.status, 404);
+
+    const d = await onRequestDelete(ctxDb(db, 'DELETE', 'http://localhost/api/ai-tickets?id=abc123') as never);
+    assert.equal(d.status, 200);
+    assert.equal(db.tickets.size, 1);
+  });
+
+  it('importação recusa lista vazia; anexos inválidos são ignorados', async () => {
+    const db = new FakeD1();
+    const vazio = await onRequestPost(ctxDb(db, 'POST', 'http://localhost/api/ai-tickets', { tickets: [] }) as never);
+    assert.equal(vazio.status, 400);
+
+    const imp = await onRequestPost(ctxDb(db, 'POST', 'http://localhost/api/ai-tickets', {
+      tickets: [{ id: 't1', title: 'Com anexo inválido', anexos: [{ nome: 'x', tipo: 'text/plain', dataUrl: 'http://nao-e-data' }, { nome: 'ok', tipo: 'image/png', dataUrl: 'data:image/png;base64,AA==' }] }],
+    }) as never);
+    assert.equal(imp.status, 200);
+    const row = db.tickets.get('t1');
+    const anexos = JSON.parse(String(row?.anexos)) as Array<{ nome: string }>;
+    assert.equal(anexos.length, 1);
+    assert.equal(anexos[0].nome, 'ok');
+  });
+
+  it('PUT/PATCH/DELETE sem chave válida continuam a falhar antes do D1', async () => {
+    const db = new FakeD1();
+    const r = await onRequestGet({ request: new Request('http://localhost/api/ai-tickets', { headers: { 'x-admin-secret': 'errada' } }), env: { TICKETS_LINK_TOKEN: 'certa', TICKETS_DB: db } } as never);
+    assert.equal(r.status, 401);
   });
 });

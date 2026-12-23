@@ -1,15 +1,32 @@
 /**
  * Feedback reportado no AI Contabilista: problemas E sugestões de melhoria.
- * É gravado pelo cliente em `ai_suggestions` (tipo='problema'|'sugestao');
- * este endpoint serve para a equipa de dev o ler/atualizar sem abrir a app:
+ *
+ * Armazenamento principal: Cloudflare D1 (binding TICKETS_DB), independente do
+ * Firestore. Se o binding não existir (ex.: dev local), mantém o fallback
+ * antigo no Firestore (`ai_suggestions`).
+ *
  *   GET    /api/ai-tickets[?tipo=problema|sugestao] → lista (mais recentes primeiro)
- *   PATCH  /api/ai-tickets {id,status} → muda o estado (novo|visto|feito)
- *   DELETE /api/ai-tickets?id=… → apaga permanentemente o ticket
- * Autenticação: header `x-admin-secret` = AI_ADMIN_SECRET ou TICKETS_LINK_TOKEN
- * (chave do link público, ver _adminAuth.ts). Sem secret → 503 (fail closed).
+ *   PATCH  /api/ai-tickets {id,status}              → muda o estado (novo|visto|feito)
+ *   DELETE /api/ai-tickets?id=…                     → apaga permanentemente
+ *   POST   /api/ai-tickets {tickets:[…]}            → importação administrativa
+ *
+ * Autenticação: header `x-admin-secret` = AI_ADMIN_SECRET ou TICKETS_LINK_TOKEN;
+ * ou Firebase ID token (Bearer) de uma conta de administração da app.
+ * Sem autenticação válida → 503/401 (fail closed).
  */
 import { firestoreList, patchFirestoreDoc, deleteFirestoreDoc } from '../_firebaseAdmin';
-import { autorizado, ID_DOC_RE } from '../_adminAuth';
+import { adminAutorizado, ID_DOC_RE } from '../_adminAuth';
+import {
+  atualizarStatusTicketDb,
+  apagarTicketDb,
+  dbDe,
+  garantirTabela,
+  inserirTicketDb,
+  listarTicketsDb,
+  migrarFirestoreParaDb,
+  normalizarTicketEntrada,
+  ticketParaResposta,
+} from '../_ticketsDb';
 
 type Env = Record<string, unknown>;
 
@@ -29,7 +46,7 @@ export interface TicketMap {
   anexos: Array<{ nome: string; tipo: string; tamanho: number | null; dataUrl: string }>;
 }
 
-/** Mapeia um documento `ai_suggestions` para ticket. Puro/testável.
+/** Mapeia um documento `ai_suggestions` (Firestore) para ticket. Puro/testável.
  *  Docs antigos sem `tipo` contam como sugestão (era o comportamento original). */
 export function mapearTicket(d: { path: string; data: Record<string, unknown> }): TicketMap {
   return {
@@ -54,16 +71,34 @@ export function mapearTicket(d: { path: string; data: Record<string, unknown> })
 }
 
 export async function onRequestGet({ request, env }: { request: Request; env: Env }): Promise<Response> {
-  const a = autorizado(request, env);
+  const a = await adminAutorizado(request, env);
   if (a === 'nao-configurado') return json({ error: 'AI_ADMIN_SECRET não configurado no servidor.' }, 503);
   if (a === 'nao') return json({ error: 'Não autorizado.' }, 401);
+
+  // Caminho principal: D1 (sem quota do Firestore).
+  const db = dbDe(env);
+  if (db) {
+    try {
+      await garantirTabela(db);
+      // Migra uma vez os tickets antigos do Firestore (quando a quota deixar ler).
+      await migrarFirestoreParaDb(env, db);
+      const filtro = new URL(request.url).searchParams.get('tipo');
+      let tickets = await listarTicketsDb(db);
+      if (filtro === 'problema' || filtro === 'sugestao') tickets = tickets.filter((t) => t.tipo === filtro);
+      return json({ tickets: tickets.slice(0, 200).map(ticketParaResposta) });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      return json({ error: 'Falha a ler os tickets: ' + msg }, 500);
+    }
+  }
+
+  // Fallback antigo (sem binding D1): Firestore.
   try {
-    // Feedback completo: problemas E sugestões. `?tipo=problema|sugestao` filtra.
     const filtro = new URL(request.url).searchParams.get('tipo');
     const docs = await firestoreList(env, 'ai_suggestions');
     const tickets = docs
       .map(mapearTicket)
-      .filter((t) => filtro === 'problema' || filtro === 'sugestao' ? t.tipo === filtro : true)
+      .filter((t) => (filtro === 'problema' || filtro === 'sugestao' ? t.tipo === filtro : true))
       .sort((x, y) => (y.createdAt ?? 0) - (x.createdAt ?? 0))
       .slice(0, 200);
     return json({ tickets });
@@ -79,7 +114,7 @@ export async function onRequestGet({ request, env }: { request: Request; env: En
 const STATUS_VALIDOS = new Set(['novo', 'visto', 'feito']);
 
 export async function onRequestPatch({ request, env }: { request: Request; env: Env }): Promise<Response> {
-  const a = autorizado(request, env);
+  const a = await adminAutorizado(request, env);
   if (a === 'nao-configurado') return json({ error: 'AI_ADMIN_SECRET não configurado no servidor.' }, 503);
   if (a === 'nao') return json({ error: 'Não autorizado.' }, 401);
   let body: Record<string, unknown>;
@@ -88,6 +123,13 @@ export async function onRequestPatch({ request, env }: { request: Request; env: 
   const status = String(body.status ?? '').trim();
   if (!ID_DOC_RE.test(id) || !STATUS_VALIDOS.has(status)) return json({ error: 'Envie {id, status} com status novo|visto|feito.' }, 400);
   try {
+    const db = dbDe(env);
+    if (db) {
+      await garantirTabela(db);
+      const ok = await atualizarStatusTicketDb(db, id, status);
+      if (!ok) return json({ error: 'Ticket não encontrado.' }, 404);
+      return json({ ok: true, id, status });
+    }
     await patchFirestoreDoc(env, `ai_suggestions/${id}`, { status });
     return json({ ok: true, id, status });
   } catch (e) {
@@ -96,15 +138,52 @@ export async function onRequestPatch({ request, env }: { request: Request; env: 
 }
 
 export async function onRequestDelete({ request, env }: { request: Request; env: Env }): Promise<Response> {
-  const a = autorizado(request, env);
+  const a = await adminAutorizado(request, env);
   if (a === 'nao-configurado') return json({ error: 'AI_ADMIN_SECRET não configurado no servidor.' }, 503);
   if (a === 'nao') return json({ error: 'Não autorizado.' }, 401);
   const id = String(new URL(request.url).searchParams.get('id') ?? '').trim();
   if (!ID_DOC_RE.test(id)) return json({ error: 'Envie ?id=… com o identificador do ticket.' }, 400);
   try {
+    const db = dbDe(env);
+    if (db) {
+      await garantirTabela(db);
+      await apagarTicketDb(db, id);
+      return json({ ok: true, id });
+    }
     await deleteFirestoreDoc(env, `ai_suggestions/${id}`);
     return json({ ok: true, id });
   } catch (e) {
     return json({ error: 'Falha a apagar: ' + (e instanceof Error ? e.message : String(e)) }, 500);
+  }
+}
+
+/** Importação administrativa: { tickets: [...] } (usada para semear o D1 a partir do backup). */
+export async function onRequestPost({ request, env }: { request: Request; env: Env }): Promise<Response> {
+  const a = await adminAutorizado(request, env);
+  if (a === 'nao-configurado') return json({ error: 'AI_ADMIN_SECRET não configurado no servidor.' }, 503);
+  if (a === 'nao') return json({ error: 'Não autorizado.' }, 401);
+  const texto = await request.text();
+  if (texto.length > 9_000_000) return json({ error: 'Pedido demasiado grande.' }, 413);
+  let body: Record<string, unknown>;
+  try { body = JSON.parse(texto) as Record<string, unknown>; } catch { return json({ error: 'JSON inválido.' }, 400); }
+  const lista = Array.isArray(body?.tickets) ? (body.tickets as unknown[]) : null;
+  if (!lista || !lista.length || lista.length > 500) return json({ error: 'Envie { tickets: [...] } com 1 a 500 tickets.' }, 400);
+  const db = dbDe(env);
+  if (!db) return json({ error: 'Armazenamento de tickets não configurado.' }, 503);
+  try {
+    await garantirTabela(db);
+    let importados = 0;
+    let existentes = 0;
+    let erros = 0;
+    for (const raw of lista) {
+      const norm = normalizarTicketEntrada((raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>, { admin: true });
+      if (!norm.ok) { erros += 1; continue; }
+      const inserido = await inserirTicketDb(db, norm.ticket, true);
+      if (inserido) importados += 1;
+      else existentes += 1;
+    }
+    return json({ ok: true, total: lista.length, importados, existentes, erros });
+  } catch (e) {
+    return json({ error: 'Falha a importar: ' + (e instanceof Error ? e.message : String(e)) }, 500);
   }
 }

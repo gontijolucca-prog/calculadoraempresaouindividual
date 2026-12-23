@@ -1,14 +1,13 @@
 #!/usr/bin/env node
 /**
- * Semeia o KV de tickets (Cloudflare KV) a partir de um backup cifrado do
- * Firestore (E360B1: scrypt + AES-256-GCM + gzip). Lê apenas documentos de
- * `ai_suggestions` e nunca imprime o conteúdo dos tickets.
+ * Lê um backup cifrado do Firestore (E360B1: scrypt + AES-256-GCM + gzip),
+ * extrai apenas os documentos de `ai_suggestions` e importa-os para o
+ * armazenamento de tickets via POST /api/ai-tickets (header x-admin-secret).
+ * Nunca imprime o conteúdo dos tickets.
  *
- * Uso: BACKUP_KEY=... node scripts/tickets-kv-seed.mjs <firestore-backup.enc>
- *
- * Para escrever no KV (opcional):
- *   CF_ACCOUNT_ID=... CF_API_TOKEN=... KV_NAMESPACE_ID=... node ...
- * Sem essas variáveis só faz o levantamento (conta tickets no backup).
+ * Uso: BACKUP_KEY=... node scripts/tickets-seed.mjs <firestore-backup.enc>
+ * Para importar: TICKETS_API_URL=https://estudo360.pt/api/ai-tickets
+ *                TICKETS_ADMIN_SECRET=... node scripts/tickets-seed.mjs <file>
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -17,7 +16,7 @@ import zlib from 'node:zlib';
 const file = process.argv[2];
 const KEY = String(process.env.BACKUP_KEY || '');
 if (!file) {
-  console.error('Uso: node scripts/tickets-kv-seed.mjs <backup.enc>');
+  console.error('Uso: node scripts/tickets-seed.mjs <backup.enc>');
   process.exit(2);
 }
 if (KEY.length < 32) {
@@ -77,7 +76,7 @@ for (const d of docs) {
         dataUrl: a.dataUrl,
       }))
     : [];
-  const ticket = {
+  tickets.push({
     id,
     tipo: data.tipo === 'problema' ? 'problema' : 'sugestao',
     title: String(data.title ?? ''),
@@ -89,55 +88,24 @@ for (const d of docs) {
     createdAt: Number.isFinite(Number(data.createdAt)) ? Number(data.createdAt) : 0,
     status: ['novo', 'visto', 'feito'].includes(data.status) ? data.status : 'novo',
     anexos,
-  };
-  tickets.push(ticket);
+  });
 }
 
 console.log(`Backup de ${payload.exportedAt || '?'}: ${docs.length} documentos; tickets em ai_suggestions: ${tickets.length}`);
 for (const t of tickets) console.log(`  ${t.id} · ${t.tipo} · ${t.status} · createdAt=${t.createdAt} · anexos=${t.anexos.length}`);
 
-const account = String(process.env.CF_ACCOUNT_ID || '');
-const token = String(process.env.CF_API_TOKEN || '');
-const ns = String(process.env.KV_NAMESPACE_ID || '');
-if (!account || !token || !ns) {
-  console.log('Sem CF_ACCOUNT_ID/CF_API_TOKEN/KV_NAMESPACE_ID: apenas levantamento (não escreveu no KV).');
+const apiUrl = String(process.env.TICKETS_API_URL || '');
+const secret = String(process.env.TICKETS_ADMIN_SECRET || '');
+if (!apiUrl || !secret) {
+  console.log('Sem TICKETS_API_URL/TICKETS_ADMIN_SECRET: apenas levantamento (não importou).');
   process.exit(0);
 }
 
-const base = `https://api.cloudflare.com/client/v4/accounts/${account}/storage/kv/namespaces/${ns}/values`;
-let enviados = 0;
-let existiam = 0;
-let erros = 0;
-for (const t of tickets) {
-  const url = `${base}/${encodeURIComponent(`ticket:${t.id}`)}`;
-  try {
-    let existe = false;
-    if (process.env.KV_FORCE !== '1') {
-      const g = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-      existe = g.status === 200;
-    }
-    if (existe) {
-      existiam += 1;
-      console.log(`  ${t.id}: já existe no KV — mantido`);
-      continue;
-    }
-    const p = await fetch(url, {
-      method: 'PUT',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(t),
-    });
-    const j = await p.json().catch(() => ({}));
-    if (!p.ok || j?.success === false) {
-      erros += 1;
-      console.error(`  ${t.id}: PUT falhou (${p.status}) ${JSON.stringify(j?.errors || '').slice(0, 200)}`);
-    } else {
-      enviados += 1;
-      console.log(`  ${t.id}: escrito no KV (${JSON.stringify(t).length} bytes)`);
-    }
-  } catch (e) {
-    erros += 1;
-    console.error(`  ${t.id}: erro ${e?.message || e}`);
-  }
-}
-console.log(`Resumo KV: backup=${tickets.length} enviados=${enviados} ja_existiam=${existiam} erros=${erros}`);
-if (erros > 0) process.exit(1);
+const res = await fetch(apiUrl, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'x-admin-secret': secret },
+  body: JSON.stringify({ tickets }),
+});
+const j = await res.json().catch(() => ({}));
+console.log(`Importação API: HTTP ${res.status} total=${j.total ?? '?'} importados=${j.importados ?? '?'} existentes=${j.existentes ?? '?'} erros=${j.erros ?? '?'}${j.error ? ' error=' + String(j.error).slice(0, 120) : ''}`);
+if (!res.ok) process.exit(1);

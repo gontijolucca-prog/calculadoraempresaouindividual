@@ -1,19 +1,15 @@
 // Memória de sugestões do AI Contabilista.
-// Quando um utilizador pede uma melhoria ao Estudo 360, o bot regista-a aqui.
-// Persiste em Firestore (coleção `ai_suggestions`) para a equipa de dev ler na
-// vista de administração. Se a escrita na cloud falhar (ex.: regras ainda não
-// publicadas, ou offline), guarda em fila no localStorage — nada se perde.
+// Os tickets vivem no armazenamento próprio de tickets (/api/feedback, D1 na
+// Cloudflare) — independente do Firestore e da sua quota. Se a rede falhar,
+// ficam em fila no localStorage; nada se perde e é reenviado depois.
 
-import {
-  collection, addDoc, getDocs, query, where, orderBy, limit, doc, updateDoc, deleteDoc,
-} from 'firebase/firestore';
-import { db, auth } from '../lib/firebase';
+import { auth } from '../lib/firebase';
 
 export interface AnexoSuggestion {
   nome: string;
   tipo: string;          // mime (image/jpeg, application/pdf…)
   tamanho: number;       // bytes do ficheiro (imagem comprimida)
-  dataUrl: string;       // conteúdo em base64 (documento Firestore ≤ 1 MiB)
+  dataUrl: string;       // conteúdo em base64
 }
 
 export interface Suggestion {
@@ -24,7 +20,7 @@ export interface Suggestion {
   detail: string;
   area?: string;
   autor?: string;        // quem sugeriu (se conhecido)
-  uid?: string;          // conta que enviou — é dela o pedido (regras: só ela lê o seu)
+  uid?: string;          // conta que enviou
   vista?: string;        // que vista estava aberta
   createdAt: number;
   status: 'novo' | 'visto' | 'feito';
@@ -73,9 +69,15 @@ function saveLocalQueue(list: Suggestion[]) {
   }
 }
 
+async function tokenSessao(): Promise<string> {
+  const u = auth.currentUser;
+  if (!u) throw new Error('sem_sessao');
+  return u.getIdToken();
+}
+
 /** Avisa a equipa de que acabou de chegar um ticket (best-effort, nunca bloqueia):
- *  POST /api/feedback-aviso reencaminha para o webhook já configurado no Pages
- *  (mesmo canal dos logs do chat). Sem webhook, a Function responde 204 na mesma. */
+ *  POST /api/feedback-aviso reencaminha para o webhook já configurado no Pages.
+ *  Sem webhook, a Function responde 204 na mesma. */
 function avisarNovoTicket(s: Suggestion): void {
   try {
     void fetch('/api/feedback-aviso', {
@@ -90,8 +92,8 @@ function avisarNovoTicket(s: Suggestion): void {
   } catch { /* o aviso nunca pode partir o envio */ }
 }
 
-/** Escrita única na cloud (sem campos `undefined` — o Firestore rejeita-os).
- *  Preserva o `createdAt` original: vale para envios novos e para a fila local. */
+/** Escrita única na cloud (sem campos `undefined`). Preserva o `createdAt`
+ *  original: vale para envios novos e para a fila local. */
 async function writeCloud(base: Suggestion): Promise<void> {
   const doc: Record<string, unknown> = {
     tipo: base.tipo ?? 'sugestao', title: base.title, detail: base.detail, createdAt: base.createdAt, status: base.status,
@@ -99,9 +101,14 @@ async function writeCloud(base: Suggestion): Promise<void> {
   if (base.area) doc.area = base.area;
   if (base.autor) doc.autor = base.autor;
   if (base.vista) doc.vista = base.vista;
-  if (base.uid) doc.uid = base.uid;
   if (base.anexos?.length) doc.anexos = base.anexos;
-  await addDoc(collection(db, 'ai_suggestions'), doc);
+  const token = await tokenSessao();
+  const res = await fetch('/api/feedback', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(doc),
+  });
+  if (!res.ok) throw new Error('falha_cloud_' + res.status);
   avisarNovoTicket(base);
 }
 
@@ -140,7 +147,7 @@ export async function registerSuggestion(input: {
   const base: Suggestion = {
     tipo: input.tipo ?? 'sugestao',
     title: input.title.slice(0, 200),
-    // Regras aceitam <3000; o teto aqui deixa margem para o contexto prefixado.
+    // O servidor aceita até 3000; o teto aqui deixa margem para o contexto prefixado.
     detail: input.detail.slice(0, 2500),
     area: input.area?.slice(0, 120),
     autor: input.autor?.slice(0, 180),
@@ -164,79 +171,42 @@ export async function registerSuggestion(input: {
   }
 }
 
-function docParaSuggestion(id: string, data: Record<string, any>): Suggestion {
+function apiParaSuggestion(t: Record<string, unknown>): Suggestion {
   return {
-    id,
-    tipo: data.tipo === 'problema' ? 'problema' : 'sugestao',
-    title: data.title ?? '',
-    detail: data.detail ?? '',
-    area: data.area,
-    autor: data.autor,
-    vista: data.vista,
-    uid: typeof data.uid === 'string' ? data.uid : undefined,
-    createdAt: typeof data.createdAt === 'number' ? data.createdAt : 0,
-    status: (data.status as Suggestion['status']) ?? 'novo',
-    origem: 'cloud' as const,
-    anexos: Array.isArray(data.anexos) ? saneAnxos(data.anexos as AnexoSuggestion[]) : undefined,
+    id: typeof t.id === 'string' ? t.id : undefined,
+    tipo: t.tipo === 'problema' ? 'problema' : 'sugestao',
+    title: String(t.title ?? ''),
+    detail: String(t.detail ?? ''),
+    area: t.area ? String(t.area) : undefined,
+    autor: t.autor ? String(t.autor) : undefined,
+    vista: t.vista ? String(t.vista) : undefined,
+    createdAt: typeof t.createdAt === 'number' ? t.createdAt : 0,
+    status: t.status === 'visto' || t.status === 'feito' ? t.status : 'novo',
+    origem: 'cloud',
+    anexos: Array.isArray(t.anexos)
+      ? (t.anexos as Array<Record<string, unknown>>).slice(0, 3).map((a) => ({
+          nome: String(a.nome ?? 'anexo'),
+          tipo: String(a.tipo ?? ''),
+          tamanho: typeof a.tamanho === 'number' ? a.tamanho : 0,
+          dataUrl: String(a.dataUrl ?? ''),
+        })).filter((a) => !!a.dataUrl)
+      : undefined,
   };
 }
 
-/** Os pedidos DO utilizador atual, com estado — para ele ver o que a equipa fez.
- *  Sem orderBy na query (evita exigir índice composto): ordena no cliente. */
+/** Os pedidos DO utilizador atual, com estado — para ele ver o que a equipa fez. */
 export async function listMySuggestions(): Promise<Suggestion[]> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) return [];
   try {
-    const snap = await getDocs(
-      query(collection(db, 'ai_suggestions'), where('uid', '==', uid), limit(50)),
-    );
-    return snap.docs
-      .map((d) => docParaSuggestion(d.id, d.data() as Record<string, unknown>))
+    const token = await tokenSessao();
+    const res = await fetch('/api/feedback', { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) return [];
+    const j = await res.json().catch(() => ({}));
+    const tickets = Array.isArray(j?.tickets) ? j.tickets : [];
+    return tickets
+      .map((t: Record<string, unknown>) => apiParaSuggestion(t))
       .sort((a, b) => b.createdAt - a.createdAt);
   } catch {
     return [];
-  }
-}
-
-/** Lê as sugestões (cloud + fila local) para a vista de administração.
- *  `cloudOk=false` significa que a leitura à cloud foi negada (as regras só
- *  deixam ler ao administrador do serviço) — a vista tem de o dizer, em vez de
- *  fingir que não há sugestões. */
-export async function listSuggestions(): Promise<{ items: Suggestion[]; cloudOk: boolean }> {
-  // Primeiro tenta enviar o que ficou pendente neste dispositivo.
-  await flushLocalQueue().catch(() => 0);
-  const local = loadLocalQueue();
-  let cloud: Suggestion[] = [];
-  let cloudOk = true;
-  try {
-    const snap = await getDocs(
-      query(collection(db, 'ai_suggestions'), orderBy('createdAt', 'desc'), limit(200)),
-    );
-    cloud = snap.docs.map((d) => docParaSuggestion(d.id, d.data() as Record<string, unknown>));
-  } catch {
-    cloud = [];
-    cloudOk = false;
-  }
-  return { items: [...cloud, ...local].sort((a, b) => b.createdAt - a.createdAt), cloudOk };
-}
-
-/** Atualiza o estado de uma sugestão na cloud (novo → visto → feito). */
-export async function setSuggestionStatus(id: string, status: Suggestion['status']): Promise<boolean> {
-  try {
-    await updateDoc(doc(db, 'ai_suggestions', id), { status });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** Apaga permanentemente um ticket/sugestão da cloud (só admin — regras). */
-export async function deleteSuggestion(id: string): Promise<boolean> {
-  try {
-    await deleteDoc(doc(db, 'ai_suggestions', id));
-    return true;
-  } catch {
-    return false;
   }
 }
 

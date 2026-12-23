@@ -25,9 +25,8 @@ function guardarCache(items: Suggestion[]) {
     /* quota do browser ou modo privado — ignora */
   }
 }
-import { collection, getDocs, query, orderBy, limit, doc, updateDoc } from 'firebase/firestore';
-import { db } from '../lib/firebase';
-import { listSuggestions, setSuggestionStatus, deleteSuggestion, type Suggestion } from './suggestions';
+import { auth } from '../lib/firebase';
+import type { Suggestion } from './suggestions';
 
 // Vista de administração ESCONDIDA das sugestões do AI Contabilista.
 // Acede-se via #ai-sugestoes no URL (ex.: estudo360.pt/#ai-sugestoes). Não está
@@ -37,7 +36,7 @@ import { listSuggestions, setSuggestionStatus, deleteSuggestion, type Suggestion
 //   estudo360.pt/#ai-sugestoes?k=<chave>
 // Com a chave (?k=) a página fala com /api/ai-tickets e /api/erros pela
 // TICKETS_LINK_TOKEN do servidor — sem exigir conta de administração.
-// Sem chave, mantém-se o acesso direto ao Firestore (só administração).
+// Sem chave, usa o Firebase ID token de uma conta de administração (se houver sessão).
 
 const HASH_PREFIX = '#ai-sugestoes';
 
@@ -81,22 +80,31 @@ function ticketParaSuggestion(t: TicketApi): Suggestion {
   };
 }
 
-async function apiTickets(chave: string, method: string, path = '', body?: Record<string, unknown>): Promise<Response> {
+async function cabecalhoAdmin(chave: string | null): Promise<Record<string, string>> {
+  if (chave) return { 'x-admin-secret': chave };
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (token) return { Authorization: `Bearer ${token}` };
+  } catch { /* sessão inválida/expirada */ }
+  return {};
+}
+
+async function apiTickets(chave: string | null, method: string, path = '', body?: Record<string, unknown>): Promise<Response> {
   return fetch(`/api/ai-tickets${path}`, {
     method,
     headers: {
-      'x-admin-secret': chave,
+      ...(await cabecalhoAdmin(chave)),
       ...(body ? { 'Content-Type': 'application/json' } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
   });
 }
 
-async function apiErros(chave: string, method: string, body?: Record<string, unknown>): Promise<Response> {
+async function apiErros(chave: string | null, method: string, body?: Record<string, unknown>): Promise<Response> {
   return fetch('/api/erros', {
     method,
     headers: {
-      'x-admin-secret': chave,
+      ...(await cabecalhoAdmin(chave)),
       ...(body ? { 'Content-Type': 'application/json' } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
@@ -134,96 +142,57 @@ export default function SuggestionsAdmin() {
     const { chave: chaveLink } = lerLink();
     setChave(chaveLink);
     setLoading(true);
-    // Modo link público: lê pela API com a chave do link (sem conta de admin).
-    if (chaveLink) {
-      try {
-        const [rt, re] = await Promise.allSettled([
-          apiTickets(chaveLink, 'GET'),
-          apiErros(chaveLink, 'GET'),
-        ]);
-        if (rt.status === 'fulfilled' && rt.value.ok) {
-          const j = await rt.value.json().catch(() => ({}));
-          const tickets = Array.isArray(j?.tickets) ? j.tickets : [];
-          const mapped = tickets.map(ticketParaSuggestion);
-          setItems(mapped);
-          setCloudOk(true);
-          setAviso(null);
-          guardarCache(mapped);
-        } else {
-          const status = rt.status === 'fulfilled' ? rt.value.status : 0;
-          const corpo = rt.status === 'fulfilled' ? await rt.value.text().catch(() => '') : '';
-          const limite = status === 429 || /limite_temporario|RESOURCE_EXHAUSTED|429/i.test(corpo);
-          const cache = lerCache();
-          setCloudOk(false);
-          if (cache && cache.items.length > 0) {
-            setItems(cache.items);
-            setAviso(limite
-              ? 'Leitura temporariamente limitada (Firestore 429). A mostrar a última lista guardada neste dispositivo — os tickets não desapareceram.'
-              : 'Não foi possível atualizar agora. A mostrar a última lista guardada neste dispositivo.');
-          } else {
-            setItems([]);
-            setAviso(limite
-              ? 'Leitura temporariamente limitada (limite diário do Firestore, 429). Os tickets continuam guardados; tente novamente dentro de alguns minutos.'
-              : null);
-          }
-        }
-        if (re.status === 'fulfilled' && re.value.ok) {
-          const j = await re.value.json().catch(() => ({}));
-          const lista = Array.isArray(j?.erros) ? j.erros : [];
-          setErros(lista.slice(0, 20).map((x: Record<string, unknown>) => ({
-            id: String(x.id ?? ''),
-            msg: String(x.msg ?? ''),
-            url: String(x.url ?? ''),
-            build: String(x.build ?? ''),
-            createdAt: typeof x.createdAt === 'number' ? x.createdAt : 0,
-            stack: String(x.stack ?? ''),
-            resolvido: x.resolvido === true,
-          })));
-        } else {
-          setErros(null);
-        }
-      } finally { setLoading(false); }
-      return;
-    }
+    // A lista vem sempre da API: com a chave do link (x-admin-secret) ou, sem
+    // chave, com o Firebase ID token de uma conta de administração.
     try {
-      const res = await listSuggestions();
-      setItems(res.items);
-      setCloudOk(res.cloudOk);
-      if (res.items.length > 0) guardarCache(res.items);
-      if (res.cloudOk) setAviso(null);
-      else if (res.items.length === 0) {
+      const [rt, re] = await Promise.allSettled([
+        apiTickets(chaveLink, 'GET'),
+        apiErros(chaveLink, 'GET'),
+      ]);
+      if (rt.status === 'fulfilled' && rt.value.ok) {
+        const j = await rt.value.json().catch(() => ({}));
+        const tickets = Array.isArray(j?.tickets) ? j.tickets : [];
+        const mapped = tickets.map(ticketParaSuggestion);
+        setItems(mapped);
+        setCloudOk(true);
+        setAviso(null);
+        guardarCache(mapped);
+      } else {
+        const status = rt.status === 'fulfilled' ? rt.value.status : 0;
+        const corpo = rt.status === 'fulfilled' ? await rt.value.text().catch(() => '') : '';
+        const limite = status === 429 || /limite_temporario|RESOURCE_EXHAUSTED|429/i.test(corpo);
         const cache = lerCache();
+        setCloudOk(false);
         if (cache && cache.items.length > 0) {
           setItems(cache.items);
-          setAviso('Leitura temporariamente limitada (Firestore 429). A mostrar a última lista guardada neste dispositivo — os tickets não desapareceram.');
+          setAviso(limite
+            ? 'Leitura temporariamente limitada. A mostrar a última lista guardada neste dispositivo — os tickets não desapareceram.'
+            : 'Não foi possível atualizar agora. A mostrar a última lista guardada neste dispositivo.');
+        } else {
+          setItems([]);
+          setAviso(limite
+            ? 'Leitura temporariamente limitada do serviço de tickets. Tente novamente dentro de alguns minutos.'
+            : null);
         }
       }
-    } catch {
-      const cache = lerCache();
-      setCloudOk(false);
-      if (cache && cache.items.length > 0) {
-        setItems(cache.items);
-        setAviso('Não foi possível atualizar agora. A mostrar a última lista guardada neste dispositivo.');
-      } else {
-        setAviso('Leitura temporariamente limitada (Firestore). Tente novamente dentro de alguns minutos.');
-      }
-    } finally { setLoading(false); }
-    // Erros automáticos da app (coleção `erros`): leitura só admin (regras).
-    try {
-      const snapE = await getDocs(query(collection(db, 'erros'), orderBy('createdAt', 'desc'), limit(20)));
-      setErros(snapE.docs.map((d) => {
-        const x = d.data() as Record<string, unknown>;
-        return {
-          id: d.id,
+      if (re.status === 'fulfilled' && re.value.ok) {
+        const j = await re.value.json().catch(() => ({}));
+        const lista = Array.isArray(j?.erros) ? j.erros : [];
+        setErros(lista.slice(0, 20).map((x: Record<string, unknown>) => ({
+          id: String(x.id ?? ''),
           msg: String(x.msg ?? ''),
           url: String(x.url ?? ''),
           build: String(x.build ?? ''),
           createdAt: typeof x.createdAt === 'number' ? x.createdAt : 0,
           stack: String(x.stack ?? ''),
           resolvido: x.resolvido === true,
-        };
-      }));
-    } catch { setErros(null); }
+        })));
+      } else {
+        setErros(null);
+      }
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -261,14 +230,9 @@ export default function SuggestionsAdmin() {
     const next: Suggestion['status'] = s.status === 'novo' ? 'visto' : s.status === 'visto' ? 'feito' : 'novo';
     setItems((prev) => prev.map((x) => (x.id === s.id ? { ...x, status: next } : x)));
     let ok = false;
-    const chaveLink = lerLink().chave;
     try {
-      if (chaveLink) {
-        const r = await apiTickets(chaveLink, 'PATCH', '', { id: s.id, status: next });
-        ok = r.ok;
-      } else {
-        ok = await setSuggestionStatus(s.id, next);
-      }
+      const r = await apiTickets(lerLink().chave, 'PATCH', '', { id: s.id, status: next });
+      ok = r.ok;
     } catch { ok = false; }
     if (!ok) setItems((prev) => prev.map((x) => (x.id === s.id ? { ...x, status: s.status } : x)));
   };
@@ -279,14 +243,9 @@ export default function SuggestionsAdmin() {
     setAApagar(true);
     setErroApagar(null);
     let ok = false;
-    const chaveLink = lerLink().chave;
     try {
-      if (chaveLink) {
-        const r = await apiTickets(chaveLink, 'DELETE', `?id=${encodeURIComponent(alvo.id)}`);
-        ok = r.ok;
-      } else {
-        ok = await deleteSuggestion(alvo.id);
-      }
+      const r = await apiTickets(lerLink().chave, 'DELETE', `?id=${encodeURIComponent(alvo.id)}`);
+      ok = r.ok;
     } catch { ok = false; }
     if (ok) {
       setItems((prev) => prev.filter((x) => x.id !== alvo.id));
@@ -302,14 +261,9 @@ export default function SuggestionsAdmin() {
     const next = !e.resolvido;
     setErros((prev) => (prev ? prev.map((x) => (x.id === e.id ? { ...x, resolvido: next } : x)) : prev));
     const reverter = () => setErros((prev) => (prev ? prev.map((x) => (x.id === e.id ? { ...x, resolvido: !next } : x)) : prev));
-    const chaveLink = lerLink().chave;
     try {
-      if (chaveLink) {
-        const r = await apiErros(chaveLink, 'PATCH', { id: e.id, resolvido: next });
-        if (!r.ok) reverter();
-      } else {
-        await updateDoc(doc(db, 'erros', e.id), { resolvido: next });
-      }
+      const r = await apiErros(lerLink().chave, 'PATCH', { id: e.id, resolvido: next });
+      if (!r.ok) reverter();
     } catch {
       reverter();
     }

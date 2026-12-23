@@ -6,7 +6,7 @@
  *   GET  /api/erros → lista recentes (header x-admin-secret = AI_ADMIN_SECRET)
  */
 import { patchFirestoreDoc, firestoreList } from '../_firebaseAdmin';
-import { autorizado, ID_DOC_RE } from '../_adminAuth';
+import { adminAutorizado, ID_DOC_RE } from '../_adminAuth';
 
 type Env = Record<string, unknown>;
 const ORIGENS = new Set(['https://estudo360.pt', 'https://www.estudo360.pt', 'http://localhost:3000', 'http://127.0.0.1:3000']);
@@ -53,7 +53,7 @@ const json = (obj: unknown, status = 200) =>
  *  deixam de ser invisíveis — GET /api/erros com x-admin-secret.
  *  PATCH /api/erros {id,resolvido} → marca/desmarca como feito. */
 export async function onRequestGet({ request, env }: { request: Request; env: Env }): Promise<Response> {
-  const a = autorizado(request, env);
+  const a = await adminAutorizado(request, env);
   if (a === 'nao-configurado') return json({ error: 'AI_ADMIN_SECRET não configurado no servidor.' }, 503);
   if (a === 'nao') return json({ error: 'Não autorizado.' }, 401);
   try {
@@ -81,7 +81,7 @@ export async function onRequestGet({ request, env }: { request: Request; env: En
 }
 
 export async function onRequestPatch({ request, env }: { request: Request; env: Env }): Promise<Response> {
-  const a = autorizado(request, env);
+  const a = await adminAutorizado(request, env);
   if (a === 'nao-configurado') return json({ error: 'AI_ADMIN_SECRET não configurado no servidor.' }, 503);
   if (a === 'nao') return json({ error: 'Não autorizado.' }, 401);
   let body: Record<string, unknown>;
