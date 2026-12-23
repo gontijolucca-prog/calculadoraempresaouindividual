@@ -1,0 +1,40 @@
+name: SVAT — ensaio de restauro do backup diário
+
+# Ensaio formal (requisito g): descarrega o último artefacto diário cifrado,
+# decifra, verifica integridade, restaura para uma raiz temporária isolada no
+# Firestore, relê amostras e apaga tudo. Não toca nos dados reais.
+on:
+  workflow_dispatch:
+  schedule:
+    # Dia 1 de cada mês, 04:40 UTC (depois do backup diário das 03:10).
+    - cron: '40 4 1 * *'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  ensaio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Descarregar o último backup diário
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN_ID=$(gh run list --workflow backup.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          test -n "$RUN_ID"
+          ART=$(gh api "repos/${{ github.repository }}/actions/runs/$RUN_ID/artifacts" --jq '.artifacts[] | select(.name | startswith("firestore-backup-")) | .name' | head -n1)
+          test -n "$ART"
+          mkdir -p backup-download
+          gh run download "$RUN_ID" --name "$ART" --dir backup-download
+          echo "Backup descarregado do run $RUN_ID ($ART)"
+      - name: Ensaio de restauro (raiz isolada, sem tocar nos dados reais)
+        env:
+          BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: node scripts/ensaio-restauro.mjs backup-download/firestore-backup.enc

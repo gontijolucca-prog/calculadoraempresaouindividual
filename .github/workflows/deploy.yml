@@ -37,6 +37,16 @@ jobs:
       - name: Tests
         run: npm test
 
+      # Valida o SAF-T (PT) 1.04_01 do ciclo contabilístico completo (2026 e
+      # 2027) contra o XSD oficial da AT (XML Schema 1.1). Impede publicar
+      # builds com SAF-T inválido.
+      - name: Validar SAF-T contra o XSD oficial da AT
+        run: |
+          python3 -m pip install --quiet xmlschema
+          rm -rf /tmp/saft-svat && mkdir -p /tmp/saft-svat
+          SAFT_OUT_DIR=/tmp/saft-svat node --import tsx scripts/gerar-saft-ciclo-completo.ts
+          python3 scripts/validar-saft-xsd.py docs/svat/saftpt1.04_01.xsd /tmp/saft-svat/saft-ciclo-2026.xml /tmp/saft-svat/saft-ciclo-2027.xml
+
       - name: Secret scan
         run: npm run audit:segredos
 

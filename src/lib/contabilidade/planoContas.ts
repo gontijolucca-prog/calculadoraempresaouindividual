@@ -30,6 +30,10 @@ const SEMENTES: SementeConta[] = [
   ['2211', 'Fornecedores gerais', 'GM', '221', '37'],
   ['228', 'Adiantamentos a fornecedores', 'GM', '22', '51'],
   // Estado e outros entes públicos
+  ['23', 'Pessoal', 'GR'],
+  ['231', 'Remunerações a pagar', 'GA', '23'],
+  ['2311', 'Remunerações a pagar — aos órgãos sociais', 'GM', '231', '53'],
+  ['2312', 'Remunerações a pagar — ao pessoal', 'GM', '231', '54'],
   ['24', 'Estado e outros entes públicos', 'GR'],
   ['241', 'Imposto sobre o rendimento', 'GM', '24', '71'],
   ['242', 'Retenção de impostos sobre rendimentos', 'GM', '24', '72'],
@@ -113,6 +117,12 @@ const SEMENTES: SementeConta[] = [
   ['79', 'Juros, dividendos e outros rendimentos similares', 'GR'],
   ['793', 'Diferenças de câmbio favoráveis', 'GM', '79', '641'],
   ['798', 'Outros rendimentos similares', 'GM', '79', '642'],
+  // Apuramento de resultados e imposto sobre o rendimento (SNC / Taxonomia S)
+  ['81', 'Resultado líquido do período', 'GR'],
+  ['811', 'Resultado antes de impostos', 'GM', '81', '643'],
+  ['812', 'Imposto sobre o rendimento do período', 'GA', '81'],
+  ['8121', 'Imposto estimado para o período', 'GM', '812', '644'],
+  ['818', 'Resultado líquido', 'GM', '81', '646'],
 ];
 
 export const CONTAS_BASE: ContaContabil[] = SEMENTES.map(([id, descricao, categoria, agrupadora, taxonomia]) => ({

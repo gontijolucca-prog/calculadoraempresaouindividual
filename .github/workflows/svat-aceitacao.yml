@@ -1,0 +1,27 @@
+name: SVAT — aceitação em produção (perfis e concorrência)
+
+# Ensaio manual: cria contas reais temporárias em produção, testa a API
+# /api/contabilidade e as regras do Firestore (requisitos a e c), testa
+# concorrência com duas sessões reais e limpa tudo no fim.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  aceitacao:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: Ensaio de aceitação SVAT
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: node --import tsx scripts/svat-aceitacao.ts
