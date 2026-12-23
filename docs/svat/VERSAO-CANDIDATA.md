@@ -42,7 +42,7 @@ detalhado e as evidências em `MATRIZ-CONFORMIDADE.md` e
 - `DICIONARIO-DADOS.md` — modelo de dados, API e mapeamento SAF-T.
 - `COMO-CANDIDATAR.md` — procedimento de submissão (Mod. 334/334.1).
 - `EVIDENCIAS-2026-12-23.md` — ensaios, runs e comandos de verificação.
-- `DADOS-PRODUTOR.md` — dados legais a preencher pelo produtor.
+- `DADOS-PRODUTOR.md` — dados legais do produtor (submetidos em 23/12/2026, pedido 1-8000621689).
 - `saftpt1.04_01.xsd` — XSD oficial da AT usado na validação.
 
 ## Evidências principais (23/12/2026)

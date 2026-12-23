@@ -47,10 +47,10 @@ Evidências detalhadas: `EVIDENCIAS-2026-12-23.md`.
 
 Ver `EVIDENCIAS-2026-12-23.md` (IDs das execuções, comandos e resultados).
 
-## Pendente antes de submeter (fora do software)
+## Submissão (fora do software)
 
-1. Preencher `DADOS-PRODUTOR.md` com os dados legais do produtor e do
-   representante legal (campos 01, 05, 06, 07 e 26 do Mod. 334/334.1).
-2. Preencher o Mod. 334/334.1 e submeter no Portal das Finanças (e-balcão >
-   Outras Obrigações > SVAT > Submissão), conforme `COMO-CANDIDATAR.md`.
-3. Não comunicar selo nem usar marcas da AT antes da atribuição oficial.
+Submetido em 23/12/2026 no Portal das Finanças (e-balcão > Outras Obrigações >
+SVAT > Submissão), pedido n.º **1-8000621689**, estado **REGISTADA**. Dados do
+produtor em `DADOS-PRODUTOR.md`; Mod. 334/334.1 preenchido e enviado com o
+dossier técnico. A aguardar notificação da AT (30 dias). **Não há selo
+atribuído**; não comunicar selo nem usar marcas da AT antes da atribuição oficial.

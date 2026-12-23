@@ -100,14 +100,12 @@ sessões reais; ciclo contabilístico completo 2026/2027 validado no XSD oficial
 e no validador oficial da AT; ensaio formal de restauro do backup diário
 (13 918 documentos); XSD no CI; documentação revista.
 
-Falta apenas, antes de enviar:
-1. Preencher `DADOS-PRODUTOR.md` com os dados legais do produtor e do
-   representante legal (NIF, nome/designação comercial, versão, contactos e,
-   se aplicável, n.º de depósito ASSOFT) — a app é do Lucca; não usar dados da
-   Sandrine nem da RecoFatima.
-2. Preencher o Mod. 334/334.1 e submeter no Portal das Finanças (e-balcão >
-   Outras Obrigações > SVAT > Submissão), conforme `COMO-CANDIDATAR.md`.
-3. Só depois dos testes da AT aprovados existe selo e comunicação pública.
+Submetido em 23/12/2026 no Portal das Finanças (e-balcão > Outras Obrigações >
+SVAT > Submissão), pedido n.º **1-8000621689**, estado **REGISTADA**
+(ver `EVIDENCIAS-2026-12-23.md`). Dados do produtor em `DADOS-PRODUTOR.md`;
+declaração Mod. 334/334.1 preenchida e enviada com o dossier técnico.
+A AT tem 30 dias após a receção para notificar o produtor. Só depois dos testes
+da AT aprovados existe selo e comunicação pública — **ainda não há selo**.
 
 Recomenda-se ainda uma revisão independente por contabilista certificado das
 contas de exemplo, sem efeito suspensivo da candidatura.

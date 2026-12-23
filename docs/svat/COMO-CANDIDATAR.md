@@ -1,14 +1,15 @@
 # Como candidatar ao SVAT (procedimento; só depois de cumprir os requisitos)
 
 Este é o procedimento previsto na Portaria n.º 293/2017 e no Mod. 334/334.1.
-Ainda **não** existe candidatura submetida nem selo.
+Candidatura **submetida** em 23/12/2026 no e-balcão (pedido n.º **1-8000621689**,
+estado **REGISTADA**). Aguarda notificação da AT; **ainda não há selo atribuído**.
 
 ## Pré-condições obrigatórias
 
 1. Todos os requisitos a) a i) do artigo 3.º, n.º 2 implementados e testados
    na versão que vai a testes (ver `MATRIZ-CONFORMIDADE.md`).
-2. Entidade produtora definida (empresa do Lucca) com NIF, representante legal
-   e assinatura definidos; não usar dados da Recofatima/Sandrine.
+2. Entidade produtora definida (produtor titular dos direitos de autor) com NIF, representante legal
+   e assinatura definidos; não usar dados de clientes ou de terceiros.
 3. Nome comercial do programa, versão a candidatar, contactos e documentação
    pronta (memória descritiva, matriz, dicionário de dados, manual, anexos
    técnicos e, se aplicável, n.º de depósito ASSOFT).
@@ -60,5 +61,7 @@ Estado em 23/12/2026: **fechado** (ver `MATRIZ-CONFORMIDADE.md` e
 - [x] Manual, dicionário de dados, matriz de conformidade e versão candidata
   (1.0.0 / tag `v1.0.0-svat`).
 
-Fica apenas para o Lucca: preencher `DADOS-PRODUTOR.md` (dados legais do
-produtor e representante legal) e assinar/submeter o Mod. 334/334.1.
+Preenchido e submetido em 23/12/2026 (pedido n.º 1-8000621689, estado
+REGISTADA). A AT tem 30 dias após a receção para notificar o produtor dos
+elementos necessários à análise e realização dos testes de conformidade.
+Ainda não há selo atribuído.

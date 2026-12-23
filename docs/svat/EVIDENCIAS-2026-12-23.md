@@ -128,3 +128,29 @@ produção nesse mesmo dia ficou limitada pela quota diária gratuita do Firesto
 03:10 UTC; ensaio de restauro mensal dia 1) ou manualmente após o reset da
 quota. As evidências acima (runs 51304433800, 51306086387, 51307117254)
 referem-se aos ensaios completos já concluídos com sucesso.
+
+## 7. Submissão no e-balcão (23/12/2026)
+
+- Portal das Finanças autenticado no Chrome local; percurso e-balcão >
+  Outras Obrigações > SVAT > Submissão (instruções oficiais da AT seguidas).
+- Pedido n.º **1-8000621689**, registado em 23/12/2026 às 11:55 (hora do
+  Portal), estado **REGISTADA**.
+- Assunto: “SVAT — Submissão da Declaração Mod. 334/334.1 — Estudo 360, versão 1.0.0”.
+- Anexo: `SVAT_Estudo360_1.0.0.zip` (52 841 bytes) com o Mod. 334/334.1
+  preenchido (NIF do produtor e do representante legal 255035284; 1.ª Declaração;
+  Estudo 360; versão 1.0.0; ASSOFT em branco; alíneas a) a i) SIM) e os
+  documentos técnicos (`LEIA-PRIMEIRO`, `MATRIZ-CONFORMIDADE`,
+  `DICIONARIO-DADOS`, `MANUAL-UTILIZADOR`, `VERSAO-CANDIDATA` e estas evidências,
+  em `.txt` por serem os tipos aceites pelo e-balcão, todos na raiz do ZIP).
+- Comprovativo (captura do pedido, PDF preenchido e ZIP) guardado fora do
+  repositório público, na pasta local `Estudo360-SVAT/`.
+- A AT tem 30 dias após a receção para notificar o produtor; **ainda não há selo**.
+- Nota: o anexo do pedido 1-8000621689 continha, nos textos de suporte, referências
+  ao estado anterior à submissão. O portal não permitiu juntar informação a esse
+  pedido (“Não é possível de adicionar dados a este Pedido”), pelo que foi
+  registado um complemento documental na mesma área — pedido n.º **1-8000846159**,
+  em 23/12/2026 às 12:03, estado **REGISTADA** — expressamente identificado como
+  complemento e não como novo pedido de SVAT, com o dossier técnico atualizado
+  (`SVAT_Estudo360_1.0.0.zip`, 53 479 bytes). A declaração Mod. 334/334.1 e os
+  dados do pedido mantêm-se inalterados. Comprovativo em
+  `Estudo360-SVAT/comprovativo-1-8000846159.png`.
