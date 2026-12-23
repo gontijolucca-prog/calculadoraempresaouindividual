@@ -45,9 +45,20 @@ Ainda **não** existe candidatura submetida nem selo.
 
 ## O que falta fazer neste repositório antes destes passos
 
-- Teste de aceitação com contas reais de cada perfil e teste de concorrência
-  com duas sessões reais (bloqueio otimista já implementado).
-- Bateria de ciclo contabilístico completo e validação no validador oficial.
-- Ensaio formal do restauro do artefacto diário encriptado do Firestore.
-- Fechar o manual e a documentação da versão a candidatar (o manual técnico
-  está em `MANUAL-UTILIZADOR.md`; falta revisão e versionamento final).
+Estado em 23/12/2026: **fechado** (ver `MATRIZ-CONFORMIDADE.md` e
+`EVIDENCIAS-2026-12-23.md`).
+
+- [x] Teste de aceitação com contas reais de cada perfil e teste de concorrência
+  com duas sessões reais (workflow `svat-aceitacao.yml`, run 51304433800: 24/24).
+- [x] Ciclo contabilístico completo 2026/2027 e validação no XSD oficial e no
+  validador oficial da AT (`validador_v1_04.exe`: NO_ERRORS nos dois ficheiros).
+- [x] XSD oficial integrado no CI (`deploy.yml`).
+- [x] Ensaio formal do restauro do artefacto diário encriptado
+  (`restauracao-ensaio.yml`, run 51307117254: 13 918 documentos restaurados em
+  emulador local, amostras iguais, limpeza total) e política de retenção
+  (diário 30 dias + arquivo mensal cifrado em release + cópia JSON externa).
+- [x] Manual, dicionário de dados, matriz de conformidade e versão candidata
+  (1.0.0 / tag `v1.0.0-svat`).
+
+Fica apenas para o Lucca: preencher `DADOS-PRODUTOR.md` (dados legais do
+produtor e representante legal) e assinar/submeter o Mod. 334/334.1.

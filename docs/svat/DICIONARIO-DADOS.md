@@ -1,6 +1,6 @@
 # Dicionário de dados — módulo de contabilidade
 
-Versão do módulo: 20/12/2026 (persistência central + API autenticada).
+Versão do módulo: 1.0.0 (23/12/2026 — persistência central + API autenticada).
 O browser lê o livro por `onSnapshot`; as escritas passam todas por
 `POST /api/contabilidade`.
 
@@ -132,10 +132,15 @@ Firestore (`backup.yml`) abrange estas coleções e subcoleções.
 
 ## Limitações conhecidas
 
-- Há bloqueio otimista por `updateTime` da config (a API recarrega e repete até
-  3 vezes em conflito), mas falta testá-lo com duas sessões reais em simultâneo.
-- O plano semeado é um subconjunto do SNC base; confirmar cobertura e
-  taxonomia com contabilista certificado.
-- A exportação SAF-T é validada contra o XSD oficial, mas ainda não passou
-  pelo validador oficial da AT nem pelos testes de conformidade da AT.
-- O restauro do artefacto diário encriptado ainda não foi ensaiado formalmente.
+- O bloqueio otimista por `updateTime` da config (a API recarrega e repete até
+  3 vezes em conflito) foi testado em produção com duas sessões reais em
+  simultâneo (run 51304433800, 23/12/2026).
+- O plano semeado é um subconjunto do SNC base (inclui contas de pessoal
+  23/231/2311/2312 e de apuramento 81/811/812/8121/818); pode ser estendido
+  com contas GM e taxonomia oficial. Confirmar cobertura com contabilista
+  certificado.
+- A exportação SAF-T é validada contra o XSD oficial no CI e no validador
+  oficial da AT (1.04_01) nos ficheiros do ciclo completo 2026/2027 — 0 erros
+  em 23/12/2026. Os testes de conteúdo da AT decorrem após submissão.
+- O ensaio formal de restauro do artefacto diário encriptado passou em
+  23/12/2026 (run 51307117254: 13 918/13 918 documentos em emulador local).

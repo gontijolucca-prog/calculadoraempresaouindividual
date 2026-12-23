@@ -1,10 +1,11 @@
 # Manual de utilizador — Contabilidade (Estudo 360)
 
-Versão do módulo: 20/12/2026. Este manual descreve o funcionamento do módulo
-de contabilidade do Estudo 360 e destina-se a utilizadores e a apoiar a
-documentação do SVAT. O software **não tem selo SVAT atribuído** nem certificação
-da AT; a candidatura só deve ser submetida quando a matriz de conformidade
-estiver fechada.
+Versão do módulo: 1.0.0 (23/12/2026). Este manual descreve o funcionamento do
+módulo de contabilidade do Estudo 360 e destina-se a utilizadores e a apoiar a
+documentação do SVAT. O software **não tem selo SVAT atribuído** nem
+certificação da AT; a candidatura só deve ser submetida quando os dados legais
+do produtor (`DADOS-PRODUTOR.md`) estiverem preenchidos e o Mod. 334/334.1 for
+submetido no e-balcão (ver `COMO-CANDIDATAR.md`).
 
 ## 1. Acesso e perfis
 
@@ -51,6 +52,9 @@ Os saldos são agregados automaticamente nas contas integradoras.
 - Separador **Plano de contas**: contas de 1.º grau (GR), integradoras (GA) e
   contas de movimento (GM). Só contas GM recebem lançamentos.
 - Cada conta GM tem código de taxonomia SNC (Anexo II da Portaria 302/2016).
+  O plano base inclui, entre outras, contas de pessoal (2311/2312), de IVA
+  (2431/2432/2433/2436/2437), de apuramento de resultados (811/8121/818) e de
+  resultados transitados (561).
 - Em **Acrescentar conta de movimento**, o código começa pelo código da
   agrupadora; a descrição é limitada a 100 caracteres e a taxonomia a 1–999
   (`1` com referencial `O`).
@@ -123,8 +127,24 @@ Separador **SAF-T e arquivo**:
   existente é preservado e é acrescentado o evento `restaurar_backup`. A
   operação pede confirmação e não pode ser desfeita sem outra cópia.
 - O Firestore é ainda copiado diariamente de forma encriptada pelo workflow
-  `Firestore backup`; o restauro desse artefacto é feito por procedimento
-  administrativo (`scripts/restore-firestore.mjs`).
+  `Firestore backup` (AES-256-GCM). A cópia abrange todas as coleções de topo,
+  as coleções de `gabinete/{officeId}` (incluindo `contabilidade/{empresaId}` e
+  as subcoleções `lancamentos`, `auditoria` e `fechos`) e as subcoleções
+  conhecidas de documentos existentes.
+- **Política de retenção/arquivo:** cópias diárias em artefacto GitHub durante
+  30 dias; arquivo mensal cifrado numa release (`arquivo-backups`, mantido a
+  longo prazo, pelo menos 10 anos, conforme período legal de conservação da
+  documentação contabilística); cópia JSON externa descarregável para arquivo
+  do gabinete/cliente.
+- **Ensaio de restauro:** o workflow `SVAT — ensaio de restauro do backup
+  diário` (`restauracao-ensaio.yml`, manual e mensal) descarrega o último
+  backup diário, decifra-o, valida integridade e repõe todos os documentos
+  numa raiz isolada de um Firestore Emulator local, relê amostras e apaga
+  tudo — sem tocar nos dados reais. O restauro manual do Firestore de produção
+  é feito por procedimento administrativo (`scripts/restore-firestore.mjs`,
+  por omissão em simulação; `--apply` para escrever). O último ensaio formal
+  (23/12/2026, run 51307117254) restaurou 13 918/13 918 documentos com
+  amostras exatamente iguais e limpeza total.
 
 ## 9. Erros e resolução de problemas
 
@@ -140,9 +160,17 @@ Separador **SAF-T e arquivo**:
 
 ## 10. Limitações conhecidas
 
-- Bloqueio otimista implementado para a config (`updateTime` + repetição);
-  falta teste com duas sessões reais em simultâneo.
-- Plano SNC semeado é um subconjunto; confirmar com contabilista certificado.
-- Validação XSD feita no desenvolvimento/ensaio; falta validador oficial da AT
-  e testes de conformidade da AT.
-- O restauro do artefacto diário encriptado ainda não teve ensaio formal.
+- O bloqueio otimista (`updateTime` + até 3 repetições) foi testado em produção
+  com duas sessões reais em simultâneo (run 51304433800, 23/12/2026).
+- O plano SNC semeado é um subconjunto do SNC base (inclui as contas usadas no
+  ciclo completo de exemplo); o utilizador pode acrescentar contas GM com
+  código de taxonomia oficial. Confirmar a cobertura com o contabilista
+  certificado do gabinete.
+- A exportação SAF-T é validada contra o XSD oficial no CI e no validador
+  oficial da AT (1.04_01) nos ficheiros do ciclo completo (0 erros, 23/12/2026).
+  Os testes de conteúdo/conformidade da AT decorrem depois da submissão.
+- O ensaio de restauro do artefacto diário encriptado é feito num emulador
+  local (cópia integral do backup real, sem tocar na produção) — o restauro
+  direto em produção foi também ensaiado previamente com limpeza total.
+- O software não tem selo SVAT nem certificação da AT enquanto não houver
+  atribuição oficial; não comunicar o contrário.

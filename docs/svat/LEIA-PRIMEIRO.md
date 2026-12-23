@@ -1,4 +1,4 @@
-# SVAT — ponto de partida refeito (20/12/2026)
+# SVAT — ponto de partida refeito (20/12/2026, fecho de requisitos em 23/12/2026)
 
 Este ficheiro substitui o dossier anterior, que foi apagado. Aqui fica apenas
 o que está verificado nas fontes oficiais e o que existe de facto no código.
@@ -39,17 +39,17 @@ A declaração Mod. 334 tem de dizer, para cada funcionalidade, se está ou não
 implementada. Só se assinala **SIM** quando existir no produto e na versão
 que vai a testes. Estado detalhado em `MATRIZ-CONFORMIDADE.md`.
 
-| Alínea | Requisito | Onde vive no Estudo360 | Estado (20/12/2026) |
+| Alínea | Requisito | Onde vive no Estudo360 | Estado (23/12/2026) |
 |---|---|---|---|
-| a | Gestão de utilizadores: só autenticados acedem e processam, conforme o perfil | API `/api/contabilidade` + regras Firestore + perfis | Implementado (testes unitários + admin ao vivo) |
-| b | Documentação abrangente sobre o funcionamento | `docs/svat/` + manual | Parcial |
-| c | Controlo interno que garanta integridade, integralidade e fiabilidade | API no servidor + motor + auditoria | Implementado (teste de concorrência real pendente) |
-| d | Controlos para prevenir, detetar, reverter e corrigir erros e concordância legal/contabilística | Motor + validações + reversão | Parcial (validação fiscal mais ampla) |
-| e | Controlos que previnam alteração/eliminação de processamentos já efetuados | API sem edição/eliminação + regras `write: false` | Implementado |
-| f | Pistas de auditoria adequadas e reconstrução | Auditoria no servidor + cópia JSON | Implementado |
-| g | Arquivo, salvaguarda e restauro com integridade e legibilidade | Firestore + backup diário + JSON validado | Implementado (ensaio do backup diário pendente) |
-| h | Exportação correta do SAF-T (PT), sem erros | `saft.ts` + validação na API | Implementado e testado (XSD) |
-| i | Conteúdo do SAF-T corresponde à totalidade dos processamentos | Exportação do livro real | Parcial (ciclo completo e testes AT) |
+| a | Gestão de utilizadores: só autenticados acedem e processam, conforme o perfil | API `/api/contabilidade` + regras Firestore + perfis | Implementado e testado em produção (run 51304433800, 5 perfis reais) |
+| b | Documentação abrangente sobre o funcionamento | `docs/svat/` + manual | Implementado (documentação fechada em 23/12/2026) |
+| c | Controlo interno que garanta integridade, integralidade e fiabilidade | API no servidor + motor + auditoria | Implementado e testado (concorrência real 2 sessões, run 51304433800) |
+| d | Controlos para prevenir, detetar, reverter e corrigir erros e concordância legal/contabilística | Motor + validações + reversão + ciclo completo | Implementado e testado (ciclo 2026/2027; revisão por CC recomendada) |
+| e | Controlos que previnam alteração/eliminação de processamentos já efetuados | API sem edição/eliminação + regras `write: false` | Implementado e testado |
+| f | Pistas de auditoria adequadas e reconstrução | Auditoria no servidor + cópia JSON | Implementado e testado |
+| g | Arquivo, salvaguarda e restauro com integridade e legibilidade | Firestore + backup diário + arquivo mensal + JSON validado | Implementado e testado (ensaio formal de restauro run 51307117254) |
+| h | Exportação correta do SAF-T (PT), sem erros | `saft.ts` + validação na API + XSD no CI | Implementado e testado (XSD oficial + validador oficial da AT, 0 erros) |
+| i | Conteúdo do SAF-T corresponde à totalidade dos processamentos | Exportação do livro real | Implementado e testado (ciclo completo 2026/2027 validado no XSD e no validador oficial) |
 
 ## 3. O que já está implementado
 
@@ -91,25 +91,26 @@ que vai a testes. Estado detalhado em `MATRIZ-CONFORMIDADE.md`.
   (AES-256-GCM, artefacto 30 dias; execução de 20/12/2026 concluída com
   sucesso); o script percorre coleções e subcoleções.
 
-## 4. O que falta antes de pensar em candidatura
+## 4. Estado para candidatura (23/12/2026)
 
-1. **Teste de aceitação com contas reais de cada perfil** em produção
-   (estagiária, contabilista, cargo personalizado e admin).
-2. **Concorrência:** já existe bloqueio otimista (`updateTime` da config +
-   até 3 tentativas); falta testá-lo com duas sessões reais na mesma empresa.
-3. **Manual completo e revisto** da versão a candidatar (ver
-   `MANUAL-UTILIZADOR.md`), dicionário de dados e descrição de controlos.
-4. **Ciclo contabilístico completo** (abertura, compras, vendas, IVA, salários,
-   depreciações, apuramentos, fechos, reversões, vários exercícios) e validação
-   do SAF-T no validador oficial da AT. O XSD não substitui os testes de
-   conteúdo da AT; integrar o XSD no CI.
-5. **Ensaio formal do restauro** do artefacto diário encriptado do Firestore e
-   política de retenção/arquivo a longo prazo.
-6. **Definir a entidade produtora** (a app é do Lucca; não usar dados da
-   Sandrine nem da RecoFatima) e reunir os elementos legais do Mod. 334: NIF do
-   produtor, representante legal, versão, nome comercial, contactos.
-7. Submeter o pedido e aguardar notificação da AT; só depois dos testes
-   aprovados é que existe selo e comunicação pública.
+Os requisitos a) a i) estão implementados, testados e documentados na versão
+candidata 1.0.0 (ver `MATRIZ-CONFORMIDADE.md` e `EVIDENCIAS-2026-12-23.md`):
+perfis e regras testados em produção com contas reais; concorrência com duas
+sessões reais; ciclo contabilístico completo 2026/2027 validado no XSD oficial
+e no validador oficial da AT; ensaio formal de restauro do backup diário
+(13 918 documentos); XSD no CI; documentação revista.
+
+Falta apenas, antes de enviar:
+1. Preencher `DADOS-PRODUTOR.md` com os dados legais do produtor e do
+   representante legal (NIF, nome/designação comercial, versão, contactos e,
+   se aplicável, n.º de depósito ASSOFT) — a app é do Lucca; não usar dados da
+   Sandrine nem da RecoFatima.
+2. Preencher o Mod. 334/334.1 e submeter no Portal das Finanças (e-balcão >
+   Outras Obrigações > SVAT > Submissão), conforme `COMO-CANDIDATAR.md`.
+3. Só depois dos testes da AT aprovados existe selo e comunicação pública.
+
+Recomenda-se ainda uma revisão independente por contabilista certificado das
+contas de exemplo, sem efeito suspensivo da candidatura.
 
 Ver `MATRIZ-CONFORMIDADE.md` (estado detalhado), `COMO-CANDIDATAR.md`
 (procedimento futuro), `DICIONARIO-DADOS.md` (dados e ficheiros) e
