@@ -143,8 +143,9 @@ try {
   const base = `gabinete/${gid}/contabilidade/${emp}`;
   const req = (conta: Conta | null, action: string, payload?: unknown, extra: Record<string, unknown> = {}) =>
     api(conta?.token || null, { gabineteId: gid, empresaId: emp, action, ...(payload !== undefined ? { payload } : {}), ...extra });
+  const detalhe = (r: ApiRes) => `HTTP ${r.status}${r.json.erro ? ` ${String(r.json.erro)}` : ''}${Array.isArray(r.json.erros) && r.json.erros.length ? ` — ${(r.json.erros as unknown[]).slice(0, 2).map(String).join('; ')}` : ''}`;
   const lanc = (docArquivo: string, dia: string, linhas: unknown[], descricao = 'Movimento de teste SVAT') =>
-    ({ diarioId: 'G', dataDocumento: dia, docArquivo, descricao, linhas });
+    ({ diarioId: 'G', dataDocumento: dia, dataMovimento: dia, docArquivo, descricao, linhas });
   const linha = (contaId: string, debito: number, credito: number) => ({ contaId, debito, credito, descricao: 'Teste SVAT' });
 
   // ── a) perfis: API e regras Firestore ─────────────────────────────────────
@@ -154,15 +155,15 @@ try {
   check(c2.status === 200, 'admin guarda a abertura na API', `HTTP ${c2.status}`);
 
   const pAdmin = await req(contas.admin, 'publicar', lanc('A1', '2026-01-10', [linha('6224', 1000, 0), linha('2211', 0, 1000)]));
-  check(pAdmin.status === 200, 'admin publica lançamento na API', `HTTP ${pAdmin.status}`);
+  check(pAdmin.status === 200, 'admin publica lançamento na API', detalhe(pAdmin));
   const pCont = await req(contas.contabilista, 'publicar', lanc('C1', '2026-01-11', [linha('632', 2000, 0), linha('2312', 0, 2000)]));
-  check(pCont.status === 200, 'contabilista publica lançamento na API', `HTTP ${pCont.status}`);
+  check(pCont.status === 200, 'contabilista publica lançamento na API', detalhe(pCont));
   const pEst = await req(contas.estagiaria, 'publicar', lanc('E1', '2026-01-12', [linha('6224', 3000, 0), linha('2211', 0, 3000)]));
   check(pEst.status === 403 && pEst.json.erro === 'sem_permissao_contabilidade', 'estagiária não acede à contabilidade na API', `HTTP ${pEst.status} ${String(pEst.json.erro || '')}`);
   const pVer = await req(contas.ver, 'publicar', lanc('V1', '2026-01-12', [linha('6224', 3000, 0), linha('2211', 0, 3000)]));
   check(pVer.status === 403 && pVer.json.erro === 'sem_permissao_edicao_contabilidade', 'cargo só leitura não edita na API', `HTTP ${pVer.status} ${String(pVer.json.erro || '')}`);
   const pEdita = await req(contas.edita, 'publicar', lanc('D1', '2026-01-12', [linha('642', 4000, 0), linha('438', 0, 4000)]));
-  check(pEdita.status === 200, 'cargo personalizado com editar-contabilidade publica na API', `HTTP ${pEdita.status}`);
+  check(pEdita.status === 200, 'cargo personalizado com editar-contabilidade publica na API', detalhe(pEdita));
   const rCont = await req(contas.contabilista, 'restaurar', undefined, { backup: '{}' });
   check(rCont.status === 403 && rCont.json.erro === 'sem_permissao_restauro', 'contabilista não restaura', `HTTP ${rCont.status} ${String(rCont.json.erro || '')}`);
   const rEdita = await req(contas.edita, 'restaurar', undefined, { backup: '{}' });
@@ -218,7 +219,7 @@ try {
     api(sessaoA.idToken, { gabineteId: gid, empresaId: empC, action: 'publicar', payload: lanc('CONC-A', '2026-01-20', [linha('6224', 5000, 0), linha('2211', 0, 5000)]) }),
     api(sessaoB.idToken, { gabineteId: gid, empresaId: empC, action: 'publicar', payload: lanc('CONC-B', '2026-01-20', [linha('632', 7000, 0), linha('2312', 0, 7000)]) }),
   ]);
-  check(concA.status === 200 && concB.status === 200, 'duas sessões publicam em simultâneo (sem perder nenhum)', `HTTP ${concA.status} + ${concB.status}`);
+  check(concA.status === 200 && concB.status === 200, 'duas sessões publicam em simultâneo (sem perder nenhum)', `${detalhe(concA)} | ${detalhe(concB)}`);
   const docsC = await firestoreList(env, `${baseC}/lancamentos`);
   const tids = new Set(docsC.map((d) => String(d.data.transactionId || '')));
   check(docsC.length === 2 && tids.has('2026-01-20 G CONC-A') && tids.has('2026-01-20 G CONC-B'),
