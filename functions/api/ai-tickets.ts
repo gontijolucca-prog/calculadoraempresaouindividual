@@ -68,7 +68,11 @@ export async function onRequestGet({ request, env }: { request: Request; env: En
       .slice(0, 200);
     return json({ tickets });
   } catch (e) {
-    return json({ error: 'Falha a ler os tickets: ' + (e instanceof Error ? e.message : String(e)) }, 500);
+    const msg = e instanceof Error ? e.message : String(e);
+    if (/429|RESOURCE_EXHAUSTED|quota/i.test(msg)) {
+      return json({ error: 'limite_temporario', message: 'O Firestore está temporariamente limitado (429). Tente novamente mais tarde.' }, 429);
+    }
+    return json({ error: 'Falha a ler os tickets: ' + msg }, 500);
   }
 }
 

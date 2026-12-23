@@ -2353,13 +2353,23 @@ function AppContent() {
   );
 }
 
+function hashSugestoesAtivo(): boolean {
+  return typeof window !== 'undefined' && window.location.hash.startsWith('#ai-sugestoes');
+}
+
 export default function App() {
+  const [sugestoesAtivo, setSugestoesAtivo] = useState(() => hashSugestoesAtivo());
+  useEffect(() => {
+    const onHash = () => setSugestoesAtivo(hashSugestoesAtivo());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
   return (
     <ThemeProvider>
       <MotionProvider>
-        <AppContent />
-        {/* Vista escondida das sugestões recolhidas pelo bot (#ai-sugestoes) */}
-        <SuggestionsAdmin />
+        {/* A vista interna de sugestões (#ai-sugestoes) é uma página à parte:
+            não monta a app nem o painel "O que mudou". */}
+        {sugestoesAtivo ? <SuggestionsAdmin /> : <AppContent />}
       </MotionProvider>
     </ThemeProvider>
   );

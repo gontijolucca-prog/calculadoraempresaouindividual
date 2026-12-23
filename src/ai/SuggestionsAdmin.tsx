@@ -1,5 +1,30 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { X, RefreshCw, Inbox, Eye, CheckCircle2, Cloud, HardDrive, Bug, Trash2, AlertTriangle, Loader2 } from 'lucide-react';
+
+// Cache local da última lista carregada com sucesso: se o Firestore estiver
+// temporariamente limitado (429), a página mostra a última lista em vez de um
+// ecrã vazio (os tickets não "desaparecem").
+const CACHE_KEY = 'estudo360:ai-sugestoes:cache:v1';
+
+function lerCache(): { items: Suggestion[]; savedAt: number } | null {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const j = JSON.parse(raw) as { items?: Suggestion[]; savedAt?: number };
+    if (!Array.isArray(j.items)) return null;
+    return { items: j.items, savedAt: Number(j.savedAt) || 0 };
+  } catch {
+    return null;
+  }
+}
+
+function guardarCache(items: Suggestion[]) {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ items: items.slice(0, 100), savedAt: Date.now() }));
+  } catch {
+    /* quota do browser ou modo privado — ignora */
+  }
+}
 import { collection, getDocs, query, orderBy, limit, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { listSuggestions, setSuggestionStatus, deleteSuggestion, type Suggestion } from './suggestions';
@@ -103,6 +128,7 @@ export default function SuggestionsAdmin() {
   const [paraApagar, setParaApagar] = useState<Suggestion | null>(null);
   const [aApagar, setAApagar] = useState(false);
   const [erroApagar, setErroApagar] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     const { chave: chaveLink } = lerLink();
@@ -118,11 +144,28 @@ export default function SuggestionsAdmin() {
         if (rt.status === 'fulfilled' && rt.value.ok) {
           const j = await rt.value.json().catch(() => ({}));
           const tickets = Array.isArray(j?.tickets) ? j.tickets : [];
-          setItems(tickets.map(ticketParaSuggestion));
+          const mapped = tickets.map(ticketParaSuggestion);
+          setItems(mapped);
           setCloudOk(true);
+          setAviso(null);
+          guardarCache(mapped);
         } else {
-          setItems([]);
+          const status = rt.status === 'fulfilled' ? rt.value.status : 0;
+          const corpo = rt.status === 'fulfilled' ? await rt.value.text().catch(() => '') : '';
+          const limite = status === 429 || /limite_temporario|RESOURCE_EXHAUSTED|429/i.test(corpo);
+          const cache = lerCache();
           setCloudOk(false);
+          if (cache && cache.items.length > 0) {
+            setItems(cache.items);
+            setAviso(limite
+              ? 'Leitura temporariamente limitada (Firestore 429). A mostrar a última lista guardada neste dispositivo — os tickets não desapareceram.'
+              : 'Não foi possível atualizar agora. A mostrar a última lista guardada neste dispositivo.');
+          } else {
+            setItems([]);
+            setAviso(limite
+              ? 'Leitura temporariamente limitada (limite diário do Firestore, 429). Os tickets continuam guardados; tente novamente dentro de alguns minutos.'
+              : null);
+          }
         }
         if (re.status === 'fulfilled' && re.value.ok) {
           const j = await re.value.json().catch(() => ({}));
@@ -146,6 +189,24 @@ export default function SuggestionsAdmin() {
       const res = await listSuggestions();
       setItems(res.items);
       setCloudOk(res.cloudOk);
+      if (res.items.length > 0) guardarCache(res.items);
+      if (res.cloudOk) setAviso(null);
+      else if (res.items.length === 0) {
+        const cache = lerCache();
+        if (cache && cache.items.length > 0) {
+          setItems(cache.items);
+          setAviso('Leitura temporariamente limitada (Firestore 429). A mostrar a última lista guardada neste dispositivo — os tickets não desapareceram.');
+        }
+      }
+    } catch {
+      const cache = lerCache();
+      setCloudOk(false);
+      if (cache && cache.items.length > 0) {
+        setItems(cache.items);
+        setAviso('Não foi possível atualizar agora. A mostrar a última lista guardada neste dispositivo.');
+      } else {
+        setAviso('Leitura temporariamente limitada (Firestore). Tente novamente dentro de alguns minutos.');
+      }
     } finally { setLoading(false); }
     // Erros automáticos da app (coleção `erros`): leitura só admin (regras).
     try {
@@ -188,7 +249,12 @@ export default function SuggestionsAdmin() {
 
   if (!active) return null;
 
-  const close = () => { history.replaceState(null, '', location.pathname + location.search); setActive(false); };
+  const close = () => {
+    history.replaceState(null, '', location.pathname + location.search);
+    setActive(false);
+    // Avisa o App para voltar a montar a aplicação (a vista é standalone).
+    window.dispatchEvent(new Event('hashchange'));
+  };
 
   const cycle = async (s: Suggestion) => {
     if (!s.id) return; // fila local não tem id de cloud
@@ -279,6 +345,12 @@ export default function SuggestionsAdmin() {
       {/* Lista */}
       <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5">
         <div className="max-w-3xl mx-auto space-y-3">
+          {aviso && items.length > 0 && (
+            <div className="flex items-start gap-2 rounded-[12px] border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12.5px] font-[600] text-amber-800">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{aviso}</span>
+            </div>
+          )}
           {items.length > 0 && (
             <div className="flex gap-1.5 flex-wrap" role="group" aria-label="Filtrar por tipo">
               {([['todos', `Tudo (${items.length})`], ['problema', `Problemas (${nProblemas})`], ['sugestao', `Sugestões (${nSugestoes})`]] as const).map(([v, rotulo]) => (
@@ -299,6 +371,12 @@ export default function SuggestionsAdmin() {
                   <p className="text-[13px] font-[500] text-[#94A3B8] mt-1">
                     Quando alguém pedir uma melhoria ao bot, aparece aqui.
                   </p>
+                </>
+              ) : aviso ? (
+                <>
+                  <Inbox className="w-12 h-12 text-amber-400 mx-auto mb-3" strokeWidth={1.5} />
+                  <p className="text-[15px] font-[700] text-[#475569]">Não foi possível carregar agora.</p>
+                  <p className="text-[13px] font-[500] text-[#94A3B8] mt-1 max-w-md mx-auto leading-relaxed">{aviso}</p>
                 </>
               ) : (
                 <>
