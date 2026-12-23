@@ -161,8 +161,10 @@ export function criarContabilidadeInicial(
     periodosFechados: {},
     auditoria: [],
     configSaft: {
-      productCompanyTaxID: '',
-      productID: 'Estudo360/Estudo360',
+      // Dados do produtor do software (cabeçalho SAF-T): defaults da versão
+      // candidata ao SVAT. Continuam editáveis na configuração da contabilidade.
+      productCompanyTaxID: '255035284',
+      productID: 'Estudo 360/Lucca Rodrigues Gontijo',
       productVersion: '1.0.0',
       softwareCertificateNumber: 0,
     },

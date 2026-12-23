@@ -795,7 +795,7 @@ export default function ContabilidadeView({ empresaId, empresaNome, empresaNif, 
                 <AberturaInput id="cfg-nif" label="NIF da entidade produtora" value={contab.configSaft.productCompanyTaxID} onChange={(v) => atualizarConfig('productCompanyTaxID', v.replace(/\D/g, ''))} maxLength={9} placeholder="9 algarismos" required />
                 <AberturaInput id="cfg-cert" label="N.º de certificado" value={contab.configSaft.softwareCertificateNumber} onChange={(v) => atualizarConfig('softwareCertificateNumber', Number(v.replace(/\D/g, '')) || 0)} type="number" required />
                 <div className="col-span-2">
-                  <AberturaInput id="cfg-productid" label="ProductID" value={contab.configSaft.productID} onChange={(v) => atualizarConfig('productID', v)} maxLength={255} placeholder="Estudo360/Nome da empresa produtora" required />
+                  <AberturaInput id="cfg-productid" label="ProductID" value={contab.configSaft.productID} onChange={(v) => atualizarConfig('productID', v)} maxLength={255} placeholder="Estudo 360/Lucca Rodrigues Gontijo" required />
                 </div>
                 <AberturaInput id="cfg-versao" label="Versão da aplicação" value={contab.configSaft.productVersion} onChange={(v) => atualizarConfig('productVersion', v)} maxLength={30} required />
               </div>

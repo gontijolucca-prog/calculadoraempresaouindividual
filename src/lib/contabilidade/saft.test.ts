@@ -99,8 +99,17 @@ describe('SAF-T (PT) 1.04_01 — exportação', () => {
     assert.ok(!xml.includes('<SourceDocuments'));
   });
 
+  it('começa com os dados do produtor no cabeçalho SAF-T', () => {
+    const c = criarContabilidadeInicial('emp_prod', { ano: 2026 });
+    assert.equal(c.configSaft.productCompanyTaxID, '255035284');
+    assert.equal(c.configSaft.productID, 'Estudo 360/Lucca Rodrigues Gontijo');
+    assert.equal(c.configSaft.productVersion, '1.0.0');
+  });
+
   it('recusa exportar sem dados obrigatórios do cabeçalho ou sem movimentos', () => {
-    const c = criarContabilidadeInicial('emp_vazia', { ano: 2026 });
+    const base = criarContabilidadeInicial('emp_vazia', { ano: 2026 });
+    // Sem os dados do produtor (config apagada) a exportação tem de ser recusada.
+    const c = { ...base, configSaft: { ...base.configSaft, productCompanyTaxID: '', productID: '' } };
     const r = gerarSaftXml(c);
     assert.equal(r.ok, false);
     if (r.ok) return;

@@ -145,6 +145,22 @@ referem-se aos ensaios completos já concluídos com sucesso.
 - Comprovativo (captura do pedido, PDF preenchido e ZIP) guardado fora do
   repositório público, na pasta local `Estudo360-SVAT/`.
 - A AT tem 30 dias após a receção para notificar o produtor; **ainda não há selo**.
+
+## 8. Hardening pós-submissão (23/12/2026)
+
+- `npm audit` (produção e desenvolvimento): **0 vulnerabilidades** — override
+  `@grpc/grpc-js` ^1.14.7, `dompurify` 3.5.2 e `npm audit fix` para as restantes
+  (browserslist, vite, postcss, ws, protobufjs, es-toolkit, etc.).
+- `public/_headers`: **HSTS**, **CSP** (alinhada com a meta do `index.html`),
+  `Permissions-Policy` e `Cross-Origin-Opener-Policy`; smoke local com os
+  headers reais confirmou fontes Google e login Firebase sem violações de CSP.
+- `functions/api/contabilidade.ts`: rate-limit best-effort por IP (300
+  pedidos/minuto, em memória por isolate; o limite global fica na Cloudflare).
+- `criarContabilidadeInicial`: `configSaft` por defeito com os dados do produtor
+  (NIF `255035284`, `ProductID` “Estudo 360/Lucca Rodrigues Gontijo”, versão
+  `1.0.0`); novo teste em `saft.test.ts`.
+- Nova landing page pública (rebrand orbital a partir do logótipo, animações e
+  sneak peek da aplicação), commit `2cbdf46`.
 - Nota: o anexo do pedido 1-8000621689 continha, nos textos de suporte, referências
   ao estado anterior à submissão. O portal não permitiu juntar informação a esse
   pedido (“Não é possível de adicionar dados a este Pedido”), pelo que foi

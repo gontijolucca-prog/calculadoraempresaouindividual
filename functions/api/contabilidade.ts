@@ -21,6 +21,22 @@ import { FirestoreCommitError } from '../_firebaseAdmin';
 
 type PagesFunction = (ctx: { request: Request; env: Record<string, unknown> }) => Promise<Response>;
 
+// Rate-limit best-effort por IP, em memória e por isolate (padrão das outras
+// APIs). O limite durável/global deve ser configurado na Cloudflare (Rate
+// Limiting/WAF); isto trava rajadas simples sem bloquear o uso normal.
+const RL_WINDOW_MS = 60_000;
+const RL_MAX = 300;
+const rlHits = new Map<string, number[]>();
+
+function rateLimited(ip: string): boolean {
+  const now = Date.now();
+  const recent = (rlHits.get(ip) || []).filter((t) => now - t < RL_WINDOW_MS);
+  recent.push(now);
+  rlHits.set(ip, recent);
+  if (rlHits.size > 5000) rlHits.clear();
+  return recent.length > RL_MAX;
+}
+
 export const onRequestOptions: PagesFunction = async ({ request }) =>
   new Response(null, { status: 204, headers: corsHeaders(request.headers.get('Origin')) });
 
@@ -29,6 +45,8 @@ export const onRequestPost: PagesFunction = async ({ request, env }) => {
   if (!origemPermitida(origin, request.headers.get('Referer'))) {
     return jsonResponse({ erro: 'origem_nao_autorizada' }, 403, origin);
   }
+  const ip = request.headers.get('CF-Connecting-IP') || 'local';
+  if (rateLimited(ip)) return jsonResponse({ erro: 'demasiados_pedidos' }, 429, origin);
   try {
     const auth = await authContext(request, env);
     if (!auth) return jsonResponse({ erro: 'nao_autenticado' }, 401, origin);
