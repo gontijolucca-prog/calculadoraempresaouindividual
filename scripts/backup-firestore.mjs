@@ -117,19 +117,71 @@ function podeTerSubcolecoes(docPath) {
   return false;
 }
 
-/** Percorre coleções e subcoleções (limite de profundidade para não fugir). */
-async function dump(token, parent = '', depth = 0, acc = []) {
-  if (depth > 5) return acc;
-  const collections = await listCollectionIds(token, parent);
-  for (const collectionId of collections) {
-    const collectionPath = parent ? `${parent}/${collectionId}` : collectionId;
+/** Subcoleções conhecidas de `gabinete/{officeId}` (ver src/lib/gabinete.ts,
+ *  deck/store.ts, _contabilidade.ts). O documento pai pode não existir no
+ *  Firestore (as regras negam a escrita em `gabinete/{officeId}`), por isso as
+ *  coleções são lidas diretamente pelo caminho. */
+const COLECOES_GABINETE = [
+  'actas', 'alertasGeral', 'assuntosGeral', 'clientes', 'cofre', 'colaboradores',
+  'contactosGeral', 'conversas', 'documentos', 'envios', 'meta', 'modelos',
+  'obrigacoes', 'ocorrencias', 'tarefas', 'tempos', 'propostas', 'contabilidade',
+];
+const SUBCOL_CONTABILIDADE = ['lancamentos', 'auditoria', 'fechos'];
+
+/** Percorre todas as coleções e subcoleções do projeto. */
+async function dump(token) {
+  const acc = [];
+  const vistos = new Set();
+  function adicionar(doc) {
+    const name = String(doc?.name || '');
+    if (!name || vistos.has(name)) return;
+    vistos.add(name);
+    acc.push(doc);
+  }
+  async function descerColecao(collectionPath) {
     const docs = await listDocuments(token, collectionPath);
     for (const doc of docs) {
-      acc.push(doc);
+      adicionar(doc);
       const docPath = String(doc.name || '').split('/documents/')[1];
-      if (docPath && podeTerSubcolecoes(docPath)) await dump(token, docPath, depth + 1, acc);
+      if (docPath && podeTerSubcolecoes(docPath)) await descerSubcolecoesDoc(docPath);
     }
   }
+  async function descerSubcolecoesDoc(docPath) {
+    const collections = await listCollectionIds(token, docPath).catch(() => []);
+    for (const col of collections) await descerColecao(`${docPath}/${col}`);
+  }
+  async function descerGabinete(gid) {
+    for (const col of COLECOES_GABINETE) {
+      const base = `gabinete/${gid}/${col}`;
+      const docs = await listDocuments(token, base);
+      for (const doc of docs) {
+        adicionar(doc);
+        if (col !== 'contabilidade') continue;
+        const docPath = String(doc.name || '').split('/documents/')[1];
+        if (!docPath) continue;
+        for (const sub of SUBCOL_CONTABILIDADE) {
+          for (const s of await listDocuments(token, `${docPath}/${sub}`)) adicionar(s);
+        }
+      }
+    }
+  }
+
+  const rootCols = await listCollectionIds(token, '');
+  for (const col of rootCols) await descerColecao(col);
+
+  // `gabinete/{officeId}` vive em subcoleções de um documento pai que pode não
+  // existir. Descobrir os officeIds pelos documentos existentes (meta dos
+  // gabinetes, campos gabineteId/officeId em auditoria/perfis) + 'shared'.
+  const gids = new Set(['shared']);
+  for (const d of acc) {
+    const path = String(d.name || '').split('/documents/')[1] || '';
+    const seg = path.split('/');
+    if (seg[0] === 'gabinetes' && seg.length === 2) gids.add(seg[1]);
+    if (seg[0] === 'gabinete' && seg.length === 2) gids.add(seg[1]);
+    const g = d.fields?.gabineteId?.stringValue || d.fields?.officeId?.stringValue;
+    if (typeof g === 'string' && g) gids.add(g);
+  }
+  for (const gid of gids) await descerGabinete(gid);
   return acc;
 }
 
