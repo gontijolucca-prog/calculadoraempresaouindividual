@@ -93,3 +93,38 @@ gh workflow run svat-aceitacao.yml --ref main
 gh workflow run backup.yml --ref main
 gh workflow run restauracao-ensaio.yml --ref main
 ```
+
+## 6. Revisão de código (23/12/2026, pós-ensaios)
+
+Uma revisão independente em contexto fresco encontrou 7 pontos, todos
+corrigidos no commit `0e89fd4`:
+
+1. `scripts/backup-firestore.mjs`: passa a incluir `empresas/{officeId}/chunks`
+   mesmo quando o documento pai `empresas/{officeId}` já não existe (carteiras
+   grandes guardadas só em chunks).
+2. `scripts/backup-firestore.mjs`: erros a listar subcoleções de documentos
+   conhecidos deixam de ser engolidos — o backup falha em vez de sair
+   incompleto.
+3. `scripts/ensaio-restauro.mjs`: limpeza sem falhas silenciosas; conta
+   apagados/falhas por lote, tenta de novo uma vez, verifica primeira/última
+   amostra e contabilidade (404) e devolve exit 1 se sobrar algo.
+4. `.github/workflows/backup.yml`: arquivo mensal cifrado criado no primeiro
+   run bem-sucedido do mês cujo asset ainda falte (não depende só do run
+   agendado do dia 1).
+5. `scripts/svat-aceitacao.ts`: password temporária aleatória por execução
+   (`crypto.randomBytes`), nunca derivada do gid impresso no log.
+6. `scripts/svat-aceitacao.ts`: rollback se a criação da conta falhar a meio;
+   limpeza conta falhas reais (documentos/contas) e falha o ensaio se sobrar
+   algo.
+7. `src/lib/contabilidade/cicloCompleto.ts` e teste: prestações de serviços
+   lançadas em `721` (“Prestações de serviços — serviço A”) e não em `711`
+   (“Vendas — mercadorias”), no ciclo e no fecho.
+
+Revalidação após as correções: `npm run lint` e 93 testes verdes; XML do ciclo
+2026/2027 regenerados e novamente válidos no XSD oficial e no validador oficial
+da AT (`NO_ERRORS` nos dois). A repetição dos workflows de backup/aceitação em
+produção nesse mesmo dia ficou limitada pela quota diária gratuita do Firestore
+(`429 RESOURCE_EXHAUSTED`); voltam a correr no ciclo agendado (backup diário
+03:10 UTC; ensaio de restauro mensal dia 1) ou manualmente após o reset da
+quota. As evidências acima (runs 51304433800, 51306086387, 51307117254)
+referem-se aos ensaios completos já concluídos com sucesso.
