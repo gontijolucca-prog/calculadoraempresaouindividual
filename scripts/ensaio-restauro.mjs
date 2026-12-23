@@ -141,7 +141,13 @@ try {
     const res = await fetch(`${BASE}/${RAIZ}/${path}`, { headers: { Authorization: `Bearer ${token}` } });
     if (!res.ok) throw new Error(`leitura de verificação falhou (${res.status}) em ${path}`);
     const lido = await res.json();
-    const igual = JSON.stringify(lido.fields || {}) === JSON.stringify(d.fields || {});
+    const canon = (v) => {
+      if (Array.isArray(v)) return v.map(canon);
+      if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])]));
+      return v;
+    };
+    // A ordem das chaves no JSON do Firestore não é estável; comparar canónico.
+    const igual = JSON.stringify(canon(lido.fields || {})) === JSON.stringify(canon(d.fields || {}));
     if (!igual) throw new Error(`campos diferentes após restauro: ${path}`);
     amostrasOk++;
   }

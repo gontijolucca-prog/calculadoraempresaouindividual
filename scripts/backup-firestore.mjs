@@ -74,6 +74,7 @@ async function listCollectionIds(token, parent) {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ pageSize: 1000, ...(pageToken ? { pageToken } : {}) }),
+      signal: AbortSignal.timeout(30_000),
     });
     if (!res.ok) throw new Error(`listCollectionIds ${res.status}: ${(await res.text()).slice(0, 160)}`);
     const data = await res.json();
@@ -92,7 +93,7 @@ async function listDocuments(token, collectionPath) {
     const url = new URL(base);
     url.searchParams.set('pageSize', '1000');
     if (pageToken) url.searchParams.set('pageToken', pageToken);
-    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000) });
     if (res.status === 404) return docs;
     if (!res.ok) throw new Error(`list ${res.status} em ${collectionPath}: ${(await res.text()).slice(0, 160)}`);
     const data = await res.json();
@@ -100,6 +101,20 @@ async function listDocuments(token, collectionPath) {
     pageToken = data.nextPageToken || '';
   } while (pageToken);
   return docs;
+}
+
+/**
+ * Só estes documentos podem ter subcoleções no modelo do Estudo 360:
+ * gabinetes/{id} (settings), gabinete/{id} (coleções do gabinete),
+ * gabinete/{id}/contabilidade/{empresaId} (lançamentos/auditoria/fechos) e
+ * empresas/{uid} (chunks legados). Evita listCollectionIds em milhares de
+ * documentos folha (audit_events, etc.) que tornava o backup lento.
+ */
+function podeTerSubcolecoes(docPath) {
+  const p = docPath.split('/');
+  if (p.length === 2 && ['gabinetes', 'gabinete', 'empresas'].includes(p[0])) return true;
+  if (p.length === 4 && p[0] === 'gabinete' && p[2] === 'contabilidade') return true;
+  return false;
 }
 
 /** Percorre coleções e subcoleções (limite de profundidade para não fugir). */
@@ -112,7 +127,7 @@ async function dump(token, parent = '', depth = 0, acc = []) {
     for (const doc of docs) {
       acc.push(doc);
       const docPath = String(doc.name || '').split('/documents/')[1];
-      if (docPath) await dump(token, docPath, depth + 1, acc);
+      if (docPath && podeTerSubcolecoes(docPath)) await dump(token, docPath, depth + 1, acc);
     }
   }
   return acc;
