@@ -22,10 +22,16 @@ if (!file) {
 }
 const KEY = String(process.env.BACKUP_KEY || '');
 if (KEY.length < 32) { console.error('BACKUP_KEY ausente ou curta.'); process.exit(2); }
+const EMULADOR = process.env.ENSAIO_EMULADOR === '1' || !!process.env.FIRESTORE_EMULATOR_HOST;
 const rawSa = String(process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '').trim();
 let sa;
 try { sa = JSON.parse(rawSa); } catch { try { sa = JSON.parse(Buffer.from(rawSa, 'base64').toString('utf8')); } catch { /* abaixo */ } }
-if (!sa?.client_email || !sa?.private_key) { console.error('FIREBASE_SERVICE_ACCOUNT_JSON ausente ou inválido.'); process.exit(2); }
+if (EMULADOR) {
+  if (!sa?.project_id) sa = { project_id: 'estudo360-app' };
+} else if (!sa?.client_email || !sa?.private_key) {
+  console.error('FIREBASE_SERVICE_ACCOUNT_JSON ausente ou inválido.');
+  process.exit(2);
+}
 
 // ── Decifrar ────────────────────────────────────────────────────────────────
 const blob = fs.readFileSync(file);
@@ -96,9 +102,17 @@ async function accessToken() {
   return (await res.json()).access_token;
 }
 
-const token = await accessToken();
-const project = sa.project_id;
-const BASE = `https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents`;
+let token = 'owner';
+let BASE = '';
+const project = payload.project;
+if (EMULADOR) {
+  const host = String(process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8180').replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  BASE = `http://${host}/v1/projects/${project}/databases/(default)/documents`;
+  console.log(`Modo emulador local (${host}): restauro integral sem tocar na produção.`);
+} else {
+  token = await accessToken();
+  BASE = `https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents`;
+}
 const runId = `${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`;
 const RAIZ = `_ensaio_restauro/${runId}`;
 const escritos = [];

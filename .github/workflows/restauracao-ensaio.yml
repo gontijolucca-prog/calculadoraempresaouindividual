@@ -33,8 +33,15 @@ jobs:
           mkdir -p backup-download
           gh run download "$RUN_ID" --name "$ART" --dir backup-download
           echo "Backup descarregado do run $RUN_ID ($ART)"
-      - name: Ensaio de restauro (raiz isolada, sem tocar nos dados reais)
+      - name: Configurar Java (emulador Firestore)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Ensaio de restauro integral (emulador Firestore local, sem tocar na produção)
         env:
           BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
-          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
-        run: node scripts/ensaio-restauro.mjs backup-download/firestore-backup.enc
+          ENSAIO_EMULADOR: '1'
+        run: |
+          npx --yes firebase-tools@15.28.1 emulators:exec --only firestore --project estudo360-app \
+            "node scripts/ensaio-restauro.mjs backup-download/firestore-backup.enc"
