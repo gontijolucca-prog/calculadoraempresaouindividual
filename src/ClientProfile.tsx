@@ -49,6 +49,7 @@ import {
 } from './lib/pt2026';
 import { compararEnquadramentos } from './lib/fiscal';
 import { calcViatura } from './lib/viaturas';
+import { ALTURA_LINHA_ESCRITORIO, desenharEmPaginas, medirLinhaEscritorio } from './lib/fichaClientePdf';
 
 export interface ClientProfile {
   // ─── 1. Identificação & dados base (steps 1-3) ──────────────────────────
@@ -301,16 +302,12 @@ export default function ClientProfile({
   // ─── PDF GENERATION ───────────────────────────────────────────────────────
 
   const generatePDF = async () => {
-    const [{ jsPDF }, { RelatorioPdf }] = await Promise.all([
-      import('jspdf'),
-      import('./lib/reportPdf'),
-    ]);
+    const { jsPDF } = await import('jspdf');
     // Marca do gabinete: logo quando existe; sem logo, o nome do escritório
     // ocupa o lugar da marca (nunca um logótipo genérico "360").
     const logoDataUrl = office?.logoDataUrl ? await rasterizarLogoSvg(office.logoDataUrl) : '';
     const officeName = nomeMarcaDocumento(office);
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-    const fiscalSummary: { label: string; valor: string }[] = [];
     // ─── COMPACT SINGLE-PAGE PDF ──────────────────────────────────────────
     const pw = doc.internal.pageSize.getWidth();
     const ph = doc.internal.pageSize.getHeight();
@@ -444,16 +441,6 @@ export default function ClientProfile({
 
       const eniWins = (taxState.nrSocios ?? 1) < 2 && eniNet >= ldaNet;
       const diff    = Math.abs(eniNet - ldaNet);
-      fiscalSummary.push(
-        { label: 'Regime recomendado', valor: eniWins ? 'Trabalhador Independente (ENI)' : 'Sociedade' },
-        { label: 'Vantagem anual face à alternativa', valor: ptEur(diff) },
-        { label: 'Segurança Social ENI', valor: ptEur(eniSS) },
-        { label: 'IRS estimado ENI', valor: ptEur(eniIRS) },
-        { label: 'Rendimento líquido ENI', valor: ptEur(eniNet) },
-        { label: 'Segurança Social Sociedade', valor: ptEur(ldaSSComp + ldaSSMgr) },
-        { label: 'IRC estimado Sociedade', valor: ptEur(irc) },
-        { label: 'Rendimento líquido Sociedade (no bolso)', valor: ptEur(ldaNet) },
-      );
 
       // Recomendação
       fill(eniWins ? GREEN_LIGHT : MAROON_LIGHT);
@@ -547,14 +534,20 @@ export default function ClientProfile({
       doc.setFontSize(7); doc.setFont('helvetica', 'bold');
       doc.text('OUTROS RESULTADOS', ml + 6, y + 4);
       y += 9;
-      extras.forEach(([label, value], i) => {
-        if (i % 2 === 0) { fill(SLATE_50); doc.rect(ml, y, cw, 8, 'F'); }
-        doc.setFontSize(8.5); doc.setFont('helvetica', 'normal');
-        textC(SLATE_700);
-        doc.text(label, ml + 3, y + 5.5);
-        doc.setFont('helvetica', 'bold'); textC(NAVY);
-        doc.text(value, ml + cw, y + 5.5, { align: 'right' });
-        y += 8;
+      y = desenharEmPaginas({
+        itens: extras,
+        y,
+        limite: ph - 16,
+        altura: () => 8,
+        novaPagina: () => { garantirPagina(ph); return y; },
+        desenhar: ([label, value], i, yy) => {
+          if (i % 2 === 0) { fill(SLATE_50); doc.rect(ml, yy, cw, 8, 'F'); }
+          doc.setFontSize(8.5); doc.setFont('helvetica', 'normal');
+          textC(SLATE_700);
+          doc.text(label, ml + 3, yy + 5.5);
+          doc.setFont('helvetica', 'bold'); textC(NAVY);
+          doc.text(value, ml + cw, yy + 5.5, { align: 'right' });
+        },
       });
       y += 4;
     }
@@ -583,16 +576,25 @@ export default function ClientProfile({
     if (est.viaturas > 0) honorLines.push(['Gestão de viaturas', est.viaturas]);
     if (est.tickets > 0) honorLines.push(['Tickets de refeição', est.tickets]);
 
-    honorLines.forEach(([label, value], i) => {
-      if (i % 2 === 0) { fill(SLATE_50); doc.rect(ml, y, cw, 8, 'F'); }
-      doc.setFontSize(8.5); doc.setFont('helvetica', 'normal'); textC(SLATE_700);
-      doc.text(label, ml + 3, y + 5.5);
-      doc.setFont('helvetica', 'bold'); textC(NAVY);
-      doc.text(`${ptEur(value)}/mês`, ml + cw, y + 5.5, { align: 'right' });
-      y += 8;
+    // Cada linha de honorários verifica o espaço antes de ser desenhada: se não
+    // couber, abre página nova (nunca invade o rodapé).
+    y = desenharEmPaginas({
+      itens: honorLines,
+      y,
+      limite: ph - 16,
+      altura: () => 8,
+      novaPagina: () => { garantirPagina(ph); return y; },
+      desenhar: ([label, value], i, yy) => {
+        if (i % 2 === 0) { fill(SLATE_50); doc.rect(ml, yy, cw, 8, 'F'); }
+        doc.setFontSize(8.5); doc.setFont('helvetica', 'normal'); textC(SLATE_700);
+        doc.text(label, ml + 3, yy + 5.5);
+        doc.setFont('helvetica', 'bold'); textC(NAVY);
+        doc.text(`${ptEur(value)}/mês`, ml + cw, yy + 5.5, { align: 'right' });
+      },
     });
 
     y += 2;
+    garantirPagina(11);
     fill(NAVY); doc.roundedRect(ml, y, cw, 11, 1.5, 1.5, 'F');
     fill(MAROON); doc.roundedRect(ml, y, 3, 11, 0.5, 0.5, 'F');
     textC(WHITE);
@@ -601,6 +603,7 @@ export default function ClientProfile({
     doc.text(`${ptEur(est.totalMensal)}/mês`, ml + cw, y + 7.5, { align: 'right' });
     y += 14;
 
+    garantirPagina(8);
     fill(SLATE_100); doc.rect(ml, y, cw, 8, 'F');
     textC(SLATE_500); doc.setFontSize(8); doc.setFont('helvetica', 'normal');
     doc.text('Total anual estimado', ml + 3, y + 5.5);
@@ -614,95 +617,68 @@ export default function ClientProfile({
       'Proposta indicativa. Serviços pontuais (constituição, consultoria, etc.) não incluídos. Sujeito a confirmação após análise detalhada.',
       cw
     );
+    const noteH = Math.max(10, noteLines.length * 3.2 + 6);
+    garantirPagina(noteH);
+    textC(SLATE_500); doc.setFontSize(6.5); doc.setFont('helvetica', 'italic');
     doc.text(noteLines, ml, y);
-    y += Math.max(10, noteLines.length * 3.2 + 6);
+    y += noteH;
 
-    let officeBlockIncluded = false;
-    if (y < ph - 46) {
-      hRule(y); y += 6;
-      fill(MAROON); doc.rect(ml, y, 3, 5, 'F');
-      textC(SLATE_500);
-      doc.setFontSize(7); doc.setFont('helvetica', 'bold');
-      doc.text('DADOS DO ESCRITÓRIO E PRESSUPOSTOS', ml + 6, y + 4);
-      y += 9;
+    // O bloco do escritório entra sempre: se não couber, continua na página
+    // seguinte (com cabeçalho/rodapé de continuação) em vez de ser omitido.
+    garantirPagina(15);
+    hRule(y); y += 6;
+    fill(MAROON); doc.rect(ml, y, 3, 5, 'F');
+    textC(SLATE_500);
+    doc.setFontSize(7); doc.setFont('helvetica', 'bold');
+    doc.text('DADOS DO ESCRITÓRIO E PRESSUPOSTOS', ml + 6, y + 4);
+    y += 9;
 
-      const officeRows: [string, string][] = [
-        ['Escritório', officeName],
-        ['NIF', office?.nif || 'Por preencher'],
-        ['Cédula / OCC', [office?.cedulaProfissional, office?.numeroInscricaoOCC].filter(Boolean).join(' · ') || 'Por preencher'],
-        ['Contabilista responsável', office?.contabilistaResponsavel || officeName],
-        ['Contacto', [office?.email, office?.telefone].filter(Boolean).join(' · ') || 'Por preencher'],
-        ['Morada', [office?.morada, office?.codigoPostal, office?.localidade].filter(Boolean).join(', ') || 'Por preencher'],
-      ];
-      for (let i = 0; i < officeRows.length; i += 2) {
-        const left = officeRows[i];
-        const right = officeRows[i + 1];
-        if ((i / 2) % 2 === 0) { fill(SLATE_50); doc.rect(ml, y, cw, 8, 'F'); }
-        doc.setFontSize(6.2); doc.setFont('helvetica', 'bold'); textC(SLATE_500);
-        doc.text(left[0].toUpperCase(), ml + 3, y + 2.8);
-        if (right) doc.text(right[0].toUpperCase(), ml + cw / 2 + 3, y + 2.8);
-        doc.setFontSize(7.4); doc.setFont('helvetica', 'bold'); textC(NAVY);
-        doc.text(doc.splitTextToSize(left[1], cw / 2 - 6)[0], ml + 3, y + 6.1);
-        if (right) doc.text(doc.splitTextToSize(right[1], cw / 2 - 6)[0], ml + cw / 2 + 3, y + 6.1);
-        y += 8;
-      }
-
-      y += 5;
-      fill(SLATE_100); doc.rect(ml, y, cw, 12, 'F');
-      textC(SLATE_500); doc.setFontSize(7); doc.setFont('helvetica', 'normal');
-      doc.text('Pressupostos: dados do perfil, simuladores e tabela de honorários do gabinete. Taxas e escalões de 2026.', ml + 3, y + 4.7);
-      doc.text('Documento indicativo. Confirme o enquadramento e os valores com um Contabilista Certificado.', ml + 3, y + 9);
-      y += 17;
-      officeBlockIncluded = true;
+    const officeRows: [string, string][] = [
+      ['Escritório', officeName],
+      ['NIF', office?.nif || 'Por preencher'],
+      ['Cédula / OCC', [office?.cedulaProfissional, office?.numeroInscricaoOCC].filter(Boolean).join(' · ') || 'Por preencher'],
+      ['Contabilista responsável', office?.contabilistaResponsavel || officeName],
+      ['Contacto', [office?.email, office?.telefone].filter(Boolean).join(' · ') || 'Por preencher'],
+      ['Morada', [office?.morada, office?.codigoPostal, office?.localidade].filter(Boolean).join(', ') || 'Por preencher'],
+    ];
+    const officeColW = cw / 2 - 6;
+    const officePairs: Array<{ left: [string, string]; right?: [string, string] }> = [];
+    for (let i = 0; i < officeRows.length; i += 2) {
+      officePairs.push({ left: officeRows[i], right: officeRows[i + 1] });
     }
+    y = desenharEmPaginas({
+      itens: officePairs,
+      y,
+      limite: ph - 16,
+      // Mede todas as linhas de cada coluna antes de reservar espaço.
+      altura: (par) => medirLinhaEscritorio(doc, par.left, par.right, officeColW).altura,
+      novaPagina: () => { garantirPagina(ph); return y; },
+      desenhar: (par, i, yy) => {
+        const medida = medirLinhaEscritorio(doc, par.left, par.right, officeColW);
+        if (i % 2 === 0) { fill(SLATE_50); doc.rect(ml, yy, cw, medida.altura, 'F'); }
+        doc.setFontSize(6.2); doc.setFont('helvetica', 'bold'); textC(SLATE_500);
+        doc.text(par.left[0].toUpperCase(), ml + 3, yy + 2.8);
+        if (par.right) doc.text(par.right[0].toUpperCase(), ml + cw / 2 + 3, yy + 2.8);
+        doc.setFontSize(7.4); doc.setFont('helvetica', 'bold'); textC(NAVY);
+        // Todas as linhas do valor (morada/contacto longos nunca são truncados).
+        medida.leftLines.forEach((line, li) => doc.text(line, ml + 3, yy + 6.1 + li * ALTURA_LINHA_ESCRITORIO));
+        if (par.right) medida.rightLines.forEach((line, li) => doc.text(line, ml + cw / 2 + 3, yy + 6.1 + li * ALTURA_LINHA_ESCRITORIO));
+      },
+    });
+
+    y += 5;
+    garantirPagina(17);
+    fill(SLATE_100); doc.rect(ml, y, cw, 12, 'F');
+    textC(SLATE_500); doc.setFontSize(7); doc.setFont('helvetica', 'normal');
+    doc.text('Pressupostos: dados do perfil, simuladores e tabela de honorários do gabinete. Taxas e escalões de 2026.', ml + 3, y + 4.7);
+    doc.text('Documento indicativo. Confirme o enquadramento e os valores com um Contabilista Certificado.', ml + 3, y + 9);
+    y += 17;
 
     // ── GRAVAR ───────────────────────────────────────────────────────────────
+    // A ficha detalhada é sempre entregue (1 ou mais páginas): nunca é
+    // descartada para dar lugar a um resumo executivo.
     const filename = `Ficha_${profile.nomeCliente || 'Simulacao'}_${today.getFullYear()}.pdf`;
-    if (doc.getNumberOfPages() === 1 && officeBlockIncluded && y <= ph - 14) {
-      doc.save(filename);
-      return;
-    }
-
-    // Se a ficha detalhada exceder uma folha, entrega uma versão executiva
-    // completa e legível numa única A4, em vez de cortar dados em silêncio.
-    const resumo = new RelatorioPdf({
-      titulo: 'Ficha executiva do cliente',
-      subtitulo: 'Perfil, enquadramento, resultados e honorários numa única folha',
-      cliente: profile.nomeCliente || 'Cliente',
-      nif: profile.nif || '—',
-      escritorio: {
-        nome: (office as OfficeSettings | undefined)?.nome,
-        corPrimaria: (office as OfficeSettings | undefined)?.corPrimaria,
-        logoDataUrl,
-      },
-      nomeFicheiro: filename.replace(/\.pdf$/i, ''),
-    });
-    resumo.seccao('Identificação e enquadramento').tabela([
-      { label: 'Cliente / NIF', valor: `${profile.nomeCliente || '—'} · ${profile.nif || '—'}` },
-      { label: 'Entidade / contabilidade / IVA', valor: `${String(profile.tipoEntidade || '—')} · ${String(profile.regimeContabilidade || '—')} · ${String(profile.regimeIva || '—')}` },
-      { label: 'Atividade / funcionários', valor: `${String(profile.atividadePrincipal || '—')} · ${profile.nrFuncionarios || 0}` },
-      { label: 'Faturação anual prevista', valor: ptEur(profile.faturaçaoAnualPrevista || 0) },
-      { label: 'Contacto', valor: [profile.email, profile.telefone].filter(Boolean).join(' · ') || '—' },
-      { label: 'Morada', valor: [profile.morada, profile.codigoPostal, profile.localidade].filter(Boolean).join(', ') || '—' },
-    ]);
-    if (fiscalSummary.length) resumo.seccao('Comparação fiscal ENI / Sociedade').tabela(fiscalSummary);
-    if (extras.length) {
-      resumo.seccao('Outros resultados').tabela(extras.map(([label, valor]) => ({ label, valor })));
-    }
-    resumo.seccao('Estimativa de honorários').tabela([
-      { label: 'Base mensal', valor: `${ptEur(est.baseMonthly)}/mês` },
-      { label: 'Serviços adicionais', valor: honorLines.slice(1).map(([label, valor]) => `${label}: ${ptEur(valor)}`).join(' · ') || 'Não aplicável' },
-      { label: 'Total mensal estimado', valor: `${ptEur(est.totalMensal)}/mês` },
-      { label: 'Total anual estimado', valor: `${ptEur(est.totalAnual)}/ano` },
-    ]);
-    resumo.seccao('Escritório e pressupostos').tabela([
-      { label: 'Escritório / NIF', valor: `${officeName} · ${office?.nif || 'NIF por preencher'}` },
-      { label: 'Cédula / OCC / responsável', valor: `${[office?.cedulaProfissional, office?.numeroInscricaoOCC].filter(Boolean).join(' · ') || 'Por preencher'} · ${office?.contabilistaResponsavel || officeName}` },
-      { label: 'Email / telefone', valor: [office?.email, office?.telefone].filter(Boolean).join(' · ') || 'Por preencher' },
-      { label: 'Morada / IBAN', valor: `${[office?.morada, office?.codigoPostal, office?.localidade].filter(Boolean).join(', ') || 'Por preencher'} · ${office?.iban || 'IBAN por preencher'}` },
-      { label: 'Base e limites', valor: 'Perfil, simuladores e honorários; OE 2026 indicativo. Serviços pontuais não incluídos; confirmar com o Contabilista Certificado.' },
-    ]);
-    resumo.save();
+    doc.save(filename);
   };
 
   const steps: FlowStep<ClientProfile>[] = [
