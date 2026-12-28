@@ -628,7 +628,7 @@ export default function AIContabilista({ ref, bridge, liftBottom = false }: {
 
       {/* Painel */}
       {open && (
-        <div className="no-print fixed inset-0 z-[95] sm:inset-auto sm:bottom-6 sm:right-6 flex items-end sm:items-stretch justify-center sm:justify-end">
+        <div className={`no-print fixed inset-0 z-[95] sm:inset-auto ${liftBottom ? 'sm:bottom-24' : 'sm:bottom-6'} sm:right-6 flex items-end sm:items-stretch justify-center sm:justify-end`}>
           <button
             type="button"
             aria-label="Fechar"
@@ -639,7 +639,7 @@ export default function AIContabilista({ ref, bridge, liftBottom = false }: {
           <div
             role="dialog"
             aria-label="Assistente do Estudo 360"
-            className="relative w-full sm:w-[400px] h-[88vh] sm:h-[640px] sm:max-h-[calc(100vh-3rem)] bg-white rounded-t-[24px] sm:rounded-[24px] shadow-2xl flex flex-col overflow-hidden border border-slate-200"
+            className={`relative w-full sm:w-[400px] h-[88vh] sm:h-[640px] ${liftBottom ? 'sm:max-h-[calc(100vh-9rem)]' : 'sm:max-h-[calc(100vh-3rem)]'} bg-white rounded-t-[24px] sm:rounded-[24px] shadow-2xl flex flex-col overflow-hidden border border-slate-200`}
             style={{ boxShadow: '0 24px 60px -12px rgba(11,29,45,0.45)' }}
           >
             {/* Header */}

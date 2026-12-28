@@ -172,7 +172,9 @@ export default function TopBarGlobal({ title, subtitle, onGo, onOpenMenu, nav, a
           )}
         </div>
 
-        <div className="flex items-center gap-2 md:hidden text-right text-[11px] leading-tight text-zinc-500">
+        {/* Em ecrãs < sm não há largura para os contadores: ficavam colados ao
+            título e o texto partia em 3 linhas ("0 / clientes / 0 / abertas"). */}
+        <div className="hidden sm:flex md:hidden shrink-0 items-center gap-2 whitespace-nowrap text-right text-[11px] leading-tight text-zinc-500">
           <div>
             <div>{clientes.length} clientes</div>
             <div>{abertas} abertas</div>
