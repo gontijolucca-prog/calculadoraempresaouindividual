@@ -1,6 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { can, deriveRole, tabsGabinete, setCustomRolesCache } from './permissions';
+import {
+  can, deriveRole, tabsGabinete, setCustomRolesCache,
+  cargoValido, cargoInicial, cargoAposMeta, podeExportarDocumentos, estadoAcesso,
+} from './permissions';
 
 describe('permissions — matriz por cargo', () => {
   it('admin pode tudo', () => {
@@ -156,5 +159,104 @@ describe('permissions — cargos personalizados', () => {
   it('deriveRole reconhece o cargo personalizado do membro', () => {
     const meta = { ownerUid: 'u1', memberUids: ['u2'], members: { u2: { role: 'custom:gestor' as const } }, customRoles: { 'custom:gestor': { nome: 'Gestor', permissoes: [] } } };
     assert.equal(deriveRole(meta as never, 'u2'), 'custom:gestor');
+  });
+});
+
+describe('permissions — cargo do gabinete: a carregar ≠ sem permissão', () => {
+  it('dono de gabinete legado (id = uid) é admin mesmo sem rede', () => {
+    const inicial = cargoInicial('uid-dono', 'uid-dono', null);
+    assert.equal(inicial.role, 'admin');
+    assert.equal(inicial.estado, 'a-carregar'); // provisório até o documento confirmar
+    const offline = cargoAposMeta('uid-dono', 'uid-dono', null, { estado: 'erro' });
+    assert.equal(offline.role, 'admin');
+    assert.equal(can(offline.role, 'gerir-gabinete'), true);
+    assert.equal(podeExportarDocumentos(offline.role), true);
+  });
+
+  it('sem cache e sem resposta → a-carregar (nunca "sem permissão")', () => {
+    const s = cargoAposMeta('gab_x', 'u2', null, { estado: 'erro' });
+    assert.equal(s.role, null);
+    assert.equal(s.estado, 'a-carregar');
+    assert.equal(estadoAcesso(s.role, can(s.role, 'gerir-gabinete'), s.estado === 'a-carregar'), 'a-carregar');
+  });
+
+  it('erro de rede depois de resolvido mantém o cargo em cache local', () => {
+    assert.equal(cargoInicial('gab_x', 'u2', 'admin').role, 'admin');
+    const s = cargoAposMeta('gab_x', 'u2', 'admin', { estado: 'erro' });
+    assert.equal(s.role, 'admin');
+    assert.equal(s.estado, 'a-carregar'); // ainda sem confirmação do servidor
+    assert.equal(estadoAcesso(s.role, podeExportarDocumentos(s.role), s.estado === 'a-carregar'), 'permitido');
+  });
+
+  it('documento lido: dono é admin, membro tem o seu cargo, não-membro fica sem cargo', () => {
+    const meta = {
+      ownerUid: 'u1',
+      memberUids: ['u1', 'u2', 'u3'],
+      members: { u2: { role: 'estagiaria' as const }, u3: { role: 'custom:gestor' as const } },
+      customRoles: { 'custom:gestor': { nome: 'Gestor', permissoes: ['ver-contabilidade'] } },
+    };
+    assert.deepEqual(cargoAposMeta('gab_x', 'u1', null, { estado: 'ok', meta }), { gabineteId: 'gab_x', role: 'admin', estado: 'pronto' });
+    const est = cargoAposMeta('gab_x', 'u2', null, { estado: 'ok', meta });
+    assert.equal(est.role, 'estagiaria');
+    assert.equal(est.estado, 'pronto');
+    assert.equal(podeExportarDocumentos(est.role), false);
+    // cache antiga de admin não sobrevive a um documento que diz que já não é membro
+    const removido = cargoAposMeta('gab_x', 'zzz', 'admin', { estado: 'ok', meta });
+    assert.deepEqual(removido, { gabineteId: 'gab_x', role: null, estado: 'pronto' });
+    assert.equal(estadoAcesso(removido.role, podeExportarDocumentos(removido.role), false), 'sem-permissao');
+  });
+
+  it('cargo personalizado válido na cache; string inválida é ignorada', () => {
+    assert.equal(cargoValido('custom:gestor'), 'custom:gestor');
+    assert.equal(cargoValido('custom:'), null);
+    assert.equal(cargoValido('super-admin'), null);
+    assert.equal(cargoValido(null), null);
+    assert.equal(cargoValido(42), null);
+    assert.equal(cargoInicial('gab_x', 'u2', 'lixo').role, null);
+    assert.equal(cargoInicial('gab_x', 'u2', 'custom:gestor').role, 'custom:gestor');
+  });
+
+  it('documento inexistente: legado (id = uid) fica admin; outro fica sem cargo confirmado', () => {
+    assert.deepEqual(cargoAposMeta('u1', 'u1', null, { estado: 'sem-documento' }), { gabineteId: 'u1', role: 'admin', estado: 'pronto' });
+    assert.deepEqual(cargoAposMeta('gab_x', 'u2', 'admin', { estado: 'sem-documento' }), { gabineteId: 'gab_x', role: null, estado: 'pronto' });
+  });
+
+  it('sem uid (sessão por resolver) não aproveita cargo de outra pessoa', () => {
+    const s = cargoAposMeta('gab_x', null, 'admin', { estado: 'erro' });
+    assert.equal(s.role, null);
+    assert.equal(s.estado, 'a-carregar');
+  });
+
+  it('sem gabinete ativo → pronto sem cargo', () => {
+    assert.deepEqual(cargoInicial(null, 'u1', 'admin'), { gabineteId: null, role: null, estado: 'pronto' });
+    assert.deepEqual(
+      cargoAposMeta(null, 'u1', 'admin', { estado: 'ok', meta: { ownerUid: 'u1' } }),
+      { gabineteId: null, role: null, estado: 'pronto' },
+    );
+  });
+
+  it('podeExportarDocumentos: ver OU editar contabilidade', () => {
+    for (const r of ['admin', 'contabilista'] as const) assert.equal(podeExportarDocumentos(r), true, r);
+    assert.equal(podeExportarDocumentos('estagiaria'), false);
+    assert.equal(podeExportarDocumentos(null), false);
+    assert.equal(podeExportarDocumentos(undefined), false);
+    setCustomRolesCache({
+      'custom:contab': { nome: 'Contab', permissoes: ['ver-contabilidade'] },
+      'custom:editor': { nome: 'Editor', permissoes: ['editar-contabilidade'] },
+      'custom:leitura': { nome: 'Leitura', permissoes: ['editar-operacional'] },
+    });
+    assert.equal(podeExportarDocumentos('custom:contab' as const), true);
+    assert.equal(podeExportarDocumentos('custom:editor' as const), true);
+    assert.equal(podeExportarDocumentos('custom:leitura' as const), false);
+    setCustomRolesCache({});
+  });
+
+  it('estadoAcesso distingue a carregar de sem permissão', () => {
+    assert.equal(estadoAcesso(null, false, true), 'a-carregar');
+    assert.equal(estadoAcesso(null, false, false), 'sem-permissao');
+    assert.equal(estadoAcesso(undefined, false), 'sem-permissao');
+    assert.equal(estadoAcesso('admin', true, true), 'permitido'); // permissão confirmada ganha ao "a carregar"
+    assert.equal(estadoAcesso('estagiaria', can('estagiaria', 'gerir-gabinete'), true), 'a-carregar');
+    assert.equal(estadoAcesso('estagiaria', can('estagiaria', 'gerir-gabinete'), false), 'sem-permissao');
   });
 });

@@ -270,7 +270,11 @@ function Folha({ no, bridge, onFechar, onReportProblem }: {
   const descarregar = async (id: string, label: string) => {
     setEstado('A preparar…');
     const res = await bridge.downloadDoc?.(id);
-    setEstado(res?.ok ? `Descarregado: ${res.label ?? label}` : 'Não consegui gerar esse documento.');
+    setEstado(res?.ok
+      ? `Descarregado: ${res.label ?? label}`
+      : res?.reason === 'sem-permissao'
+        ? 'O teu perfil não tem permissão para descarregar documentos.'
+        : 'Não consegui gerar esse documento.');
   };
 
   const enviarProblema = async () => {

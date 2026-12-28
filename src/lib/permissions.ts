@@ -115,3 +115,104 @@ export function tabsGabinete(role: GabineteRole | null | undefined): string[] | 
   if (can(role, 'restaurar')) tabs.push('lixeira');
   return tabs;
 }
+
+// ——— Cargo do gabinete: carregar ≠ sem permissão ————————————————————————
+// `role === null` serve para duas coisas diferentes: "ainda não sei" (arranque,
+// rede lenta, offline) e "já sei: não tem cargo". Sem esta distinção o dono
+// ficava bloqueado nas Definições/Relatórios enquanto o documento do gabinete
+// não chegava. `estado === 'a-carregar'` = ainda sem resposta do servidor;
+// `estado === 'pronto'` = cargo confirmado (ou ausência confirmada).
+
+export type EstadoCargoGabinete = 'a-carregar' | 'pronto';
+
+export interface CargoGabineteEstado {
+  gabineteId: string | null;
+  role: GabineteRole | null;
+  estado: EstadoCargoGabinete;
+}
+
+/** Valida um cargo vindo da cache local (string desconhecida → null). */
+export function cargoValido(raw: unknown): GabineteRole | null {
+  if (raw === 'admin' || raw === 'contabilista' || raw === 'estagiaria') return raw;
+  if (typeof raw === 'string' && raw.startsWith('custom:') && raw.length > 'custom:'.length) {
+    return raw as GabineteRole;
+  }
+  return null;
+}
+
+/**
+ * Cargo que se conhece sem o documento do gabinete (offline / à espera da rede):
+ * - gabinete legado/default tem id = uid do dono → o dono é sempre admin;
+ * - senão, o último cargo resolvido em cache local para este gabinete+uid.
+ */
+export function cargoProvisorio(
+  id: string | null | undefined,
+  uid: string | null | undefined,
+  cache: unknown,
+): GabineteRole | null {
+  if (!id || !uid) return null;
+  if (id === uid) return 'admin';
+  return cargoValido(cache);
+}
+
+/** Estado inicial antes de qualquer resposta do servidor. */
+export function cargoInicial(
+  id: string | null | undefined,
+  uid: string | null | undefined,
+  cache: unknown,
+): CargoGabineteEstado {
+  if (!id) return { gabineteId: null, role: null, estado: 'pronto' };
+  return { gabineteId: id, role: cargoProvisorio(id, uid, cache), estado: 'a-carregar' };
+}
+
+export type ResultadoMetaGabinete<M extends RoleSource = RoleSource> =
+  | { estado: 'ok'; meta: M }
+  | { estado: 'sem-documento' } // o servidor respondeu: não existe / sem acesso
+  | { estado: 'erro' };         // sem resposta (rede, timeout) — não prova nada
+
+/**
+ * Próximo estado do cargo depois de tentar ler o documento do gabinete.
+ * Um erro de rede nunca despromove: mantém o cargo em cache/legado (ou fica
+ * 'a-carregar' se não houver nenhum) e volta a tentar no próximo ciclo.
+ */
+export function cargoAposMeta(
+  id: string | null | undefined,
+  uid: string | null | undefined,
+  cache: unknown,
+  resultado: ResultadoMetaGabinete,
+): CargoGabineteEstado {
+  if (!id) return { gabineteId: null, role: null, estado: 'pronto' };
+  if (!uid) return { gabineteId: id, role: null, estado: 'a-carregar' };
+  if (resultado.estado === 'erro') {
+    // Sem resposta do servidor: nunca tratar como "sem permissão".
+    return { gabineteId: id, role: cargoProvisorio(id, uid, cache), estado: 'a-carregar' };
+  }
+  if (resultado.estado === 'sem-documento') {
+    // Gabinete legado sem documento (primeiro arranque): o dono continua admin.
+    return { gabineteId: id, role: id === uid ? 'admin' : null, estado: 'pronto' };
+  }
+  // Documento lido: o cargo vem de members/ownerUid. O fallback legado mantém
+  // o dono (id = uid) admin mesmo que o documento ainda não tenha ownerUid.
+  const role = deriveRole(resultado.meta, uid) ?? (id === uid ? 'admin' : null);
+  return { gabineteId: id, role, estado: 'pronto' };
+}
+
+/** Relatórios/Proposta: só quem vê (ou edita) contabilidade pode exportar. */
+export function podeExportarDocumentos(role: GabineteRole | null | undefined): boolean {
+  return can(role, 'ver-contabilidade') || can(role, 'editar-contabilidade');
+}
+
+export type EstadoAcesso = 'permitido' | 'a-carregar' | 'sem-permissao';
+
+/**
+ * Decide o que mostrar numa página protegida: conteúdo, "a verificar
+ * permissões…" (cargo ainda a carregar) ou "sem permissão" (já confirmado).
+ */
+export function estadoAcesso(
+  role: GabineteRole | null | undefined,
+  permitido: boolean,
+  aCarregar?: boolean,
+): EstadoAcesso {
+  if (permitido) return 'permitido';
+  return aCarregar ? 'a-carregar' : 'sem-permissao';
+}

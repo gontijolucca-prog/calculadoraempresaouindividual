@@ -11,7 +11,7 @@ import { listEmpresas } from '../lib/empresas';
 import { empresasUnicas } from '../lib/empresasDedupe';
 import { listClientesCache, listTarefasCache, listObrigacoesCache, listCofreCache } from '../lib/gabinete';
 import { filtrarPeloRegisto, refsDoRegisto } from '../lib/mapaClientes';
-import { can, type PermissionAction } from '../lib/permissions';
+import { can, podeExportarDocumentos, type PermissionAction } from '../lib/permissions';
 import type { GabineteRole } from '../lib/gabinetes';
 import { TAB_GABINETE_FALLBACK, tabGabineteVisivel } from '../lib/gabineteTabs';
 
@@ -78,7 +78,9 @@ export function filtrarResultados(itens: ResultadoBusca[], termo: string, limite
   return pontuados.sort((a, b) => a.score - b.score).slice(0, limite).map((p) => p.item);
 }
 
-const ECRAS: Array<{ id: string; titulo: string; detalhe: string }> = [
+// `pode`: ecrãs que só aparecem a quem tem a permissão (mesmo critério da
+// sidebar em Layouts — a paleta não pode ser uma porta lateral ao menu).
+const ECRAS: Array<{ id: string; titulo: string; detalhe: string; pode?: (role: GabineteRole | null) => boolean }> = [
   { id: 'empresas', titulo: 'Lista de Empresas', detalhe: 'Carteira de clientes' },
   { id: 'profile', titulo: 'Perfil do cliente', detalhe: 'Ficha 360' },
   { id: 'hub', titulo: 'Menu do cliente', detalhe: 'Simuladores do cliente ativo' },
@@ -94,9 +96,9 @@ const ECRAS: Array<{ id: string; titulo: string; detalhe: string }> = [
   { id: 'irs', titulo: 'IRS', detalhe: 'Simulador anual' },
   { id: 'previsa', titulo: 'Previsão', detalhe: 'Modelo 22' },
   { id: 'historico', titulo: 'Histórico de simulações', detalhe: 'Simulações guardadas' },
-  { id: 'exportar', titulo: 'Relatórios', detalhe: 'Documentos e PDFs' },
-  { id: 'proposta', titulo: 'Propostas', detalhe: 'Proposta comercial' },
-  { id: 'office-settings', titulo: 'Definições do Escritório', detalhe: 'Marca, honorários e cópia de segurança' },
+  { id: 'exportar', titulo: 'Relatórios', detalhe: 'Documentos e PDFs', pode: podeExportarDocumentos },
+  { id: 'proposta', titulo: 'Propostas', detalhe: 'Proposta comercial', pode: podeExportarDocumentos },
+  { id: 'office-settings', titulo: 'Definições do Escritório', detalhe: 'Marca, honorários e cópia de segurança', pode: (r) => can(r, 'gerir-gabinete') },
   { id: 'legal', titulo: 'Base Legal', detalhe: 'Referências fiscais' },
 ];
 
@@ -192,6 +194,7 @@ export function construirIndice(
   }
 
   for (const v of ECRAS) {
+    if (v.pode && !v.pode(role)) continue;
     out.push({
       id: `view:${v.id}`,
       tipo: 'ecra',

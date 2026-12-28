@@ -8,7 +8,7 @@ import { criarBackupGabinete, descarregarBackup, validarBackup, restaurarBackupG
 import { loadOfficeSettings } from './lib/officeSettings';
 import { downloadHonorariosExcel } from './lib/honorariosExcel';
 import { toast } from './lib/toast';
-import { can } from './lib/permissions';
+import { can, estadoAcesso } from './lib/permissions';
 import type { GabineteRole } from './lib/gabinetes';
 
 interface Props {
@@ -17,6 +17,8 @@ interface Props {
   honorarios: HonorariosConfig;
   onHonorariosChange: (c: HonorariosConfig) => void;
   role?: GabineteRole | null;
+  /** Cargo ainda a carregar: mostra "a verificar", não "sem permissão". */
+  aCarregar?: boolean;
 }
 
 type Tab = 'escritorio' | 'honorarios' | 'backup';
@@ -63,20 +65,30 @@ function AnoInput({ valor, onChange, className }: { valor?: number; onChange: (v
   );
 }
 
-export default function OfficeSettingsView({ office, onOfficeChange, honorarios, onHonorariosChange, role }: Props) {
+export default function OfficeSettingsView({ office, onOfficeChange, honorarios, onHonorariosChange, role, aCarregar }: Props) {
   const [tab, setTab] = useState<Tab>('escritorio');
   const complete = officeSettingsAreComplete(office);
-  const podeGerir = can(role, 'gerir-gabinete');
+  const acesso = estadoAcesso(role, can(role, 'gerir-gabinete'), aCarregar);
 
-  if (!podeGerir) {
+  if (acesso !== 'permitido') {
     return (
       <div className="h-full overflow-y-auto bg-[#F5F7FA] p-6 md:p-10">
-        <div className="max-w-2xl mx-auto rounded-2xl border border-amber-200 bg-amber-50 p-6">
-          <h1 className="text-[20px] font-[800] text-[#0F172A]">Definições do Escritório</h1>
-          <p className="mt-2 text-[13.5px] font-[600] text-amber-900">
-            Sem permissão. Só quem pode gerir o gabinete (administrador) pode alterar o branding, os honorários ou restaurar cópias de segurança.
-          </p>
-        </div>
+        {acesso === 'a-carregar' ? (
+          <div className="max-w-2xl mx-auto rounded-2xl border border-slate-200 bg-white p-6">
+            <h1 className="text-[20px] font-[800] text-[#0F172A]">Definições do Escritório</h1>
+            <p className="mt-2 flex items-center gap-2 text-[13.5px] font-[600] text-[#64748B]" role="status">
+              <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
+              A verificar permissões do teu perfil…
+            </p>
+          </div>
+        ) : (
+          <div className="max-w-2xl mx-auto rounded-2xl border border-amber-200 bg-amber-50 p-6">
+            <h1 className="text-[20px] font-[800] text-[#0F172A]">Definições do Escritório</h1>
+            <p className="mt-2 text-[13.5px] font-[600] text-amber-900">
+              Sem permissão. Só quem pode gerir o gabinete (administrador) pode alterar o branding, os honorários ou restaurar cópias de segurança.
+            </p>
+          </div>
+        )}
       </div>
     );
   }

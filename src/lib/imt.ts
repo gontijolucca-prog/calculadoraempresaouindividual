@@ -107,7 +107,11 @@ export function calcIMT(
   }
 
   const mult = MULTIPLICADOR_REGIONAL[localizacao];
-  const jovem = idadeComprador <= 35 && primeiraHabitacao && tipo === 'hpp';
+  // IMT Jovem: só com idade válida 18–35 (inclusive). Idade vazia/0/undefined
+  // NÃO é elegível (antes um campo por preencher dava isenção total indevida).
+  const idade = Number(idadeComprador);
+  const idadeValida = Number.isFinite(idade) && idade >= 18 && idade <= 35;
+  const jovem = idadeValida && primeiraHabitacao && tipo === 'hpp';
 
   // Prédios rústicos: taxa plana 5%
   if (tipo === 'rustico') {

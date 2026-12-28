@@ -13,6 +13,7 @@ import { db, auth } from './firebase';
 import { withTimeout } from './withTimeout';
 import { loadFromStorage, saveToStorage, clearStorage } from './storage';
 import { logAudit } from './audit';
+import { cargoValido, type ResultadoMetaGabinete } from './permissions';
 
 export type GabineteRoleBase = 'admin' | 'contabilista' | 'estagiaria';
 export type GabineteRole = GabineteRoleBase | `custom:${string}`;
@@ -283,14 +284,35 @@ export function clearGabineteMemoryCache(): void {
   void import('./permissions').then((m) => m.setCustomRolesCache({})).catch(() => {});
 }
 
-export async function getGabineteMeta(id: string, opts?: { force?: boolean }): Promise<GabineteMeta | null> {
+/**
+ * Lê o documento do gabinete distinguindo três desfechos: existe (`ok`),
+ * o servidor respondeu que não há documento/acesso (`sem-documento`), ou não
+ * houve resposta — rede/timeout (`erro`). Ao contrário da versão antiga, um
+ * erro de rede NÃO fica cacheado como "gabinete inexistente": o cargo em cache
+ * do dono não é apagado por uma falha passageira de ligação.
+ */
+export async function getGabineteMetaEstado(id: string, opts?: { force?: boolean }): Promise<ResultadoMetaGabinete<GabineteMeta>> {
   const cached = metaCache.get(id);
   if (!opts?.force && cached && Date.now() - cached.at < META_TTL_MS) {
-    try { const { setCustomRolesCache } = await import('./permissions'); setCustomRolesCache(cached.meta?.customRoles || {}); } catch {}
-    return cached.meta;
+    if (!cached.meta) return { estado: 'sem-documento' };
+    try { const { setCustomRolesCache } = await import('./permissions'); setCustomRolesCache(cached.meta.customRoles || {}); } catch {}
+    return { estado: 'ok', meta: cached.meta };
   }
-  const snap = await withTimeout(getDoc(doc(db, 'gabinetes', id)), 5000, 'gabinete').catch(() => null);
-  if (!snap || !snap.exists()) { metaCache.set(id, { at: Date.now(), meta: null }); return null; }
+  let snap: Awaited<ReturnType<typeof getDoc>>;
+  try {
+    snap = await withTimeout(getDoc(doc(db, 'gabinetes', id)), 5000, 'gabinete');
+  } catch (e: any) {
+    const code = typeof e?.code === 'string' ? e.code : '';
+    if (code === 'permission-denied' || code === 'not-found') {
+      metaCache.set(id, { at: Date.now(), meta: null });
+      return { estado: 'sem-documento' };
+    }
+    return { estado: 'erro' };
+  }
+  if (!snap.exists()) {
+    metaCache.set(id, { at: Date.now(), meta: null });
+    return { estado: 'sem-documento' };
+  }
   const meta = snap.data() as GabineteMeta;
   metaCache.set(id, { at: Date.now(), meta });
   guardarNomeGabineteCache(id, meta.nome);
@@ -299,7 +321,36 @@ export async function getGabineteMeta(id: string, opts?: { force?: boolean }): P
     const { setCustomRolesCache } = await import('./permissions');
     setCustomRolesCache(meta.customRoles || {});
   } catch { /* sem cache: os cargos base continuam a funcionar */ }
-  return meta;
+  return { estado: 'ok', meta };
+}
+
+export async function getGabineteMeta(id: string, opts?: { force?: boolean }): Promise<GabineteMeta | null> {
+  const r = await getGabineteMetaEstado(id, opts);
+  return r.estado === 'ok' ? r.meta : null;
+}
+
+// ——— Cache local do cargo resolvido ————————————————————————————————————
+// Guarda o último cargo confirmado por gabinete+uid. Serve para o dono (e
+// restantes membros) não ficarem bloqueados no arranque offline ou antes de o
+// Firestore responder. É só uma pista de UI: as firestore.rules continuam a
+// ser a fonte de verdade e o cargo é revalidado quando o documento chega.
+const CARGO_CACHE_KEY = 'gabinete:role:';
+
+export function lerCargoCacheGabinete(id: string | null | undefined, uid: string | null | undefined): GabineteRole | null {
+  if (!id || !uid) return null;
+  return cargoValido(loadFromStorage<unknown>(`${CARGO_CACHE_KEY}${id}:${uid}`, null));
+}
+
+/** Grava o cargo confirmado; `null` limpa a cache (membro removido). */
+export function guardarCargoCacheGabinete(
+  id: string | null | undefined,
+  uid: string | null | undefined,
+  role: GabineteRole | null | undefined,
+): void {
+  if (!id || !uid) return;
+  const key = `${CARGO_CACHE_KEY}${id}:${uid}`;
+  if (role && cargoValido(role)) saveToStorage(key, role);
+  else clearStorage(key);
 }
 
 

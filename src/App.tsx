@@ -79,12 +79,14 @@ import MiniDock from './components/MiniDock';
 import type { ViewKey } from './lib/guias';
 import { marcarGuiaDesativado } from './lib/guias';
 import { LAYOUTS } from './Layouts';
-import { can, deriveRole, tabsGabinete } from './lib/permissions';
+import {
+  can, deriveRole, tabsGabinete, cargoInicial, cargoAposMeta, podeExportarDocumentos,
+  type CargoGabineteEstado,
+} from './lib/permissions';
 import {
   TABS_GABINETE_VALIDAS, TAB_GABINETE_FALLBACK, destinoGabinete,
   normalizarTabGabinete, tabGabineteDaRota,
 } from './lib/gabineteTabs';
-import type { GabineteRole } from './lib/gabinetes';
 import { loadFromStorage, saveToStorage, clearStorage } from './lib/storage';
 import { loadOfficeSettings, saveOfficeSettings, type OfficeSettings } from './lib/officeSettings';
 import { applyAccent } from './lib/accent';
@@ -347,18 +349,50 @@ function AppContent() {
 
   // Cargo no gabinete ativo — decide que tabs do Gabinete aparecem no menu.
   // Enquanto não se sabe, mostram-se só as tabs mínimas (nunca todas por omissão).
-  const [gabRole, setGabRole] = useState<GabineteRole | null>(null);
+  // `gabCargo.estado` distingue "a carregar" de "sem permissão": o dono do
+  // gabinete legado (id = uid) ou quem tem cargo em cache local não fica
+  // bloqueado no arranque offline / antes de o Firestore responder.
+  const [gabCargo, setGabCargo] = useState<CargoGabineteEstado>({ gabineteId: null, role: null, estado: 'a-carregar' });
+  const gabRole = gabCargo.role;
+  const gabACarregar = gabCargo.estado === 'a-carregar';
   useEffect(() => {
     let vivo = true;
+    let emCurso = false;
     const atualizar = async () => {
+      if (emCurso) return;
+      emCurso = true;
       try {
-        const { getActiveGabineteId, getGabineteMeta } = await import('./lib/gabinetes');
+        const { getActiveGabineteId, getGabineteMetaEstado, lerCargoCacheGabinete, guardarCargoCacheGabinete } = await import('./lib/gabinetes');
         const { auth } = await import('./lib/firebase');
         const id = getActiveGabineteId();
-        if (!id) { if (vivo) setGabRole(null); return; }
-        const meta = await getGabineteMeta(id).catch(() => null);
-        if (vivo) setGabRole(deriveRole(meta, auth.currentUser?.uid ?? null));
-      } catch { if (vivo) setGabRole(null); }
+        const uid = auth.currentUser?.uid ?? null;
+        if (!vivo) return;
+        const cache = lerCargoCacheGabinete(id, uid);
+        setGabCargo((prev) => {
+          const base = cargoInicial(id, uid, cache);
+          // Já confirmado para este mesmo gabinete: não regredir para "a carregar".
+          return prev.gabineteId === id && prev.estado === 'pronto' && id ? prev : base;
+        });
+        if (!id || !uid) return;
+        const res = await getGabineteMetaEstado(id);
+        if (!vivo) return;
+        // Trocou de gabinete enquanto o documento era lido: este resultado já
+        // não diz respeito ao gabinete ativo (o poll seguinte trata do novo).
+        if (getActiveGabineteId() !== id) return;
+        const resultado = res.estado === 'ok'
+          ? { estado: 'ok' as const, meta: res.meta }
+          : res.estado === 'sem-documento'
+            ? { estado: 'sem-documento' as const }
+            : { estado: 'erro' as const };
+        if (resultado.estado === 'ok') {
+          const rol = deriveRole(resultado.meta, uid) ?? (id === uid ? 'admin' : null);
+          guardarCargoCacheGabinete(id, uid, rol);
+        } else if (resultado.estado === 'sem-documento') {
+          guardarCargoCacheGabinete(id, uid, id === uid ? 'admin' : null);
+        }
+        setGabCargo(cargoAposMeta(id, uid, cache, resultado));
+      } catch { /* mantém o último cargo conhecido */ }
+      finally { emCurso = false; }
     };
     void atualizar();
     // O login/entrada no gabinete pode terminar depois do primeiro render.
@@ -370,6 +404,8 @@ function AppContent() {
     // Só depende da sessão (não da vista): mudar de vista não reinicia o poll.
   }, [isAuthenticated, user?.uid, accessLoading]);
   const gabTabsPermitidos = useMemo(() => tabsGabinete(gabRole ?? 'estagiaria'), [gabRole]);
+  const podeExportarDocs = podeExportarDocumentos(gabRole);
+  const podeGerirGabinete = can(gabRole, 'gerir-gabinete');
   // Bump para forçar refresh da Lista de Empresas após mutações (criar/eliminar/SAFT).
   const [empresasRefresh, setEmpresasRefresh] = useState(0);
   const [currentEmpresaId, setCurrentEmpresaIdState] = useState<string | null>(() => getCurrentEmpresaId());
@@ -1748,6 +1784,9 @@ function AppContent() {
       ...DOC_TYPES.map((d) => ({ id: d.id, label: d.label })),
     ],
     downloadDoc: async (docId) => {
+      // Mesmo gate dos Relatórios/Exportar: sem ver/editar contabilidade não
+      // se descarrega nenhum documento (o bot não pode ser uma porta lateral).
+      if (!podeExportarDocumentos(gabRole)) return { ok: false, reason: 'sem-permissao' };
       // Lê o cliente ativo da lib — fresco mesmo se acabou de ser selecionado.
       const empId = getCurrentEmpresaId();
       const emp = empId ? getEmpresa(empId) : null;
@@ -1914,7 +1953,7 @@ function AppContent() {
           />
         )}
         {view === 'exportar' && (
-          <ExportarRelatorio office={officeSettings} honorarios={honorariosConfig} currentEmpresaId={currentEmpresaId} initialDocId={relatorioDocPreselect} onOpenPrevisão={(empId) => navigateClient(empId, 'previsa')} onGoToOfficeSettings={() => setView('office-settings')} role={gabRole} />
+          <ExportarRelatorio office={officeSettings} honorarios={honorariosConfig} currentEmpresaId={currentEmpresaId} initialDocId={relatorioDocPreselect} onOpenPrevisão={(empId) => navigateClient(empId, 'previsa')} onGoToOfficeSettings={() => setView('office-settings')} role={gabRole} aCarregar={gabACarregar} />
         )}
         {view === 'legal' && (
           <Suspense fallback={<ViewLoading />}>
@@ -1946,6 +1985,7 @@ function AppContent() {
             honorarios={honorariosConfig}
             onHonorariosChange={setHonorariosConfig}
             role={gabRole}
+            aCarregar={gabACarregar}
           />
         )}
         {view === 'proposta' && (
@@ -2215,6 +2255,8 @@ function AppContent() {
           currentEmpresaId={currentEmpresaId}
           onNavigateClient={navigateClient}
           gabTabsPermitidos={gabTabsPermitidos}
+          podeExportar={podeExportarDocs}
+          podeGerirGabinete={podeGerirGabinete}
           gabineteTab={gabineteTab}
           onGabineteTab={setGabineteTab}
         >

@@ -22,7 +22,7 @@ import type { ClientProfile } from './ClientProfile';
 import { printViaPaged, printHtmlViaPaged, printSinglePage, PDF_MARGINS } from './lib/printPaged';
 import { defaultPreviSaState, type PreviSaState } from './previSaState';
 import { calculate } from './lib/previsaCalc';
-import { can } from './lib/permissions';
+import { podeExportarDocumentos, estadoAcesso } from './lib/permissions';
 import type { GabineteRole } from './lib/gabinetes';
 
 /**
@@ -98,7 +98,7 @@ const FILL_BADGE: Record<string, { txt: string; cls: string }> = {
   pacote:   { txt: 'Pacote',     cls: 'text-[var(--accent)] bg-[var(--accent)]/10 border-[var(--accent)]/20' },
 };
 
-export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão, onGoToOfficeSettings, currentEmpresaId, initialDocId, role }: {
+export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão, onGoToOfficeSettings, currentEmpresaId, initialDocId, role, aCarregar }: {
   office: OfficeSettings;
   honorarios: HonorariosConfig;
   onOpenPrevisão?: (empresaId: string) => void;
@@ -109,8 +109,11 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
   initialDocId?: string | null;
   /** Cargo no gabinete: só quem vê contabilidade pode exportar documentos. */
   role?: GabineteRole | null;
+  /** Cargo ainda a carregar: mostra "a verificar", não "sem permissão". */
+  aCarregar?: boolean;
 }) {
-  const podeExportar = !!role && (can(role, 'ver-contabilidade') || can(role, 'editar-contabilidade'));
+  const podeExportar = podeExportarDocumentos(role);
+  const acesso = estadoAcesso(role, podeExportar, aCarregar);
   const [empresas, setEmpresas] = useState<EmpresaRecord[]>(() => empresasUnicas(listEmpresas()));
   // Pré-seleção: 1.º a empresa ativa ("a trabalhar"), 2.º a última escolhida
   // neste ecrã (sobrevive a refresh), 3.º a primeira da lista.
@@ -521,7 +524,12 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
           </div>
         </div>
 
-        {!podeExportar && (
+        {acesso === 'a-carregar' && (
+          <div className="mt-4 rounded-[12px] border border-slate-200 bg-slate-50 px-4 py-3 text-[12.5px] font-[600] text-slate-600 no-print">
+            A verificar permissões do teu perfil…
+          </div>
+        )}
+        {acesso === 'sem-permissao' && (
           <div className="mt-4 rounded-[12px] border border-amber-200 bg-amber-50 px-4 py-3 text-[12.5px] font-[600] text-amber-900 no-print">
             Sem permissão para exportar documentos. Só quem tem acesso à contabilidade pode descarregar ou imprimir relatórios.
           </div>

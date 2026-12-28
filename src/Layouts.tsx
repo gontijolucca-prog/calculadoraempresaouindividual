@@ -55,6 +55,10 @@ export interface LayoutProps {
   onOpenRelatorios?: (docId: string) => void;
   /** Tabs do Gabinete que este cargo pode ver (null = todas). */
   gabTabsPermitidos?: string[] | null;
+  /** Relatórios/Proposta: só quem vê (ou edita) contabilidade. */
+  podeExportar?: boolean;
+  /** Definições do Escritório: só quem pode gerir o gabinete (admin). */
+  podeGerirGabinete?: boolean;
   /** Tab ativa do Gabinete (quando view === 'gabinete') */
   gabineteTab?: string;
   onGabineteTab?: (tab: string) => void;
@@ -171,7 +175,7 @@ export function BarraContexto({ view, gabineteTab, activeClientName }: {
   );
 }
 
-export function SidebarLayout({ view, setView, prevView, openLegal, onSAFTUpload, onLogout, hasSaftData, onOpenSaftViewer, mode, onSelectMode, activeClientName, currentEmpresaId, onNavigateClient, children , onOpenRelatorios, gabineteTab, onGabineteTab, gabTabsPermitidos}: LayoutProps) {
+export function SidebarLayout({ view, setView, prevView, openLegal, onSAFTUpload, onLogout, hasSaftData, onOpenSaftViewer, mode, onSelectMode, activeClientName, currentEmpresaId, onNavigateClient, children , onOpenRelatorios, gabineteTab, onGabineteTab, gabTabsPermitidos, podeExportar = false, podeGerirGabinete = false }: LayoutProps) {
   const active = view === 'legal' ? prevView : view;
   const saftInputRef = useRef<HTMLInputElement>(null);
 
@@ -409,35 +413,43 @@ export function SidebarLayout({ view, setView, prevView, openLegal, onSAFTUpload
               </div>
               </div>
             </div>
-            <NavItem label="Relatórios" Icon={FileDown} onClick={() => setRelatoriosOpen(v => !v)} current={active === 'exportar'} chevronOpen={relatoriosOpen} title="Demonstrações financeiras, documentos de encerramento de contas e pacote do cliente." />
-            <div className={cn("grid transition-all duration-700 ease-in-out motion-reduce:transition-none", relatoriosOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}>
-              <div className="overflow-hidden">
-              <div className="mt-0.5 ml-2.5 pl-2 border-l-2 border-slate-200 space-y-0.5">
-                <p className="px-3 pt-2 pb-1 text-[10px] font-[800] uppercase tracking-[1.2px] text-slate-400">Processo de fecho</p>
-                <ClientNavItem label="Encerramento de contas" Icon={FileDown}
-                  onClick={() => { onOpenRelatorios?.('acta'); setDrawerOpen(false); }}
-                  title="Ata de Assembleia Geral, Previsão (Modelo 22) e Declaração de Responsabilidade." />
-                <ClientNavItem label="Demonstrações" Icon={FileDown}
-                  onClick={() => { onOpenRelatorios?.('balanco'); setDrawerOpen(false); }}
-                  title="Balanço, Demonstração de Resultados, Alterações no CP, Fluxos de Caixa e pacote completo." />
-                <p className="px-3 pt-3 pb-1 text-[10px] font-[800] uppercase tracking-[1.2px] text-slate-400">Pacote cliente</p>
-                <ClientNavItem label="Pacote do cliente" Icon={FileDown}
-                  onClick={() => { onOpenRelatorios?.('proposta'); setDrawerOpen(false); }}
-                  title="Capa, Proposta de Honorários e Contrato." />
-                <ClientNavItem label="Fazer proposta" Icon={Presentation}
-                  onClick={() => { go('proposta'); }}
-                  current={view === 'proposta'}
-                  title="Texto da proposta a partir dos honorários; o documento imprime-se em Pacote do cliente" />
-              </div>
-              </div>
-            </div>
+            {/* Relatórios + Proposta: só para quem tem acesso à contabilidade
+                (ver/editar). Sem isso o menu não promete o que a vista recusa. */}
+            {podeExportar && (
+              <>
+                <NavItem label="Relatórios" Icon={FileDown} onClick={() => setRelatoriosOpen(v => !v)} current={active === 'exportar'} chevronOpen={relatoriosOpen} title="Demonstrações financeiras, documentos de encerramento de contas e pacote do cliente." />
+                <div className={cn("grid transition-all duration-700 ease-in-out motion-reduce:transition-none", relatoriosOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}>
+                  <div className="overflow-hidden">
+                  <div className="mt-0.5 ml-2.5 pl-2 border-l-2 border-slate-200 space-y-0.5">
+                    <p className="px-3 pt-2 pb-1 text-[10px] font-[800] uppercase tracking-[1.2px] text-slate-400">Processo de fecho</p>
+                    <ClientNavItem label="Encerramento de contas" Icon={FileDown}
+                      onClick={() => { onOpenRelatorios?.('acta'); setDrawerOpen(false); }}
+                      title="Ata de Assembleia Geral, Previsão (Modelo 22) e Declaração de Responsabilidade." />
+                    <ClientNavItem label="Demonstrações" Icon={FileDown}
+                      onClick={() => { onOpenRelatorios?.('balanco'); setDrawerOpen(false); }}
+                      title="Balanço, Demonstração de Resultados, Alterações no CP, Fluxos de Caixa e pacote completo." />
+                    <p className="px-3 pt-3 pb-1 text-[10px] font-[800] uppercase tracking-[1.2px] text-slate-400">Pacote cliente</p>
+                    <ClientNavItem label="Pacote do cliente" Icon={FileDown}
+                      onClick={() => { onOpenRelatorios?.('proposta'); setDrawerOpen(false); }}
+                      title="Capa, Proposta de Honorários e Contrato." />
+                    <ClientNavItem label="Fazer proposta" Icon={Presentation}
+                      onClick={() => { go('proposta'); }}
+                      current={view === 'proposta'}
+                      title="Texto da proposta a partir dos honorários; o documento imprime-se em Pacote do cliente" />
+                  </div>
+                  </div>
+                </div>
+              </>
+            )}
 
         <SectionLabel>Ferramentas</SectionLabel>
         <NavItem label="Base Legal" Icon={Info} onClick={() => runAction(openLegal)} current={view === 'legal'} />
       </nav>
 
       <div className="border-t border-slate-100 px-2 py-2 space-y-0.5">
-        <NavItem label="Definições do Escritório" Icon={Settings} onClick={() => go('office-settings')} current={view === 'office-settings'} />
+        {podeGerirGabinete && (
+          <NavItem label="Definições do Escritório" Icon={Settings} onClick={() => go('office-settings')} current={view === 'office-settings'} />
+        )}
         {onLogout && <NavItem label="Sair" Icon={LogOut} onClick={() => runAction(onLogout)} tone="danger" />}
       </div>
 
@@ -445,7 +457,7 @@ export function SidebarLayout({ view, setView, prevView, openLegal, onSAFTUpload
     </div>
   );
 
-  const navGroups: TopMenuGroup[] = [
+  const navGroupsTodos: TopMenuGroup[] = [
     {
       id: 'empresas', label: activeClientName ? 'Trocar de Empresa' : 'Empresas', current: active === 'empresas',
       items: [], onClick: () => { onSelectMode('empresa'); setDrawerOpen(false); },
@@ -489,6 +501,14 @@ export function SidebarLayout({ view, setView, prevView, openLegal, onSAFTUpload
       ],
     },
   ];
+  // Mesmo critério da sidebar: sem ver/editar contabilidade não aparecem os
+  // menus de Relatórios/Proposta; sem gerir-gabinete não aparece o atalho às
+  // Definições do Escritório (as vistas continuam protegidas por dentro).
+  const navGroups: TopMenuGroup[] = navGroupsTodos
+    .filter((g) => podeExportar || (g.id !== 'processo-fecho' && g.id !== 'pacote-cliente'))
+    .map((g) => g.id === 'ferramentas' && !podeGerirGabinete
+      ? { ...g, items: g.items.filter((it) => it.label !== 'Definições do Escritório') }
+      : g);
 
   return (
     <div className="h-full w-full flex bg-[#F5F7FA]">

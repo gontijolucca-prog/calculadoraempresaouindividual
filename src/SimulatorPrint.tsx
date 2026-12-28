@@ -10,6 +10,7 @@ import type { OfficeSettings } from './lib/officeSettings';
 import type { PreviSaState } from './previSaState';
 import { PDF_COLORS as C } from './lib/pdfTheme';
 import { nomeMarcaDocumento } from './lib/marcaDocumento';
+import { isSimReady } from './lib/simRequired';
 
 export interface SimulatorPrintContextValue {
   view: SimView | null;
@@ -58,7 +59,7 @@ const num = (value: unknown): number => typeof value === 'number' && Number.isFi
 const eur = (value: number): string => new Intl.NumberFormat('pt-PT', {
   style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2,
 }).format(Number.isFinite(value) ? value : 0);
-const pct = (value: number): string => `${(value * 100).toFixed(1)}%`;
+export const pct = (value: number): string => `${new Intl.NumberFormat('pt-PT', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value * 100)}%`;
 const esc = (value: unknown): string => String(value ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
@@ -162,9 +163,13 @@ function rowsHtml(rows: { label: string; valor: string }[]): string {
 
 export function SimulatorPrintButton({ compact = false }: { compact?: boolean }) {
   const ctx = useContext(PrintContext);
-  if (!ctx?.view) return null;
+  // Gate de pronto: sem dados mínimos não há botão nem PDF (cobre SimTwoStep
+  // e o FlowWizard, que antes gerava folhas vazias).
+  const pronto = !!ctx?.view && isSimReady(ctx.view, ctx.state);
+  if (!ctx?.view || !pronto) return null;
 
   const onPdf = async () => {
+    if (!ctx?.view || !isSimReady(ctx.view, ctx.state)) return;
     const [{ RelatorioPdf }, previsaPdf] = await Promise.all([
       import('./lib/reportPdf'),
       import('./lib/previsaPdf'),
