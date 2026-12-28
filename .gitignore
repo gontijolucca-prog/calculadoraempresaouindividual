@@ -27,3 +27,9 @@ docs-export-review/
 
 # backups locais (contêm dados de clientes)
 backups/
+# migração D1: nunca guardar backups/dumps/ficheiros SQL com dados no repo
+*.enc
+*.ndjson
+d1-*.sql
+# estado local do wrangler (SQLite de ensaio)
+.wrangler/

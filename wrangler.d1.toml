@@ -1,0 +1,12 @@
+# Configuração só para a base D1 da migração (`estudo360-data`, binding DATA_DB).
+# Nome próprio (wrangler.d1.toml) para NÃO ser apanhado pelo deploy do Pages,
+# que usa o wrangler.toml/wrangler.jsonc próprio. O id não é segredo.
+# Uso: wrangler d1 migrations apply estudo360-data --remote -c wrangler.d1.toml
+name = "estudo360-data"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DATA_DB"
+database_name = "estudo360-data"
+database_id = "555b5d17-8caa-49c1-b348-715e4e935e06"
+migrations_dir = "migrations"
