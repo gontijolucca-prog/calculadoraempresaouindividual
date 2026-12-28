@@ -148,12 +148,29 @@ const DEDUCAO_ESPECIFICA_MIN = Math.round(8.54 * IAS_2026 * 100) / 100; // 4587.
 const TETO_IRS_JOVEM = IAS_2026 * 55; // 29 542,15 €
 
 /** Fração de isenção IRS Jovem por anos de atividade (CIRS Art. 12.º-B). */
-function pctIsencaoJovem(anosAtividade: number, idade: number): number {
+export function pctIsencaoJovem(anosAtividade: number, idade: number): number {
   if (idade > 35 || anosAtividade < 0 || anosAtividade > 9) return 0;
   if (anosAtividade < 1) return 1.0;
   if (anosAtividade < 4) return 0.75;
   if (anosAtividade < 7) return 0.5;
   return 0.25;
+}
+
+/**
+ * Descrição legível do IRS Jovem aplicado (CIRS Art. 12.º-B) para o resultado
+ * e o PDF. Devolve 'Não aplicável' quando o simulador não está ativo; quando
+ * está ativo mas não há isenção, explica porquê (idade > 35 ou > 9 anos).
+ */
+export function descricaoIrsJovem(p: SalarioParams): string {
+  if (!p.irsJovem) return 'Não aplicável';
+  const pct = pctIsencaoJovem(p.anosAtividade, p.idade);
+  if (pct <= 0) {
+    if (p.idade > 35) return 'Sem isenção — idade superior a 35 anos';
+    return 'Sem isenção — mais de 9 anos de atividade';
+  }
+  const anos = p.anosAtividade;
+  const periodo = anos === 0 ? '1.º ano de atividade' : `${anos} ${anos === 1 ? 'ano' : 'anos'} de atividade`;
+  return `Isenção de ${Math.round(pct * 100)}% — ${periodo} (teto de 55 × IAS)`;
 }
 
 export function calcSalarioLiquido(p: SalarioParams): SalarioResult {

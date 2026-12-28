@@ -61,9 +61,17 @@ const TIPO_SUBSIDIO: Record<string, string> = {
   dinheiro: 'dinheiro / transferência',
 };
 
+// Fonte oficial das tabelas I–VII de retenção na fonte de 2026, por região.
+const FONTE_RETENCAO: Record<string, string> = {
+  continente: 'Despacho SEAF de 05/01/2026',
+  madeira: 'Despacho n.º 19/2026 (AT-RAM)',
+  acores: 'Despacho n.º 1179/2026',
+};
+
 export const rotuloTipoEntidade = (v: unknown): string => porMapa(TIPO_ENTIDADE, v, 'Por definir');
 export const rotuloRegimeContabilidade = (v: unknown): string => porMapa(REGIME_CONTABILIDADE, v, 'Por definir');
 export const rotuloAtividadePrincipal = (v: unknown): string => porMapa(ATIVIDADE_PRINCIPAL, v, 'Por definir');
 export const rotuloEstadoCivil = (v: unknown): string => porMapa(ESTADO_CIVIL, v, 'Solteiro / Não casado');
 export const rotuloLocalizacao = (v: unknown): string => porMapa(LOCALIZACAO, v, 'Continente');
 export const rotuloTipoSubsidio = (v: unknown): string => porMapa(TIPO_SUBSIDIO, v, 'cartão eletrónico');
+export const rotuloFonteRetencao = (v: unknown): string => FONTE_RETENCAO[texto(v).toLowerCase()] ?? FONTE_RETENCAO.continente;

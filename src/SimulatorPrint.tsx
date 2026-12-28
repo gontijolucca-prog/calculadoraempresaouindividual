@@ -14,6 +14,7 @@ import type { OfficeSettings } from './lib/officeSettings';
 import type { PreviSaState } from './previSaState';
 import { PDF_COLORS as C } from './lib/pdfTheme';
 import { nomeMarcaDocumento } from './lib/marcaDocumento';
+import { SALARIO_METODO } from './lib/salarioRelatorio';
 
 export interface SimulatorPrintContextValue {
   view: SimView | null;
@@ -52,7 +53,7 @@ const PRINT_METHOD: Record<Exclude<SimView, 'imt'>, string> = {
   selfss: 'Base de incidência de 70% nos serviços e 20% nos bens, taxa de 21,4%, com mínimo e teto indexados ao IAS; isenção total no 1.º ano de atividade (art. 164.º).',
   diagnostico: 'Cinco pilares pontuados de 0 a 5 a partir dos rácios do balanço: autonomia (≥40%), endividamento (≤50%), liquidez (≥1,5), margem (≥15%), concentração de clientes e dependência financeira.',
   imoveis: 'Comparativo arrendamento/comodato vs. entrada em espécie: IMT + Imposto do Selo (0,8%) + escritura na entrada, renda anual estimada de 4% e depreciação fiscal de 2% ao ano.',
-  salario: 'Tabelas de retenção na fonte de IRS de 2026 por estado civil, dependentes e região, com ou sem duodécimos; Segurança Social de 11% e subsídio de alimentação dentro dos limites.',
+  salario: SALARIO_METODO,
   irs: 'Taxas progressivas do CIRS sobre o rendimento englobado, com deduções por dependentes e despesas, benefício do IRS Jovem e devolução municipal até 5%.',
   previsa: 'Da Q07 (apuramento) à Q09 (matéria coletável) e Q10 (liquidação) do Modelo 22: IRC de 15% até €50.000 (PME) e 19% no excedente, tributações autónomas e pagamentos por conta.',
   aquisicao: 'Comparador de compra, crédito, leasing e renting com IVA dedutível, depreciação fiscal e tributação autónoma.',
@@ -206,6 +207,20 @@ export function SimulatorPrintButton({ compact = false }: { compact?: boolean })
       }).save();
       return;
     }
+    if (v === 'salario') {
+      // Relatório dedicado do salário (R5/R7): método completo com tabelas
+      // oficiais I–VII, tabela/IRS Jovem no resultado, aviso legal único e
+      // rodapé curto próprio; nome de ficheiro sem «Simulacao_Simulacao».
+      const salarioPdf = await import('./lib/simSalarioPdf');
+      salarioPdf.construirRelatorioSalario({
+        state: ctx.state,
+        cliente: profile.nomeCliente?.trim() || '',
+        nif: profile.nif?.trim() || '',
+        escritorio: office,
+        profile,
+      }).save();
+      return;
+    }
     const pdf = new RelatorioPdf({
       titulo: txt,
       subtitulo: 'Relatório resumido da simulação efetuada.',
@@ -213,8 +228,6 @@ export function SimulatorPrintButton({ compact = false }: { compact?: boolean })
       nif: profile.nif?.trim() || 'Por preencher',
       escritorio: { nome: office.nome, corPrimaria: office.corPrimaria, logoDataUrl: office.logoDataUrl },
       nomeFicheiro: `Simulacao_${txt}_${profile.nomeCliente || ''}`,
-      // O salário usa paginação real (sem encolher nem truncar).
-      multipagina: v === 'salario',
     });
     const inputs = [...detailSimulacao(v, ctx.state), ...extraInputs(v, ctx.state)];
     const results = [...resultSimulacao(v, ctx.state, profile), ...extraResults(v, ctx.state, profile)];

@@ -8,7 +8,8 @@
 import {
   calcTicketSavings, calcSelfSSContribution, calculateIRC, coefFromProfile,
 } from './pt2026';
-import { calcSalarioLiquido, salarioParamsFromState } from './salario';
+import { calcSalarioLiquido, descricaoIrsJovem, salarioParamsFromState } from './salario';
+import { rotuloFonteRetencao, rotuloLocalizacao } from './rotulosDocumento';
 import { simular, toSimState, type IRSState } from './irs';
 import { compararEnquadramentos } from './fiscal';
 import { raiFromPrevisão, totalRendimentosClasse7, totalGastosClasse6 } from './previsaCalc';
@@ -51,8 +52,19 @@ function resultadoSalario(state: unknown): LinhaSimulacao[] {
     ? `Retenção IRS — Tabela ${r.tabelaRetencao}`
     : 'Retenção IRS (estimativa)';
   linhas.push({ label: retLabel, valor: `- ${eurSalario(r.retencaoIRS)}` });
+  if (r.retencaoOficial && r.tabelaRetencao) {
+    // R5: tabela aplicada e respetiva fonte oficial, geradas a partir do motor.
+    linhas.push({
+      label: 'Tabela de retenção aplicada',
+      valor: `Tabela ${r.tabelaRetencao} · ${rotuloFonteRetencao(p.localizacao)}`,
+    });
+  }
   if (r.irsJovemIsencao > 0) {
     linhas.push({ label: 'IRS Jovem (isenção mensal)', valor: `+ ${eurSalario(r.irsJovemIsencao)}` });
+  }
+  if (p.irsJovem) {
+    // R5: IRS Jovem (art. 12.º-B) explicado no resultado (isenção aplicada ou motivo).
+    linhas.push({ label: 'IRS Jovem (art. 12.º-B)', valor: descricaoIrsJovem(p) });
   }
   if (r.subsidioAlimentacaoIsento > 0) {
     linhas.push({ label: 'Subsídio de alimentação isento', valor: `+ ${eurSalario(r.subsidioAlimentacaoIsento)}` });
@@ -71,7 +83,10 @@ function resultadoSalario(state: unknown): LinhaSimulacao[] {
   });
   linhas.push({ label: 'Nota', valor: 'A retenção mensal não é o IRS final — o acerto faz-se na declaração anual.' });
   if (!r.retencaoOficial) {
-    linhas.push({ label: 'Aviso', valor: 'Retenção estimada — região sem tabelas oficiais publicadas para 2026.' });
+    linhas.push({
+      label: 'Aviso',
+      valor: `Retenção estimada (${rotuloLocalizacao(p.localizacao)}) — região sem tabelas oficiais publicadas para 2026.`,
+    });
   }
 
   // ── Custo para o empregador ──────────────────────────────────────────

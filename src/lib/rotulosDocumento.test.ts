@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   rotuloTipoEntidade, rotuloRegimeContabilidade, rotuloAtividadePrincipal,
-  rotuloEstadoCivil, rotuloLocalizacao, rotuloTipoSubsidio,
+  rotuloEstadoCivil, rotuloLocalizacao, rotuloTipoSubsidio, rotuloFonteRetencao,
 } from './rotulosDocumento';
 
 describe('rotulosDocumento — enquadramento', () => {
@@ -50,5 +50,17 @@ describe('rotulosDocumento — parâmetros de salário', () => {
     assert.equal(rotuloLocalizacao('acores'), 'Açores');
     assert.equal(rotuloTipoSubsidio('cartao'), 'cartão eletrónico');
     assert.equal(rotuloTipoSubsidio('dinheiro'), 'dinheiro / transferência');
+  });
+});
+
+describe('rotulosDocumento — fonte oficial das tabelas de retenção 2026', () => {
+  it('cada região tem o seu despacho; ausente/desconhecida cai no Continente', () => {
+    assert.equal(rotuloFonteRetencao('continente'), 'Despacho SEAF de 05/01/2026');
+    assert.equal(rotuloFonteRetencao('madeira'), 'Despacho n.º 19/2026 (AT-RAM)');
+    assert.equal(rotuloFonteRetencao('acores'), 'Despacho n.º 1179/2026');
+    assert.equal(rotuloFonteRetencao(undefined), 'Despacho SEAF de 05/01/2026');
+    assert.equal(rotuloFonteRetencao(''), 'Despacho SEAF de 05/01/2026');
+    assert.equal(rotuloFonteRetencao('xpto'), 'Despacho SEAF de 05/01/2026');
+    assert.equal(rotuloFonteRetencao('ACORES'), 'Despacho n.º 1179/2026');
   });
 });
