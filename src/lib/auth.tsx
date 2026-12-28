@@ -16,7 +16,7 @@ import {
   reauthenticateWithCredential,
   type User,
 } from 'firebase/auth';
-import { auth, db } from './firebase';
+import { auth, db, initAppCheck } from './firebase';
 import { collection, addDoc } from 'firebase/firestore';
 import { setActiveGabineteId } from './gabinetes';
 import { chavesParaLimparNoLogout } from './logoutStorage';
@@ -82,6 +82,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       setAccessLoading(true);
+      // App Check só arranca com sessão iniciada (a landing não o carrega).
+      try { initAppCheck(); } catch { /* nunca bloquear o login */ }
       try {
         const token = await u.getIdTokenResult();
         const claims = claimsTecnicas(token.claims as Record<string, unknown>);

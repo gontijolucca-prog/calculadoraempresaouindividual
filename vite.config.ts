@@ -246,7 +246,10 @@ export default defineConfig(({mode}) => {
             'vendor-firebase': ['firebase/app', 'firebase/firestore', 'firebase/auth'],
             'vendor-charts': ['recharts'],
             'vendor-icons': ['lucide-react'],
-            'vendor-pdf': ['jspdf'],
+            // NÃO forçar 'vendor-pdf': [jspdf] — apanhava também o fflate
+            // (dependência do jsPDF, usada no Excel eager) e o bundle inicial
+            // importava o chunk inteiro do PDF (~399 kB). Sem isto, o jsPDF
+            // fica só nos chunks lazy que o usam.
           },
         },
       },

@@ -15,7 +15,7 @@ import { GlobalTips } from './components/GlobalTips';
 const LegalInfo = lazy(() => import('./LegalInfo'));
 const ClientProfile = lazy(() => import('./ClientProfile'));
 import PropostaView from './PropostaView';
-import CustosDiferidosSimulator from './CustosDiferidosSimulator';
+const CustosDiferidosSimulator = lazy(() => import('./CustosDiferidosSimulator'));
 import PropostaEditor from './PropostaEditor';
 import type { DeckDoc } from './lib/deck/types';
 import type { DeckCliente } from './lib/deck/build';
@@ -366,7 +366,8 @@ function AppContent() {
     const onSwitch = () => { void atualizar(); };
     window.addEventListener('estudo360:gabinete-switch', onSwitch);
     return () => { vivo = false; window.clearInterval(timer); window.clearTimeout(parar); window.removeEventListener('estudo360:gabinete-switch', onSwitch); };
-  }, [view]);
+    // Só depende da sessão (não da vista): mudar de vista não reinicia o poll.
+  }, [isAuthenticated, user?.uid, accessLoading]);
   const gabTabsPermitidos = useMemo(() => tabsGabinete(gabRole ?? 'estagiaria'), [gabRole]);
   // Bump para forçar refresh da Lista de Empresas após mutações (criar/eliminar/SAFT).
   const [empresasRefresh, setEmpresasRefresh] = useState(0);

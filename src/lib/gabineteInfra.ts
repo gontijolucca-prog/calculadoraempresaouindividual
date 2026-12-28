@@ -8,7 +8,7 @@ import {
   collection, doc, setDoc, deleteDoc, getDoc, getDocs, writeBatch, serverTimestamp, Timestamp,
 } from 'firebase/firestore';
 import { db, auth } from './firebase';
-import { loadFromStorage, saveToStorage } from './storage';
+import { loadFromStorage, saveToStorage, saveToStorageIfChanged } from './storage';
 import { beginWrite, endWrite, enqueueOp, listOps, dropOp, bumpTries, saveOps, clearSyncError, mergeQueueAfterFlush } from './sync';
 
 // ─── OfficeId (tenant) ───────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ export function readCache<T>(col: string, fallback: T[]): T[] {
   return loadFromStorage<T[]>(lsKey(col), fallback) ?? fallback;
 }
 export function writeCache<T>(col: string, data: T[]): boolean {
-  return saveToStorage(lsKey(col), data);
+  return saveToStorageIfChanged(lsKey(col), data);
 }
 
 /** Avisa a UI local (offline/sem snapshot) de que o cache mudou. */
