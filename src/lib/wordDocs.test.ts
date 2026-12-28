@@ -3,7 +3,7 @@
 // Regra que este ficheiro protege: a Ata é assinada por clientes reais e não
 // pode afirmar factos que a app não tem (presenças, unanimidade, votação).
 // Se voltar a afirmar, o teste falha.
-import { buildActaAG, buildDeclaracaoResponsabilidade } from './wordDocs';
+import { buildActaAG, buildDeclaracaoResponsabilidade, buildDemonstracaoResultados } from './wordDocs';
 import type { EmpresaRecord } from './empresas';
 import type { OfficeSettings } from './officeSettings';
 
@@ -65,6 +65,13 @@ const declaracao = buildDeclaracaoResponsabilidade(semSocios, escritorio);
 const corpoDecl = declaracao.split('<body>')[1] || '';
 ok('Declaração: nome do escritório no topo', corpoDecl.slice(0, 500).includes('Gabinete Teste'));
 ok('sem marca genérica Estudo 360', !vazia.includes('Estudo 360') && !cheia.includes('Estudo 360') && !declaracao.includes('Estudo 360'));
+
+// ── DR sem valores: o traço dos mini-gráficos (7 travessões) tem de caber na
+// coluna de 62pt (com letter-spacing de 1px transbordava para a margem direita).
+const drVazio = buildDemonstracaoResultados(semSocios, escritorio);
+ok('DR vazio: mini-gráficos usam o traço .dash', /class="val"><span class="dash">/.test(drVazio));
+ok('DR: CSS do traço nos gráficos sem letter-spacing', drVazio.includes('.chart .val .dash { letter-spacing: 0; }'));
+ok('DR: coluna de valores dos gráficos com 68pt (7 travessões a 9pt = 63pt cabem)', drVazio.includes('grid-template-columns: 118pt 1fr 68pt'));
 
 if (fails) { console.error(`\n${fails} falha(s)`); process.exit(1); }
 console.log('\nTodos os testes da Ata passaram.');

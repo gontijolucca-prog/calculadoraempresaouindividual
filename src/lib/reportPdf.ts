@@ -71,6 +71,13 @@ const FATORES = [1, 0.95, 0.9, 0.85];
 /** Tamanho mínimo absoluto de qualquer texto impresso. */
 const FONTE_MIN = 8;
 const MM_POR_PT = 0.352778;
+/**
+ * A tabela de larguras Helvetica do jsPDF é arredondada (ex.: 'a' = 0,55 em em
+ * vez dos 0,556 reais; '€' = 0,53 em vez de 0,556), por isso o texto impresso
+ * sai até ~1,1% mais largo do que o medido. As quebras usam uma largura ~1,5%
+ * menor para que nenhuma linha encoste ou passe a margem direita.
+ */
+export const FATOR_LARGURA_TEXTO = 0.985;
 
 export function slugFicheiro(s: string): string {
   return (s || 'Estudo360')
@@ -256,7 +263,7 @@ export class RelatorioPdf {
     d.setFont('times', 'bold');
     d.setFontSize(this.fs(23));
     d.setTextColor(...this.pal.dark);
-    const titulo = d.splitTextToSize(sanitizePdf(this.opts.titulo), larguraUtil) as string[];
+    const titulo = d.splitTextToSize(sanitizePdf(this.opts.titulo), larguraUtil * FATOR_LARGURA_TEXTO) as string[];
     const lhTitulo = this.mmDePt(this.fs(23)) * 1.15;
     d.text(titulo, this.margem, this.y, { lineHeightFactor: 1.15 });
     this.y += titulo.length * lhTitulo + 1.5;
@@ -265,7 +272,7 @@ export class RelatorioPdf {
       d.setFont('helvetica', 'normal');
       d.setFontSize(this.fs(9));
       d.setTextColor(...this.pal.medium);
-      const sub = d.splitTextToSize(sanitizePdf(this.opts.subtitulo), larguraUtil) as string[];
+      const sub = d.splitTextToSize(sanitizePdf(this.opts.subtitulo), larguraUtil * FATOR_LARGURA_TEXTO) as string[];
       const lhSub = Math.max(this.v(4.4), this.mmDePt(this.fs(9)) * 1.2);
       d.text(sub, this.margem, this.y, { lineHeightFactor: 1.2 });
       this.y += sub.length * lhSub + 1;
@@ -499,8 +506,8 @@ export class RelatorioPdf {
       const textoValor = sanitizePdf(linha.valor || '—');
       const textoLabel = sanitizePdf(linha.label);
       const valorLongo = d.getTextWidth(textoValor) > largura * 0.42;
-      const linhasValor = d.splitTextToSize(textoValor, valorLongo ? largura - 5 : largura * 0.42) as string[];
-      const linhasLabel = d.splitTextToSize(textoLabel, valorLongo ? largura - 5 : largura * 0.54) as string[];
+      const linhasValor = d.splitTextToSize(textoValor, (valorLongo ? largura - 5 : largura * 0.42) * FATOR_LARGURA_TEXTO) as string[];
+      const linhasLabel = d.splitTextToSize(textoLabel, (valorLongo ? largura - 5 : largura * 0.54) * FATOR_LARGURA_TEXTO) as string[];
       const h = valorLongo
         ? Math.max(alturaLinha, (linhasLabel.length + linhasValor.length) * this.v(4.2) + this.v(2.4))
         : Math.max(alturaLinha, Math.max(linhasValor.length, linhasLabel.length) * this.v(4.2) + this.v(3));
@@ -595,7 +602,7 @@ export class RelatorioPdf {
     d.setFont('helvetica', 'bold');
     d.setFontSize(fsCab);
     const headerLines = cabecalho.map((c, i) => {
-      const lst = d.splitTextToSize(sanitizePdf(c), Math.max(4, colWidths[i] - 2)) as string[];
+      const lst = d.splitTextToSize(sanitizePdf(c), Math.max(4, colWidths[i] - 2) * FATOR_LARGURA_TEXTO) as string[];
       return lst.length ? lst : [''];
     });
     // Cabeçalho e células nunca são cortados em silêncio: o texto quebra em
@@ -617,23 +624,62 @@ export class RelatorioPdf {
       this.y += alturaCab;
     };
 
-    desenharCabecalho();
-    let cortadas = 0;
-    const total = linhas.length;
-    for (let idx = 0; idx < total; idx++) {
+    // Pré-mede todas as linhas antes de desenhar nada: o cabeçalho e a 1.ª
+    // linha têm de caber JUNTOS na página atual (senão o cabeçalho ficava
+    // órfão no fundo, por baixo do limite de conteúdo e colado ao rodapé, e
+    // voltava a sair na página seguinte). No modo de uma folha, se nem todas
+    // as linhas cabem, reserva-se já o espaço do aviso de truncagem para ele
+    // sair dentro da mancha em vez de sobre o filete do rodapé.
+    const medidas: { celulas: string[][]; altura: number }[] = [];
+    for (let idx = 0; idx < linhas.length; idx++) {
       const linha = linhas[idx];
       const celulas: string[][] = [];
       let maxLinhas = 1;
       for (let i = 0; i < cols; i++) {
         d.setFont('helvetica', i < 2 ? 'bold' : 'normal');
         d.setFontSize(fsCel);
-        let lst = d.splitTextToSize(sanitizePdf(linha[i] ?? ''), Math.max(4, colWidths[i] - 2)) as string[];
+        let lst = d.splitTextToSize(sanitizePdf(linha[i] ?? ''), Math.max(4, colWidths[i] - 2) * FATOR_LARGURA_TEXTO) as string[];
         if (!lst.length) lst = [''];
         celulas.push(lst);
         maxLinhas = Math.max(maxLinhas, lst.length);
       }
-      const alturaLinha = Math.max(alturaMin, maxLinhas * lhCel + padCel);
-      if (this.y + alturaLinha > this.limiteInferior()) {
+      medidas.push({ celulas, altura: Math.max(alturaMin, maxLinhas * lhCel + padCel) });
+    }
+    const total = linhas.length;
+    const primeiraAltura = medidas[0]?.altura ?? alturaMin;
+    if (this.y + alturaCab + primeiraAltura > this.limiteInferior()) {
+      if (multi || !this.forcarUmaFolha) {
+        this.novaPagina();
+      } else {
+        // Uma folha no piso de escala: não cabe o cabeçalho + 1.ª linha.
+        // Não se desenha um cabeçalho órfão; sai só o aviso, dentro da mancha.
+        this.esgotado = true;
+        d.setFont('helvetica', 'italic');
+        d.setFontSize(this.fs(8));
+        d.setTextColor(...this.pal.medium);
+        const yAviso = Math.min(this.y + this.v(3.6), this.limiteInferior() - this.v(1.2));
+        d.text(`… mais ${total} registo(s) na aplicação (não cabiam numa folha A4).`, this.margem + 1.5, yAviso);
+        this.y = yAviso;
+        return this;
+      }
+    }
+
+    let limiteLinhas = this.limiteInferior();
+    if (!multi) {
+      let yy = this.y + alturaCab;
+      let cabemTodas = true;
+      for (const m of medidas) {
+        if (yy + m.altura > limiteLinhas) { cabemTodas = false; break; }
+        yy += m.altura;
+      }
+      if (!cabemTodas) limiteLinhas -= this.v(6);
+    }
+
+    desenharCabecalho();
+    let cortadas = 0;
+    for (let idx = 0; idx < total; idx++) {
+      const { celulas, altura: alturaLinha } = medidas[idx];
+      if (this.y + alturaLinha > limiteLinhas) {
         if (multi) {
           // Nova página com o cabeçalho da matriz repetido no topo.
           this.novaPagina();
@@ -679,7 +725,7 @@ export class RelatorioPdf {
     d.setFont('helvetica', 'normal');
     d.setFontSize(this.fs(8.8));
     d.setTextColor(...this.pal.medium);
-    const linhas = d.splitTextToSize(sanitizePdf(texto), this.largura - this.margem * 2) as string[];
+    const linhas = d.splitTextToSize(sanitizePdf(texto), (this.largura - this.margem * 2) * FATOR_LARGURA_TEXTO) as string[];
     d.setCharSpace(0);
     let cortadas = 0;
     for (let i = 0; i < linhas.length; i++) {

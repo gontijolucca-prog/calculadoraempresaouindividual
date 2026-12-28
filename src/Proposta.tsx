@@ -213,7 +213,7 @@ export default function Proposta({ profile, office, honorarios, servicosIds, onS
             ['Trabalhadores', String(profile.nrFuncionarios || 0)],
           ].map(([label, value]) => (
             <div key={label} style={{ background: C.light, border: `1px solid ${C.line}`, borderRadius: 6, padding: '6px 8px' }}>
-              <div style={{ color: C.medium, fontSize: '7pt', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.5px' }}>{label}</div>
+              <div style={{ color: C.medium, fontSize: '8pt', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.5px' }}>{label}</div>
               <div style={{ color: C.dark, fontSize: '9pt', fontWeight: 700, marginTop: 2 }}>{value}</div>
             </div>
           ))}
@@ -396,7 +396,7 @@ Os serviços listados abaixo cobrem as obrigações contabilísticas e fiscais c
 
 A faturação será emitida no início de cada mês. Material de expediente, deslocações e serviços extraordinários não incluídos na presente proposta serão objeto de orçamento prévio.
 
-A presente proposta é válida por {PRAZO_PROPOSTA_DIAS} dias a contar da data acima e converte-se em contrato de prestação de serviços formal mediante assinatura do contrato anexo.`}
+A presente proposta é válida por ${PRAZO_PROPOSTA_DIAS} dias a contar da data acima e converte-se em contrato de prestação de serviços formal mediante assinatura do contrato anexo.`}
           </div>
         </div>
 

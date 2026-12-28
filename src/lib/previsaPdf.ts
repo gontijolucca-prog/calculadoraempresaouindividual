@@ -1,7 +1,7 @@
 import { jsPDF } from 'jspdf';
 import type { PreviSaState } from '../previSaState';
 import { calculate, reavaliar3PPC, type CalcResult } from './previsaCalc';
-import { sanitizePdf, slugFicheiro } from './reportPdf';
+import { sanitizePdf, slugFicheiro, FATOR_LARGURA_TEXTO } from './reportPdf';
 import { paletaRgb } from './pdfTheme';
 import { loadOfficeSettings } from './officeSettings';
 import { nomeMarcaDocumento } from './marcaDocumento';
@@ -113,7 +113,9 @@ export function criarPrevisãoPdf(state: PreviSaState, nome: string, escritorio:
   };
 
   const quebrar = (texto: string, largura: number): string[] => {
-    const linhas = doc.splitTextToSize(sanitizePdf(texto), Math.max(8, largura)) as string[];
+    // Largura ~1,5% menor: a tabela Helvetica do jsPDF é arredondada e o texto
+    // real sai até ~1,1% mais largo do que o medido (ver FATOR_LARGURA_TEXTO).
+    const linhas = doc.splitTextToSize(sanitizePdf(texto), Math.max(8, largura * FATOR_LARGURA_TEXTO)) as string[];
     return linhas.length ? linhas : [''];
   };
 
@@ -254,9 +256,14 @@ export function criarPrevisãoPdf(state: PreviSaState, nome: string, escritorio:
     if (o.gap) y += o.gap;
   };
 
-  const tituloSecao = (texto: string, gapDepois = 2.2) => {
+  /**
+   * Título de secção. `minimoDepois` é a altura do primeiro bloco que vem a
+   * seguir: o título só fica na página se caber juntamente com esse bloco —
+   * nunca fica órfão no fundo da página (ex.: «Indicadores» sozinho no fim).
+   */
+  const tituloSecao = (texto: string, gapDepois = 2.2, minimoDepois = 0) => {
     const h = 5.4 + gapDepois;
-    if (y + h > LIMITE) novaPagina();
+    if (y + h + minimoDepois > LIMITE) novaPagina();
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10);
     doc.setTextColor(...P.dark);
@@ -287,7 +294,7 @@ export function criarPrevisãoPdf(state: PreviSaState, nome: string, escritorio:
       doc.setFont('helvetica', ln.forte ? 'bold' : 'normal');
       doc.setFontSize(fs);
       const larguraLabel = Math.max(14, colW - wVal - 3.5);
-      const quebrado = doc.splitTextToSize(sanitizePdf(ln.label), larguraLabel) as string[];
+      const quebrado = doc.splitTextToSize(sanitizePdf(ln.label), larguraLabel * FATOR_LARGURA_TEXTO) as string[];
       const texto = quebrado.length ? quebrado : [''];
       return { texto, valor: ln.valor, forte: !!ln.forte, h: texto.length * lh + 1.4 };
     });
@@ -498,7 +505,8 @@ export function criarPrevisãoPdf(state: PreviSaState, nome: string, escritorio:
   );
 
   // ── Como ler este resumo ────────────────────────────────────────────────────
-  tituloSecao('Como ler este resumo', 1.4);
+  // O título só fica na página se couber com as 2 primeiras linhas das notas.
+  tituloSecao('Como ler este resumo', 1.4, mm(8.4) * 1.38 * 2);
   const notas = [
     'Q07 — Apuramento: rendimentos da classe 7 menos gastos da classe 6, ajustado pelas correções fiscais.',
     'Q09 — Matéria coletável: lucro tributável após prejuízos fiscais e benefícios aplicáveis.',
@@ -524,7 +532,7 @@ export function criarPrevisãoPdf(state: PreviSaState, nome: string, escritorio:
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.4);
   for (const txt of pares) {
-    const q = doc.splitTextToSize(sanitizePdf(txt), CW - 12) as string[];
+    const q = doc.splitTextToSize(sanitizePdf(txt), (CW - 12) * FATOR_LARGURA_TEXTO) as string[];
     linhasCaixa.push(...(q.length ? q : ['']));
   }
   const lhCaixa = mm(8.4) * 1.36;
@@ -550,13 +558,14 @@ export function criarPrevisãoPdf(state: PreviSaState, nome: string, escritorio:
   } else {
     // Caixa maior do que uma página inteira (dados do escritório enormes): sai
     // em parágrafos paginados, sem omitir nada.
-    tituloSecao('Enquadramento e dados do escritório', 1.2);
+    tituloSecao('Enquadramento e dados do escritório', 1.2, mm(8.4) * 1.38);
     for (const linha of linhasCaixa) paragrafo(linha, { tamanho: 8.4, gap: 0.8 });
     y += 2.5;
   }
 
   // ── Indicadores (os 4 saem sempre; se não couberem, passam de página) ───────
-  tituloSecao('Indicadores', 2);
+  // A altura da caixa é medida ANTES do título: o título «Indicadores» só fica
+  // na página se couber juntamente com a caixa (nunca órfão no fundo).
   const margemRai = r.totalRendimentos > 0 ? (r.effectiveRai / r.totalRendimentos) * 100 : 0;
   const materia = Math.max(1, r.materiaColetavel || 0);
   const taxaEfetiva = ((r.c358 || 0) + (r.taTotal || 0)) / materia * 100;
@@ -577,7 +586,7 @@ export function criarPrevisãoPdf(state: PreviSaState, nome: string, escritorio:
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(fsLabel);
   const labelsInd = indicadores.map(([label]) => {
-    const q = doc.splitTextToSize(sanitizePdf(label), innerW) as string[];
+    const q = doc.splitTextToSize(sanitizePdf(label), innerW * FATOR_LARGURA_TEXTO) as string[];
     return q.length ? q : [''];
   });
   const maxLab = Math.max(...labelsInd.map((l) => l.length));
@@ -585,6 +594,7 @@ export function criarPrevisãoPdf(state: PreviSaState, nome: string, escritorio:
   const baseUlt = basePrim + (maxLab - 1) * lhLabel;
   const baseVal = baseUlt + lhLabel * 0.55 + mm(fsVal) * 0.82 + 0.8;
   const hBoxInd = baseVal + 0.7 + 2.6;
+  tituloSecao('Indicadores', 2, hBoxInd);
   if (y + hBoxInd > LIMITE) novaPagina();
   indicadores.forEach(([, value], i) => {
     const x = M + i * (boxW + gapInd);
