@@ -241,7 +241,7 @@ const semSociosTop = { id: 'teste', nome: 'Empresa Sem Socios, Lda', nif: '12345
 const drVazio = buildDemonstracaoResultados(semSociosTop, escritorio);
 ok('DR vazio: valores ausentes usam o traço .dash', /class="dash">&mdash;<\/span>/.test(drVazio));
 ok('DR: CSS do traço nos gráficos sem letter-spacing', drVazio.includes('.chart .val .dash { letter-spacing: 0; }'));
-ok('DR: coluna de valores dos gráficos com 68pt (7 travessões a 9pt = 63pt cabem)', drVazio.includes('grid-template-columns: 118pt 1fr 68pt'));
+ok('DR: coluna de valores dos gráficos com 68pt (7 travessões a 9pt = 63pt cabem)', drVazio.includes('grid-template-columns: 150pt 1fr 68pt') && drVazio.includes('.chart .row > span:last-child { width: 68pt; }'));
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Declaração de Responsabilidade Final de Exercício — auditoria 28-dez-2026
@@ -694,6 +694,25 @@ ok('A-rica: assinaturas com nomes/cédula/local', drA.includes('Gerência — An
     const t = drA.match(/<table class="dr">[\s\S]*?<\/table>/)?.[0] ?? '';
     return !/undefined|NaN|\[object/.test(t);
   })());
+}
+
+// ── Ata: blocos indivisíveis (título + lista) e pré-visualização com margens ──
+{
+  const h = buildActaAG(empresa(ACTA_COMPLETA), escritorio);
+  ok('Ata: «Ordem de trabalhos» e a lista ficam no mesmo bloco .ata-bloco',
+    /<div class="ata-bloco"><p><strong>Ordem de trabalhos:<\/strong><\/p>\s*<ol class="ordem">/.test(h));
+  ok('Ata: «Deliberações» e a lista ficam no mesmo bloco .ata-bloco',
+    /<div class="ata-bloco"><p><strong>Delibera&ccedil;&otilde;es \(resultado da vota&ccedil;&atilde;o: aprovadas por unanimidade\):<\/strong><\/p>\s*<ol class="delib">/.test(h)
+    && (h.match(/class="ata-bloco"/g) ?? []).length === 2);
+  ok('Ata: sem votação o parágrafo de deliberações também é bloco indivisível',
+    (buildActaAG(empresa(), escritorio).match(/class="ata-bloco"/g) ?? []).length === 2);
+  ok('Ata: CSS .ata-bloco com break-inside avoid', h.includes('.ata-bloco { break-inside: avoid; page-break-inside: avoid; }'));
+  // A Ata usa um <style> próprio (não o construirEstilo): a pré-visualização
+  // editável tem de receber a margem A4 por @media screen, senão fica encostada
+  // aos bordos do painel.
+  const styleAta = h.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '';
+  ok('Ata: @media screen dá margens à pré-visualização body.editing',
+    /@media screen\s*\{[^}]*body\.editing\s*\{\s*padding:\s*1\.4cm 1\.2cm;\s*max-width:\s*21cm;\s*margin:\s*0 auto;\s*\}/.test(styleAta));
 }
 
 if (fails) { console.error(`\n${fails} falha(s)`); process.exit(1); }

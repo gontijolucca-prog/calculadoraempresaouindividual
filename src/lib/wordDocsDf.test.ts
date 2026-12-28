@@ -184,6 +184,7 @@ ok('completo: sem qualquer marca de estimativa', !completo.includes('(estimativa
 
 // Layout / Word / impressão
 ok('completo: 4 tabelas com <thead> real', (corpo(completo).match(/<thead>/g) || []).length === 4);
+ok('completo: título a 14pt (cabe numa linha; sem «2025» órfão)', completo.includes('h1.title { font-size: 14pt; }'));
 ok('completo: tabelas usam .dr df-tab (NÃO .compact)', corps(completo));
 function corps(html: string): boolean {
   const b = corpo(html);
@@ -236,6 +237,28 @@ ok('vazio: Total do passivo presente com traço', /Total do passivo \| —/.test
 ok('vazio: 4 secções e 4 tabelas', (corpo(vazio).match(/<table/g) || []).length === 4
   && ['Balanço', 'Demonstração dos Resultados', 'Alterações no Capital Próprio', 'Fluxos de Caixa'].every((s) => tVazio.includes(s)));
 ok('vazio: sem aviso de Balanço (não há dados para comparar)', !tVazio.includes('Balanço não fecha'));
+
+// ── 4b. Coluna N-1 sem dados: traço (—), nunca célula vazia ──────────────────
+{
+  const semAb = buildDemonstracoesFinanceiras(empSemFc, office);
+  const tabs = [...corpo(semAb).matchAll(/<table class="dr df-tab">([\s\S]*?)<\/table>/g)].map((m) => m[1]);
+  ok('sem-abertura: 4 tabelas', tabs.length === 4);
+  for (const [i, nome] of [[0, 'Balanço'], [1, 'DR']] as [number, string][]) {
+    const dados = [...tabs[i].matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)]
+      .map((m) => [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => c[1].trim()))
+      .filter((c) => c.length === 4);
+    ok(`sem-abertura: ${nome} — linhas de valores com 4 células`, dados.length > 10);
+    ok(`sem-abertura: ${nome} — nenhuma célula vazia na coluna N-1`, dados.every((c) => c[3].length > 0));
+    ok(`sem-abertura: ${nome} — coluna N-1 usa o traço (—)`, dados.every((c) => c[3].includes('class="dash"')));
+  }
+  // Com abertura, a coluna N-1 continua a mostrar os números reais (não vira traço).
+  const comAb = [...corpo(completo).matchAll(/<table class="dr df-tab">([\s\S]*?)<\/table>/g)].map((m) => m[1]);
+  const clientes = [...comAb[0].matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)]
+    .map((m) => [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => c[1].trim()))
+    .filter((c) => c.length === 4)
+    .find((c) => c[0].includes('Clientes'));
+  ok('com-abertura: Balanço Clientes N-1 = 48.000,00', !!clientes && clientes[3] === '48.000,00');
+}
 
 // ── 5. Fluxos em falta / reconciliação ───────────────────────────────────────
 const semFc = buildDemonstracoesFinanceiras(empSemFc, office);

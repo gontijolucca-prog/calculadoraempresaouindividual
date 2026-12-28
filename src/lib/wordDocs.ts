@@ -526,7 +526,7 @@ const construirEstilo = (pageMargins = '1.8cm 1.4cm') => `
   body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 10pt; line-height: 1.32; color: ${C.dark}; margin: 0; background: ${C.white}; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .hdr { display: table; width: 100%; margin-bottom: 3pt; }
   .hdr .l { display: table-cell; text-align: left; font-weight: bold; color: ${C.dark}; font-size: 11pt; letter-spacing: .2pt; }
-  .hdr .r { display: table-cell; text-align: right; font-weight: normal; color: ${C.medium}; font-size: 8.6pt; letter-spacing: .5pt; }
+  .hdr .r { display: table-cell; text-align: right; font-weight: normal; color: ${C.medium}; font-size: 8.6pt; letter-spacing: .5pt; white-space: nowrap; }
   .office-meta { color: ${C.medium}; font-size: 8.5pt; margin: 0 0 4pt; }
   table.doc-control { width: 100%; border-collapse: collapse; margin: 0 0 6pt; background: ${C.light}; border: 0.5pt solid ${C.line}; color: ${C.medium}; font-size: 8.2pt; }
   table.doc-control td { padding: 2.5pt 6pt; border: 0; vertical-align: middle; }
@@ -561,6 +561,11 @@ const construirEstilo = (pageMargins = '1.8cm 1.4cm') => `
   .doc-balanco .meta { margin: 5pt 0 0; font-size: 8.5pt; line-height: 1.35; }
   .doc-balanco .sigs { margin-top: 8pt; }
   .doc-balanco .sigs .c { padding-top: 12pt; }
+  /* Fluxos: o título oficial completo cabe numa linha a 14 pt (a 15,5 pt o
+     «2025» ficava sozinho na 2.ª linha) e as linhas da tabela são ligeiramente
+     mais compactas para as assinaturas (≥18 mm) caberem na mesma folha. */
+  .doc-fluxos h1.title { font-size: 14pt; }
+  .doc-fluxos table.dr td, .doc-fluxos table.dr th { padding-top: 1.6pt; padding-bottom: 1.6pt; }
   table { border-collapse: collapse; width: 100%; max-width: 100%; break-inside: auto; page-break-inside: auto; }
   table.dr { table-layout: fixed; }
   table.dr td, table.dr th { padding: 2.2pt 4pt; font-size: 9.2pt; line-height: 1.2; border-bottom: 0.5pt solid ${C.line}; overflow-wrap: break-word; word-break: normal; }
@@ -601,14 +606,19 @@ const construirEstilo = (pageMargins = '1.8cm 1.4cm') => `
   .fillbar { height: 6pt; background: ${C.blue}; }
   .fillbar.neg { background: ${C.medium}; opacity: .55; }
   .pgbreak { break-before: page; page-break-before: always; }
-  /* Mini-gráfico dos Fluxos de Caixa (Word-safe: table/table-cell, sem grid/flex). */
+  /* Mini-gráfico dos Fluxos de Caixa (Word-safe: table/table-cell, sem grid/flex).
+     A barra vive numa caixa própria (.barc) com altura fixa de 4,2 pt: quando o
+     .bar era ele próprio o table-cell, a célula esticava à altura da linha e a
+     barra virava um bloco grosso. O rótulo tem 150 pt e não quebra («Atividades
+     de investimento» a 10,5 pt cabe numa linha). */
   .chart { margin: 0 0 5pt; break-inside: avoid; page-break-inside: avoid; }
-  .chart .row { display: table; width: 100%; table-layout: fixed; grid-template-columns: 118pt 1fr 68pt; align-items: center; font-size: 10.5pt; color: ${C.medium}; }
+  .chart .row { display: table; width: 100%; table-layout: fixed; grid-template-columns: 150pt 1fr 68pt; align-items: center; font-size: 10.5pt; line-height: 1.25; color: ${C.medium}; }
   .chart .row > span { display: table-cell; vertical-align: middle; }
-  .chart .row > span:first-child { width: 118pt; }
+  .chart .row > span:first-child { width: 150pt; white-space: nowrap; }
   .chart .row > span:last-child { width: 68pt; }
-  .chart .bar { height: 4.2pt; background: ${C.light}; }
-  .chart .bar i { display: block; height: 100%; background: ${C.blue}; }
+  .chart .barc { padding: 0 8pt; }
+  .chart .bar { display: block; width: 100%; height: 4.2pt; background: ${C.light}; }
+  .chart .bar i { display: block; height: 4.2pt; background: ${C.blue}; }
   .chart .bar i.neg { background: ${C.medium}; opacity: .55; }
   .chart .val { text-align: right; font-variant-numeric: tabular-nums; color: ${C.dark}; font-weight: 700; white-space: nowrap; }
   /* O traço de valor vazio (7 travessões a 9pt = 63pt) não cabe nos 62pt da
@@ -671,6 +681,7 @@ const construirEstiloActa = () => `
   .meta { font-size: 9pt; color: ${C.medium}; }
   ul.socios, ol.ordem, ol.delib { margin: 4pt 0 8pt 0; padding-left: 6mm; }
   ul.socios li, ol.ordem li, ol.delib li { margin: 3pt 0; line-height: 1.45; break-inside: avoid; page-break-inside: avoid; }
+  .ata-bloco { break-inside: avoid; page-break-inside: avoid; }
   .ata-fecho { break-inside: avoid; page-break-inside: avoid; margin-top: 10pt; }
   .ata-fecho p { break-inside: avoid; page-break-inside: avoid; }
   .ata-sigs-title { margin: 14pt 0 0; break-after: avoid; page-break-after: avoid; }
@@ -683,6 +694,13 @@ const construirEstiloActa = () => `
   .sig-qual { font-family: 'Source Sans 3', Calibri, sans-serif; font-weight: 400; font-size: 9.5pt; line-height: 1.3; color: #333; text-align: left; }
   .ata-sem-assinaturas { margin-top: 12pt; }
   .ftr { margin-top: 14pt; padding-top: 4pt; border-top: 0.4pt solid rgba(0,0,0,0.15); color: ${C.medium}; font-family: 'Source Sans 3', Calibri, sans-serif; font-size: 8pt; text-align: left; }
+  /* Pré-visualização editável (iframe, body.editing): sem esta regra a Ata
+     ficava encostada aos bordos do painel (o estilo próprio não herda o
+     @media screen de construirEstilo). A impressão retira @media screen. */
+  @media screen {
+    body.editing { padding: 1.4cm 1.2cm; max-width: 21cm; margin: 0 auto; }
+    body.editing [contenteditable]:focus { outline: 2px solid rgba(6,119,255,0.35); outline-offset: 2px; border-radius: 2px; }
+  }
 `;
 
 let C: PaletaPdf = BASE;
@@ -1165,7 +1183,7 @@ export function buildFluxosCaixa(emp: EmpresaRecord, office: OfficeSettings): st
     const v = row.valor;
     const w = v == null || v === 0 ? 0 : Math.max(1.5, Math.round((Math.abs(v) / maxBarra) * 100));
     const txt = v == null ? TRAZO : valFluxo(v);
-    return `<div class="row"><span>${row.label}</span><span class="bar"><i class="${v != null && v < 0 ? 'neg' : ''}" style="width:${w}%"></i></span><span class="val">${txt}</span></div>`;
+    return `<div class="row"><span>${row.label}</span><span class="barc"><span class="bar"><i class="${v != null && v < 0 ? 'neg' : ''}" style="width:${w}%"></i></span></span><span class="val">${txt}</span></div>`;
   }).join('');
   const ROTULO: Record<string, string> = {
     fcRecebimentosClientes: 'Recebimentos de clientes',
@@ -1196,7 +1214,7 @@ export function buildFluxosCaixa(emp: EmpresaRecord, office: OfficeSettings): st
     notas.push('Nota: n&atilde;o h&aacute; fluxos por atividade registados; a caixa no in&iacute;cio/fim do per&iacute;odo vem da contabilidade (perfil do cliente).');
   }
   if (notaReconc) notas.push(notaReconc);
-  const body = `${cabecalho(c, `Fluxos de Caixa de 1 de janeiro de ${c.ano} a 31 de dezembro de ${c.ano}`)}
+  const body = `<div class="doc-fluxos">${cabecalho(c, `Fluxos de Caixa de 1 de janeiro de ${c.ano} a 31 de dezembro de ${c.ano}`)}
 ${avisoParcial}
 <div class="chart">${barrasFluxos}</div>
 <table class="dr">
@@ -1228,7 +1246,7 @@ ${rv('Caixa e seus equivalentes no fim do per&iacute;odo', caixaFim)}
 </table>
 ${notas.map((n) => `<p class="meta">${n}</p>`).join('\n')}
 ${assinaturasFluxos(c)}
-${rodape(c)}`;
+${rodape(c)}</div>`;
   return wordShell(`Fluxos de Caixa ${c.ano}`, body);
 }
 
@@ -1427,7 +1445,8 @@ export function buildBalanco(emp: EmpresaRecord, office: OfficeSettings): string
 /** CSS Word da síntese DF: secção nomeada com rodapé real (campo de página). */
 function dfWordCss(): string {
   return `@page WordSectionDF { size: 21cm 29.7cm; margin: 2.2cm 2.2cm 2.5cm 2.2cm; mso-footer: ftrDF; mso-footer-margin: 1.1cm; }
-div.WordSectionDF { page: WordSectionDF; }`;
+div.WordSectionDF { page: WordSectionDF; }
+h1.title { font-size: 14pt; }`;
 }
 
 /** Rodapé Word real (mso-element:footer) com marca + «Página X de Y». */
@@ -1458,7 +1477,7 @@ export function buildDemonstracoesFinanceiras(emp: EmpresaRecord, office: Office
   const sec4 = (label: string) => `<tr class="tot"><td colspan="4" class="sec">${label}</td></tr>`;
   const sec3 = (label: string) => `<tr class="tot"><td colspan="3" class="sec">${label}</td></tr>`;
   const r4 = (label: string, v: number | null, opts: { tot?: boolean; ind?: boolean; vAnt?: number | null; extra?: string } = {}) =>
-    `<tr class="${opts.tot ? 'tot' : ''}"><td class="${opts.ind ? 'ind' : ''}">${label}${opts.extra ?? ''}</td><td class="num"></td><td class="num">${v != null ? val(v) : DASH}</td><td class="num">${opts.vAnt != null ? val(opts.vAnt) : ''}</td></tr>`;
+    `<tr class="${opts.tot ? 'tot' : ''}"><td class="${opts.ind ? 'ind' : ''}">${label}${opts.extra ?? ''}</td><td class="num"></td><td class="num">${v != null ? val(v) : DASH}</td><td class="num">${opts.vAnt != null ? val(opts.vAnt) : DASH}</td></tr>`;
   const r3 = (label: string, v: number | null, opts: { tot?: boolean; ind?: boolean; extra?: string } = {}) =>
     `<tr class="${opts.tot ? 'tot' : ''}"><td class="${opts.ind ? 'ind' : ''}">${label}${opts.extra ?? ''}</td><td class="num"></td><td class="num">${v != null ? val(v) : DASH}</td></tr>`;
 
@@ -1898,15 +1917,18 @@ export function buildActaAG(emp: EmpresaRecord, office: OfficeSettings): string 
     aplicacaoFrase = detalheAplicacao ? `${esc(detalheAplicacao.replace(/\.+$/, ''))}.` : 'aplica&ccedil;&atilde;o do resultado por indicar.';
   }
 
+  // Cada título vai no mesmo bloco indivisível (.ata-bloco) que a sua lista:
+  // «Deliberações:» nunca fica sozinho no fundo de uma página com a lista na
+  // página seguinte.
   let deliberacoesHtml = '';
   if (!votacao) {
-    deliberacoesHtml = '<p><strong>Delibera&ccedil;&otilde;es:</strong> resultado da vota&ccedil;&atilde;o por indicar &mdash; as delibera&ccedil;&otilde;es s&atilde;o redigidas quando o resultado for escolhido.</p>';
+    deliberacoesHtml = '<div class="ata-bloco"><p><strong>Delibera&ccedil;&otilde;es:</strong> resultado da vota&ccedil;&atilde;o por indicar &mdash; as delibera&ccedil;&otilde;es s&atilde;o redigidas quando o resultado for escolhido.</p></div>';
   } else if (votacao === 'rejeitada') {
-    deliberacoesHtml = `<p><strong>Delibera&ccedil;&otilde;es (resultado da vota&ccedil;&atilde;o: rejeitadas):</strong></p>
+    deliberacoesHtml = `<div class="ata-bloco"><p><strong>Delibera&ccedil;&otilde;es (resultado da vota&ccedil;&atilde;o: rejeitadas):</strong></p>
 <ol class="delib">
 <li>A proposta foi rejeitada.</li>
 <li>A proposta foi rejeitada.</li>
-</ol>`;
+</ol></div>`;
   } else {
     const resultadoVot = votacao === 'unanimidade' ? 'aprovadas por unanimidade' : 'aprovadas por maioria';
     const item1 = `Aprovar o Relat&oacute;rio de Gest&atilde;o, as Contas e as Demonstra&ccedil;&otilde;es Financeiras do per&iacute;odo econ&oacute;mico ${c.ano} apresentadas pelo Conselho de Ger&ecirc;ncia.`;
@@ -1914,11 +1936,11 @@ export function buildActaAG(emp: EmpresaRecord, office: OfficeSettings): string 
     const item2 = aplicacaoFrase
       ? `${item2Base}, nos termos seguintes: ${aplicacaoFrase}`
       : `${item2Base}${rlEur ? ` (${rlEur})` : ''}.`;
-    deliberacoesHtml = `<p><strong>Delibera&ccedil;&otilde;es (resultado da vota&ccedil;&atilde;o: ${resultadoVot}):</strong></p>
+    deliberacoesHtml = `<div class="ata-bloco"><p><strong>Delibera&ccedil;&otilde;es (resultado da vota&ccedil;&atilde;o: ${resultadoVot}):</strong></p>
 <ol class="delib">
 <li>${item1}</li>
 <li>${item2}</li>
-</ol>`;
+</ol></div>`;
   }
 
   // Presenças: só se afirma quando o utilizador o declarou.
@@ -1986,11 +2008,11 @@ Nome do S&oacute;cio que presidiu &agrave; AG de S&oacute;cios: ${presidente ? e
 ${notas}
 ${resultadoLine}
 ${dispensaHtml}
-<p><strong>Ordem de trabalhos:</strong></p>
+<div class="ata-bloco"><p><strong>Ordem de trabalhos:</strong></p>
 <ol class="ordem">
 <li>Aprecia&ccedil;&atilde;o e vota&ccedil;&atilde;o do Relat&oacute;rio de Gest&atilde;o, das Contas e das Demonstra&ccedil;&otilde;es Financeiras do per&iacute;odo econ&oacute;mico ${c.ano};</li>
 <li>Aprecia&ccedil;&atilde;o e vota&ccedil;&atilde;o da proposta do Conselho de Ger&ecirc;ncia sobre a aplica&ccedil;&atilde;o a dar ao Resultado L&iacute;quido apurado no per&iacute;odo econ&oacute;mico ${c.ano}.</li>
-</ol>
+</ol></div>
 ${deliberacoesHtml}
 <div class="ata-fecho">
 <p>E nada mais havendo a tratar, o Presidente da AG de S&oacute;cios deu por finda a presente reuni&atilde;o. Foi redigida esta ata, a qual traduz na &iacute;ntegra as incid&ecirc;ncias ocorridas na AG de S&oacute;cios. ${fechoPresencas}</p>
