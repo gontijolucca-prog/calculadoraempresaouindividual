@@ -236,7 +236,7 @@ export function imprimirSimulacaoFiscal(): void {
         content: "${marca} · Relatório confidencial";
         position: fixed; left: 16mm; right: 16mm; bottom: 5mm;
         padding-top: 2mm; border-top: 0.3pt solid ${C.line};
-        font: 7.5pt Arial, sans-serif; color: ${C.medium}; text-align: right;
+        font: 8pt Arial, sans-serif; color: ${C.medium}; text-align: right;
       }
     `,
   });

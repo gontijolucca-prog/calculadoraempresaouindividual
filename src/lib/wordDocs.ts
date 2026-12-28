@@ -196,11 +196,15 @@ const construirEstilo = () => `
   .ftr { margin-top: 6pt; padding-top: 4pt; border-top: 0.5pt solid ${C.line}; color: ${C.blue}; font-size: 8.5pt; text-align: right; }
   .meta { color: ${C.medium}; font-size: 9pt; line-height: 1.35; }
   .chart { display: grid; gap: 1.6pt; margin: 0 0 5pt; break-inside: avoid; page-break-inside: avoid; }
-  .chart .row { display: grid; grid-template-columns: 118pt 1fr 62pt; align-items: center; gap: 5pt; font-size: 9pt; color: ${C.medium}; }
+  .chart .row { display: grid; grid-template-columns: 118pt 1fr 68pt; align-items: center; gap: 5pt; font-size: 9pt; color: ${C.medium}; }
   .chart .bar { height: 4.2pt; background: ${C.light}; }
   .chart .bar i { display: block; height: 100%; background: ${C.blue}; }
   .chart .bar i.neg { background: ${C.medium}; opacity: .55; }
   .chart .val { text-align: right; font-variant-numeric: tabular-nums; color: ${C.dark}; font-weight: 700; white-space: nowrap; }
+  /* O traço de valor vazio (7 travessões a 9pt = 63pt) não cabe nos 62pt da
+     coluna com o letter-spacing global de 1px: a coluna tem 68pt e o traço
+     sai sem espaçamento extra (63pt < 68pt), sempre dentro da mancha. */
+  .chart .val .dash { letter-spacing: 0; }
   .pgbreak { break-before: page; page-break-before: always; }
   /* Tabela larga (Alterações no Capital Próprio, 12 colunas): exceção única —
      corpo a 8 pt (mínimo legível do manual), sem letra negativa nem encolher. */

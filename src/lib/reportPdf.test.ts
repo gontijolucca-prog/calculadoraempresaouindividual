@@ -72,9 +72,6 @@ ok('C: inválido vira 0', formatarEuros(Number.NaN).includes('0'));
   eq('G: matriz de 120 linhas fica numa folha', m.paginasFinais(), 1);
 }
 
-if (fails > 0) { console.error(`\n${fails} falha(s)`); process.exit(1); }
-console.log('\nTodos os testes do PDF passaram.');
-
 // ── H: tamanho físico A4 e conteúdo acima do rodapé
 {
   const pdf = new RelatorioPdf({ titulo: 'A4 físico', cliente: 'Empresa A', nif: '501234560' });
@@ -99,3 +96,43 @@ console.log('\nTodos os testes do PDF passaram.');
   ok('I: largura A4 paisagem 297 mm', Math.abs(doc.internal.pageSize.getWidth() - 297) < 0.5);
   ok('I: altura A4 paisagem 210 mm', Math.abs(doc.internal.pageSize.getHeight() - 210) < 0.5);
 }
+
+// ── J: matriz logo a seguir a uma tabela que acaba no fundo da página não
+// deixa o cabeçalho da matriz órfão (colado ao rodapé) na página anterior.
+{
+  const pdf = new RelatorioPdf({
+    titulo: 'Tabela seguida de matriz',
+    escritorio: { nome: 'Gabinete Teste', corPrimaria: '#0677FF' },
+    multipagina: true,
+  });
+  pdf.seccao('Tabela longa');
+  pdf.tabela(Array.from({ length: 27 }, (_, i) => ({ label: `Linha ${i + 1}`, valor: `${(i + 1) * 10} €` })));
+  pdf.matriz(['Cliente', 'JAN', 'FEV', 'MAR'], [['Cliente 1', 'OK', 'N/A', '-']]);
+  pdf.nota('Fim.');
+  const anyp = pdf as unknown as { doc: { internal: { pages: string[][] } } };
+  const p1 = anyp.doc.internal.pages[1].join('\n');
+  const p2 = anyp.doc.internal.pages[2].join('\n');
+  ok('J: cabeçalho da matriz não sai no fundo da página 1', !p1.includes('JAN'));
+  ok('J: cabeçalho da matriz sai no topo da página 2', p2.includes('JAN') && p2.includes('Cliente 1'));
+  eq('J: tabela + matriz ocupa 2 páginas', pdf.numeroPaginas, 2);
+}
+
+// ── K: as linhas de um parágrafo nunca enchem a mancha a 100% da largura
+// medida pelo jsPDF (a tabela Helvetica dele é arredondada e o texto real sai
+// até ~1,1% mais largo; sem folga, a linha passava a margem direita).
+{
+  const p = new RelatorioPdf({ titulo: 'Paragrafo', escritorio: { nome: 'Gabinete Teste', corPrimaria: '#0677FF' } });
+  const texto = Array.from({ length: 500 }, (_, i) => 'a'.repeat(1 + (i * 7) % 9)).join(' ');
+  (p as unknown as { _paragrafo(t: string): void })._paragrafo(texto);
+  const doc = (p as unknown as { doc: { internal: { pages: string[][] }; getTextWidth(t: string): number } }).doc;
+  const stream = doc.internal.pages[1].join('\n');
+  const larguras: number[] = [];
+  for (const m of stream.matchAll(/\(([^)]*)\) Tj/g)) larguras.push(doc.getTextWidth(m[1]));
+  ok('K: parágrafo com várias linhas', larguras.length >= 3);
+  const maxW = Math.max(...larguras);
+  const util = 210 - 18 * 2;
+  ok(`K: maior linha medida ${maxW.toFixed(1)}mm <= ${(util * 0.986).toFixed(1)}mm (folga p/ o erro do jsPDF)`, maxW <= util * 0.986);
+}
+
+if (fails > 0) { console.error(`\n${fails} falha(s)`); process.exit(1); }
+console.log('\nTodos os testes do PDF passaram.');

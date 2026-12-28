@@ -349,6 +349,21 @@ function collectCss(clone: HTMLElement): string {
   return css;
 }
 
+/**
+ * O Paged.js 0.4.3 traz um parser CSS que não entende a sintaxe "range" das
+ * Media Queries nível 4 — `@media (width >= 40rem)` (o Tailwind v4 emite-a
+ * assim em desenvolvimento). O parser devolve um prelúdio inválido, o hook
+ * `onAtMedia` faz `undefined.includes(...)` e o Paged.js rebenta a meio: o
+ * conteúdo fica dentro de `<template data-ref="pagedjs-content">` e o que se
+ * imprime é uma folha em branco. Traduz-se para a sintaxe clássica
+ * (`min-width` / `max-width`) antes de entregar o CSS ao Paged.js.
+ */
+export function normalizarMediaRange(css: string): string {
+  return css
+    .replace(/\(\s*(width|height)\s*>=\s*([^()]+?)\s*\)/g, '(min-$1: $2)')
+    .replace(/\(\s*(width|height)\s*<=\s*([^()]+?)\s*\)/g, '(max-$1: $2)');
+}
+
 /** O CSS do iframe não deve trazer @page nem @media print/screen do documento:
  *  - print: escondia a app / forçava margens 0;
  *  - screen: regras responsive (ex.: zoom 0.46 da folha em ecrãs estreitos)
@@ -358,6 +373,7 @@ function cleanDocumentCss(css: string): string {
   out = stripAtMedia(out, 'print');
   out = stripAtMedia(out, 'screen');
   out = stripAtPage(out);
+  out = normalizarMediaRange(out);
   return out;
 }
 
@@ -567,6 +583,21 @@ function runPagedIframe(fullDoc: string, onSettled?: () => void): void {
     if (done) return;
     done = true;
     try {
+      if (!doc.querySelector('.pagedjs_page')) {
+        // O Paged.js não chegou a paginar (erro no parser, script bloqueado ou
+        // teto de 20 s): nesse estado ele já tirou o conteúdo do body e
+        // guardou-o em <template data-ref="pagedjs-content"> — imprimir assim
+        // dava uma folha em branco. Repõe-se o clone no body: sai o documento
+        // sem paginação (nem rodapé do Paged.js), mas com o conteúdo todo.
+        try {
+          const tpl = doc.querySelector('template[data-ref="pagedjs-content"]') as HTMLTemplateElement | null;
+          if (tpl) {
+            doc.querySelectorAll('style[data-pagedjs-inserted-styles], style[data-pagedjs-inserted-optional-styles]').forEach(n => n.remove());
+            doc.body.innerHTML = '';
+            doc.body.appendChild(doc.importNode(tpl.content, true));
+          }
+        } catch { /* sem template: imprime o que estiver no body */ }
+      }
       // O Paged.js já desenhou as páginas (com os seus rodapés/cabeçalhos no DOM).
       // Suprimir as margin-boxes nativas do Chrome e imprimir as folhas a 100%.
       const override = doc.createElement('style');
