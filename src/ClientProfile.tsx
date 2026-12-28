@@ -163,7 +163,7 @@ export interface ContabilidadeData {
   impostoRendimento: number;          // 812 — imposto sobre o rendimento do período
   // Fluxos de Caixa
   caixaInicio: number;                // 11/12/13 no INÍCIO do período
-  // Fluxos de Caixa — método directo, derivados dos diários do SAF-T (cada
+  // Fluxos de Caixa — método direto, derivados dos diários do SAF-T (cada
   // movimento de caixa classificado pela contrapartida). Opcionais: perfis
   // antigos não os têm; o re-parse do SAF-T guardado preenche-os.
   fcRecebimentosClientes?: number;    // contrapartida 21/7x
@@ -176,6 +176,10 @@ export interface ContabilidadeData {
   fcFinanciamentosObtidos?: number;   // contrapartida 25 (entradas)
   fcPagamentosFinanciamento?: number; // contrapartida 25/26/69 (saídas)
   fcRealizacoesCapital?: number;      // contrapartida 26/51/53/54 (entradas)
+  fcSubsidiosJurosInvestimento?: number; // contrapartida 75/79/59 (subsídios e juros obtidos)
+  /** Origem dos fluxos: 'saft' = derivados automaticamente dos diários;
+   *  'manual' = introduzidos/editados no perfil (o documento deixa de afirmar SAF-T). */
+  fluxosOrigem?: 'saft' | 'manual';
   // Vendas — derivado das SalesInvoices do SAF-T
   vendasMaiorCliente?: number;        // faturação líquida anual do maior cliente
   // meta
@@ -992,6 +996,27 @@ export default function ClientProfile({
               className={inputClass} placeholder="0,00" />
           </div>
         );
+        // Rubricas de fluxos: distinguem vazio (sem dados → undefined) de zero
+        // explícito (0) e marcam a origem como manual ao editar.
+        const contRowFluxo = (label: string, key: keyof ContabilidadeData) => {
+          const v = cont[key];
+          const shown = typeof v === 'number' && Number.isFinite(v) ? String(v) : '';
+          return (
+            <div>
+              <label className={labelClass}>{label}</label>
+              <input type="number" inputMode="decimal" value={shown}
+                onChange={e => {
+                  const raw = e.target.value.trim();
+                  const n = raw === '' ? undefined : Number(raw);
+                  setCont({
+                    [key]: n !== undefined && Number.isFinite(n) ? n : undefined,
+                    fluxosOrigem: 'manual',
+                  } as Partial<ContabilidadeData>);
+                }}
+                className={inputClass} placeholder="—" />
+            </div>
+          );
+        };
         return (
           <div className="space-y-7">
             <div>
@@ -1152,21 +1177,22 @@ export default function ClientProfile({
                 {contRow('Caixa e depósitos (início)', 'caixaInicio')}
               </div>
 
-              <p className="text-[11px] font-[800] uppercase tracking-[0.5px] text-slate-400 mb-2">Fluxos de Caixa (método directo)</p>
+              <p className="text-[11px] font-[800] uppercase tracking-[0.5px] text-slate-400 mb-2">Fluxos de Caixa (método direto)</p>
               <p className="text-[12px] text-slate-500 font-[500] mb-3 leading-relaxed">
-                Derivados automaticamente dos diários do SAF-T (cada movimento de caixa classificado pela contrapartida); editáveis à mão. Usados na Demonstração de Fluxos de Caixa.
+                Derivados automaticamente dos diários do SAF-T (cada movimento de caixa classificado pela contrapartida); editáveis à mão — ao editar, o documento passa a indicar origem manual. Deixa em branco as rubricas sem dados (saem como —) e usa 0 para zeros reais. Usados na Demonstração de Fluxos de Caixa.
               </p>
               <div className="grid grid-cols-2 gap-x-4 gap-y-4">
-                {contRow('Recebimentos de clientes', 'fcRecebimentosClientes')}
-                {contRow('Pagamentos a fornecedores', 'fcPagamentosFornecedores')}
-                {contRow('Pagamentos ao pessoal', 'fcPagamentosPessoal')}
-                {contRow('Imposto s/ rendimento (pago)', 'fcImpostoRendimento')}
-                {contRow('Outros operacionais (líquido)', 'fcOutrosOperacionais')}
-                {contRow('Pagamentos de investimento', 'fcPagamentosInvestimento')}
-                {contRow('Recebimentos de investimento', 'fcRecebimentosInvestimento')}
-                {contRow('Financiamentos obtidos', 'fcFinanciamentosObtidos')}
-                {contRow('Pagamentos de financiamento', 'fcPagamentosFinanciamento')}
-                {contRow('Realizações de capital', 'fcRealizacoesCapital')}
+                {contRowFluxo('Recebimentos de clientes', 'fcRecebimentosClientes')}
+                {contRowFluxo('Pagamentos a fornecedores', 'fcPagamentosFornecedores')}
+                {contRowFluxo('Pagamentos ao pessoal', 'fcPagamentosPessoal')}
+                {contRowFluxo('Imposto s/ rendimento (pago)', 'fcImpostoRendimento')}
+                {contRowFluxo('Outros operacionais (líquido)', 'fcOutrosOperacionais')}
+                {contRowFluxo('Pagamentos de investimento', 'fcPagamentosInvestimento')}
+                {contRowFluxo('Recebimentos de investimento', 'fcRecebimentosInvestimento')}
+                {contRowFluxo('Subsídios ao investimento / juros e rendimentos', 'fcSubsidiosJurosInvestimento')}
+                {contRowFluxo('Financiamentos obtidos', 'fcFinanciamentosObtidos')}
+                {contRowFluxo('Pagamentos de financiamento', 'fcPagamentosFinanciamento')}
+                {contRowFluxo('Realizações de capital', 'fcRealizacoesCapital')}
               </div>
             </div>
           </div>

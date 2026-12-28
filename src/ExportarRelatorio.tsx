@@ -165,7 +165,7 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
   const emp = empresas.find(e => e.id === empresaId) ?? null;
 
   // Re-deriva dados NOVOS do SAF-T guardado (fluxos de caixa pelo método
-  // directo + saldos de abertura) em empresas importadas antes desta
+  // direto + saldos de abertura) em empresas importadas antes desta
   // funcionalidade existir — uma única vez por empresa (saftReprocessadoEm).
   // Só acrescenta campos ausentes; valores já editados à mão ficam intactos.
   useEffect(() => {
@@ -771,15 +771,29 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
                     {downloadingPrevisão ? 'A gerar…' : 'Descarregar PDF'}
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={pkg ? handlePrintPkg : handlePrintWord}
-                    disabled={!podeExportar || !emp || printingPkg}
-                    className="shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-[10px] text-[12.5px] font-[800] text-white bg-[var(--accent)] hover:bg-[var(--accent-strong)] active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed transition-all shadow-[0_2px_10px_-4px_rgba(6,119,255,0.6)]"
-                  >
-                    {printingPkg ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />}
-                    {printingPkg ? 'A preparar…' : 'Imprimir / PDF'}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {!pkg && (
+                      <button
+                        type="button"
+                        onClick={handleDownloadWord}
+                        disabled={!podeExportar || !emp || printingPkg}
+                        className="shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-[10px] text-[12.5px] font-[800] text-[var(--accent)] bg-white border border-[var(--accent)]/30 hover:bg-[var(--accent)]/[0.04] active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed transition-all"
+                        title="Descarregar o documento editável em Word (.doc)"
+                      >
+                        <FileDown className="w-4 h-4" />
+                        Word (.doc)
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={pkg ? handlePrintPkg : handlePrintWord}
+                      disabled={!podeExportar || !emp || printingPkg}
+                      className="shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-[10px] text-[12.5px] font-[800] text-white bg-[var(--accent)] hover:bg-[var(--accent-strong)] active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed transition-all shadow-[0_2px_10px_-4px_rgba(6,119,255,0.6)]"
+                    >
+                      {printingPkg ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />}
+                      {printingPkg ? 'A preparar…' : 'Imprimir / PDF'}
+                    </button>
+                  </div>
                 )}
               </div>
 

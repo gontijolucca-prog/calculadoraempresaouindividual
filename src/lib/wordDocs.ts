@@ -37,6 +37,17 @@ function val(n: number | null | undefined): string {
 /** Traço para campo por preencher (mantém a linha visível no documento). */
 const DASH = '<span class="dash">&#8212;&#8212;&#8212;&#8212;&#8212;&#8212;&#8212;</span>';
 
+/** Traço único para "sem dados" nos Fluxos de Caixa (zero ≠ sem dados). */
+const TRAZO = '<span class="dash">&#8212;</span>';
+
+/** Valor dos Fluxos de Caixa: 0 explícito → 0,00; negativo entre parêntesis;
+ *  ausente → traço único (nunca célula em branco). */
+function valFluxo(n: number | null | undefined): string {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return TRAZO;
+  if (n === 0) return '0,00';
+  return n < 0 ? `(${fmt(-n)})` : fmt(n);
+}
+
 /** Sublinhado pontilhado curto para placeholders inline (….…). */
 const FILL = '<span class="fill">&#8230;&#8230;&#8230;&#8230;&#8230;&#8230;&#8230;</span>';
 
@@ -219,7 +230,7 @@ const construirEstilo = () => `
 let C: PaletaPdf = BASE;
 let COR_ATUAL: string = C.blue;
 function wordShell(title: string, body: string): string {
-  return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+  return `<html lang="pt-PT" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
 <head>
 <meta charset="utf-8">
 <meta name="ProgId" content="Word.Document">
@@ -268,6 +279,19 @@ function rodape(c: Ctx): string {
 
 function assinaturas(): string {
   return `<div class="sigs"><div class="c"><div class="line">(Ger&ecirc;ncia)</div></div><div class="c"><div class="line">(Contabilista Certificado)</div></div></div>`;
+}
+
+/** Assinaturas dos Fluxos de Caixa: espaço real para assinar (≥18 mm) e
+ *  nomes/cédula quando existem na ficha; sem eles mantém os rótulos. */
+function assinaturasFluxos(c: Ctx): string {
+  const gerente = c.emp.profile?.societaria?.gerenteNome?.trim();
+  const cc = c.contabilista?.trim();
+  const cedula = c.cedula?.trim();
+  const gerLabel = gerente ? `${esc(gerente)}<br>(Ger&ecirc;ncia)` : '(Ger&ecirc;ncia)';
+  const ccLabel = cc
+    ? `${esc(cc)}${cedula ? ` &middot; C&eacute;dula ${esc(cedula)}` : ''}<br>(Contabilista Certificado)`
+    : '(Contabilista Certificado)';
+  return `<div class="sigs"><div class="c" style="padding-top:54pt"><div class="line">${gerLabel}</div></div><div class="c" style="padding-top:54pt"><div class="line">${ccLabel}</div></div></div>`;
 }
 
 // ─── Builders ─────────────────────────────────────────────────────────────────
@@ -335,69 +359,151 @@ ${rodape(c)}`;
 export function buildFluxosCaixa(emp: EmpresaRecord, office: OfficeSettings): string {
   const c = ctx(emp, office);
   const k = c.cont;
-  // Fluxos pelo método directo, derivados dos diários do SAF-T (classificação
-  // por contrapartida dos movimentos de caixa). Convenção: saídas em negativo.
-  const receb    = cv(k, 'fcRecebimentosClientes');
-  const pagForn  = cv(k, 'fcPagamentosFornecedores');
-  const pagPess  = cv(k, 'fcPagamentosPessoal');
-  const imposto  = cv(k, 'fcImpostoRendimento');     // positivo = pago
-  const outrosOp = cv(k, 'fcOutrosOperacionais');    // líquido (positivo = recebido)
-  const pagInv   = cv(k, 'fcPagamentosInvestimento');
-  const recInv   = cv(k, 'fcRecebimentosInvestimento');
-  const finObt   = cv(k, 'fcFinanciamentosObtidos');
-  const pagFin   = cv(k, 'fcPagamentosFinanciamento');
-  const realCap  = cv(k, 'fcRealizacoesCapital');
-  const temFluxos = [receb, pagForn, pagPess, imposto, outrosOp, pagInv, recInv, finObt, pagFin, realCap].some(v => v != null);
-  const z = (v: number | null) => v ?? 0;
-  const caixaOper = temFluxos ? z(receb) - z(pagForn) - z(pagPess) : null;
-  const totalOp   = caixaOper != null ? caixaOper - z(imposto) + z(outrosOp) : null;
-  const totalInv  = temFluxos ? z(recInv) - z(pagInv) : null;
-  const totalFin  = temFluxos ? z(finObt) + z(realCap) - z(pagFin) : null;
-  // Linha de atividade: valor quando existe, traço quando não (mantém a linha).
+  // Fluxos pelo método direto. Convenção: saídas em negativo.
+  // Três estados distintos: desconhecido (null → —), zero explícito (0 → 0,00)
+  // e valor não nulo. O SAF-T grava sempre as 10 chaves (zeros incluídos).
+  const num = (key: keyof ContabilidadeData): number | null => {
+    const v = k[key];
+    return typeof v === 'number' && Number.isFinite(v) ? v : null;
+  };
+  const receb    = num('fcRecebimentosClientes');
+  const pagForn  = num('fcPagamentosFornecedores');
+  const pagPess  = num('fcPagamentosPessoal');
+  const imposto  = num('fcImpostoRendimento');     // positivo = pago
+  const outrosOp = num('fcOutrosOperacionais');    // líquido (positivo = recebido)
+  const pagInv   = num('fcPagamentosInvestimento');
+  const recInv   = num('fcRecebimentosInvestimento');
+  const subJuros = num('fcSubsidiosJurosInvestimento');
+  const finObt   = num('fcFinanciamentosObtidos');
+  const pagFin   = num('fcPagamentosFinanciamento');
+  const realCap  = num('fcRealizacoesCapital');
+  const faltam = FC_KEYS.filter((key) => num(key) === null);
+  const nFc = FC_KEYS.length - faltam.length;
+  const completo = faltam.length === 0;
+  const temFluxos = nFc > 0 || subJuros != null;
+  const neg = (v: number | null) => (v == null ? null : -v);
+  const soma = (...vals: (number | null)[]): number | null => {
+    if (vals.some((v) => v == null)) return null;
+    return (vals as number[]).reduce((s, v) => s + v, 0);
+  };
+  // "Caixa gerada pelas operações" é subtotal das rubricas operacionais
+  // disponíveis (as ausentes contam 0); o TOTAL operacional só fecha quando as
+  // cinco rubricas operacionais estão conhecidas.
+  const caixaOper = receb != null ? receb - (pagForn ?? 0) - (pagPess ?? 0) : null;
+  const totalOp = [receb, pagForn, pagPess, imposto, outrosOp].every((v) => v != null)
+    ? (caixaOper as number) - (imposto as number) + (outrosOp as number)
+    : null;
+  // Subsídios/juros: campo opcional. Em dados legados completos (10 chaves)
+  // sem este campo, conta 0 no total; em dados parciais sem o campo, o total
+  // de investimento fica em aberto (—) para não somar uma ausência.
+  const subNoTotal = subJuros != null ? subJuros : (completo ? 0 : null);
+  const totalInv = soma(recInv, neg(pagInv), subNoTotal);
+  const totalFin = soma(finObt, realCap, neg(pagFin));
+  const somaAtiv = soma(totalOp, totalInv, totalFin);
+  const caixaFim = num('caixaDepositos');
+  const caixaIni = num('caixaInicio');
+  const saldoDiff = caixaFim != null && caixaIni != null ? caixaFim - caixaIni : null;
+  let variacao: number | null;
+  let notaReconc = '';
+  if (somaAtiv != null) {
+    // Mapa completo: a variação sai das atividades e é reconciliada com os saldos.
+    variacao = somaAtiv;
+    if (saldoDiff != null && Math.abs(somaAtiv - saldoDiff) >= 0.005) {
+      notaReconc = `Nota de reconciliação: a variação apurada pelas atividades (${valFluxo(somaAtiv)}) não bate certo com a diferença de saldos da caixa (${valFluxo(saldoDiff)}) &mdash; há movimentos por explicar nos dados.`;
+    }
+  } else if (!temFluxos) {
+    // Sem fluxos não há mapa de atividades: a variação só pode vir dos saldos.
+    variacao = saldoDiff;
+  } else if (saldoDiff != null && Math.abs(saldoDiff) < 0.005) {
+    // Fluxos parciais mas saldos iguais: a variação verificada é 0,00.
+    variacao = 0;
+  } else {
+    variacao = null;
+    if (saldoDiff != null) {
+      notaReconc = `Fluxos incompletos: os saldos da caixa variaram ${valFluxo(saldoDiff)} (de ${valFluxo(caixaIni)} para ${valFluxo(caixaFim)}), valor não reconciliável com os fluxos disponíveis.`;
+    }
+  }
+  // Linha de atividade: valor, 0,00 ou traço único — nunca célula vazia.
   const r = (label: string, v: number | null = null, ind = true) =>
-    `<tr><td class="${ind ? 'ind' : ''}">${label}</td><td class="num"></td><td class="num">${v != null ? val(v) : (temFluxos ? '' : DASH)}</td></tr>`;
+    `<tr><td class="${ind ? 'ind' : ''}">${label}</td><td class="num"></td><td class="num">${v == null ? TRAZO : valFluxo(v)}</td></tr>`;
   // Linha com valor (ou traço se desconhecido) — totais e caixa início/fim/variação.
   const rv = (label: string, v: number | null, tot = false) =>
-    `<tr class="${tot ? 'tot' : ''}"><td>${label}</td><td class="num"></td><td class="num">${v != null ? val(v) : DASH}</td></tr>`;
+    `<tr class="${tot ? 'tot' : ''}"><td>${label}</td><td class="num"></td><td class="num">${v == null ? TRAZO : valFluxo(v)}</td></tr>`;
   const sec = (label: string) => `<tr class="tot"><td colspan="3" class="sec">${label}</td></tr>`;
-  const caixaFim = cv(c.cont, 'caixaDepositos');
-  const caixaIni = cv(c.cont, 'caixaInicio');
-  const variacao = caixaFim != null && caixaIni != null ? caixaFim - caixaIni
-                 : (totalOp != null ? totalOp + z(totalInv) + z(totalFin) : null);
+  // Mini-gráfico: sem dados → barra vazia + traço; zero conhecido → 0,00 e
+  // barra 0%; só valores não nulos ganham largura mínima visível.
+  const maxBarra = Math.max(1, ...[totalOp, totalInv, totalFin].map((v) => (v == null ? 0 : Math.abs(v))));
+  const barrasFluxos = [
+    { label: 'Atividades operacionais', valor: totalOp },
+    { label: 'Atividades de investimento', valor: totalInv },
+    { label: 'Atividades de financiamento', valor: totalFin },
+  ].map((row) => {
+    const v = row.valor;
+    const w = v == null || v === 0 ? 0 : Math.max(1.5, Math.round((Math.abs(v) / maxBarra) * 100));
+    const txt = v == null ? TRAZO : valFluxo(v);
+    return `<div class="row"><span>${row.label}</span><span class="bar"><i class="${v != null && v < 0 ? 'neg' : ''}" style="width:${w}%"></i></span><span class="val">${txt}</span></div>`;
+  }).join('');
+  const ROTULO: Record<string, string> = {
+    fcRecebimentosClientes: 'Recebimentos de clientes',
+    fcPagamentosFornecedores: 'Pagamentos a fornecedores',
+    fcPagamentosPessoal: 'Pagamentos ao pessoal',
+    fcImpostoRendimento: 'Pagamento/recebimento do imposto sobre o rendimento',
+    fcOutrosOperacionais: 'Outros recebimentos/pagamentos',
+    fcPagamentosInvestimento: 'Pagamentos de investimento',
+    fcRecebimentosInvestimento: 'Recebimentos de investimento',
+    fcFinanciamentosObtidos: 'Financiamentos obtidos',
+    fcPagamentosFinanciamento: 'Pagamentos: financiamentos, juros, dividendos',
+    fcRealizacoesCapital: 'Realizações de capital',
+  };
+  const rotulo = (key: keyof ContabilidadeData) => ROTULO[String(key)] ?? String(key);
+  const avisoParcial = temFluxos && faltam.length > 0
+    ? `<div class="aviso-parcial" style="margin:0 0 7pt;padding:5pt 7pt;border:0.75pt solid ${C.dark};background:${C.light};color:${C.dark};font-size:9pt"><b>Documento parcial</b> &mdash; ${faltam.length} de ${FC_KEYS.length} rubricas de fluxos em falta, assinaladas com &mdash;: ${faltam.map(rotulo).join('; ')}. Os totais das sec&ccedil;&otilde;es com rubricas em falta ficam tamb&eacute;m com &mdash;.</div>`
+    : '';
+  const origemSaft = k.fluxosOrigem === 'saft' || (k.fluxosOrigem === undefined && k.saftImportado === true && temFluxos);
+  const notas: string[] = [];
+  if (temFluxos) {
+    notas.push(origemSaft
+      ? 'Nota: fluxos de caixa derivados automaticamente dos di&aacute;rios do SAF-T pelo m&eacute;todo direto (cada movimento de caixa classificado pela contrapartida dominante). A classifica&ccedil;&atilde;o &eacute; autom&aacute;tica e pode falhar em casos at&iacute;picos &mdash; reveja a classifica&ccedil;&atilde;o antes de entregar.'
+      : 'Nota: fluxos de caixa pelo m&eacute;todo direto, introduzidos ou editados manualmente no perfil do cliente; sem classifica&ccedil;&atilde;o autom&aacute;tica. Reveja os valores antes de entregar.');
+    if (subJuros == null) {
+      notas.push('A rubrica &laquo;Subs&iacute;dios ao investimento / juros e rendimentos&raquo; n&atilde;o tem valor registado (&mdash;).');
+    }
+  } else {
+    notas.push('Nota: n&atilde;o h&aacute; fluxos por atividade registados; a caixa no in&iacute;cio/fim do per&iacute;odo vem da contabilidade (perfil do cliente).');
+  }
+  if (notaReconc) notas.push(notaReconc);
   const body = `${cabecalho(c, `Fluxos de Caixa de 1 de janeiro de ${c.ano} a 31 de dezembro de ${c.ano}`)}
-${barras([
-  { label: 'Atividades operacionais', valor: totalOp },
-  { label: 'Atividades de investimento', valor: totalInv },
-  { label: 'Atividades de financiamento', valor: totalFin },
-])}
+${avisoParcial}
+<div class="chart">${barrasFluxos}</div>
 <table class="dr">
-<tr><th style="text-align:left;width:59%">Rubrica</th><th class="num" style="width:9%">Notas</th><th class="num" style="width:32%">${c.ano}</th></tr>
+<caption style="caption-side:top;text-align:left;font-size:8.5pt;color:${C.medium};padding:0 0 3pt">Demonstra&ccedil;&atilde;o dos Fluxos de Caixa &mdash; rubricas e valores em EUR</caption>
+<thead><tr><th scope="col" style="text-align:left;width:59%">Rubrica</th><th scope="col" class="num" style="width:9%">Notas</th><th scope="col" class="num" style="width:32%">${c.ano}</th></tr></thead>
+<tbody>
 ${sec('Fluxos de caixa das atividades operacionais')}
 ${r('Recebimentos de clientes', receb)}
-${r('Pagamentos a fornecedores', pagForn != null ? -pagForn : null)}
-${r('Pagamentos ao pessoal', pagPess != null ? -pagPess : null)}
+${r('Pagamentos a fornecedores', neg(pagForn))}
+${r('Pagamentos ao pessoal', neg(pagPess))}
 ${r('Caixa gerada pelas opera&ccedil;&otilde;es', caixaOper)}
-${r('Pagamento/recebimento do imposto sobre o rendimento', imposto != null ? -imposto : null)}
+${r('Pagamento/recebimento do imposto sobre o rendimento', neg(imposto))}
 ${r('Outros recebimentos/pagamentos', outrosOp)}
 ${rv('Total fluxos de caixa das atividades operacionais', totalOp, true)}
 ${sec('Fluxos de caixa das atividades de investimento')}
-${r('Pagamentos respeitantes a ativos fixos tang&iacute;veis / intang&iacute;veis', pagInv != null ? -pagInv : null)}
+${r('Pagamentos respeitantes a ativos fixos tang&iacute;veis / intang&iacute;veis', neg(pagInv))}
 ${r('Recebimentos provenientes de investimentos', recInv)}
-${r('Subs&iacute;dios ao investimento / juros e rendimentos')}
+${r('Subs&iacute;dios ao investimento / juros e rendimentos', subJuros)}
 ${rv('Total fluxos de caixa das atividades de investimento', totalInv, true)}
 ${sec('Fluxos de caixa das atividades de financiamento')}
 ${r('Financiamentos obtidos', finObt)}
 ${r('Realiza&ccedil;&otilde;es de capital e cobertura de preju&iacute;zos', realCap)}
-${r('Pagamentos: financiamentos, juros, dividendos', pagFin != null ? -pagFin : null)}
+${r('Pagamentos: financiamentos, juros, dividendos', neg(pagFin))}
 ${rv('Total fluxos de caixa das atividades de financiamento', totalFin, true)}
 ${rv('Varia&ccedil;&atilde;o de caixa e seus equivalentes', variacao, true)}
 ${rv('Caixa e seus equivalentes no in&iacute;cio do per&iacute;odo', caixaIni)}
 ${rv('Caixa e seus equivalentes no fim do per&iacute;odo', caixaFim)}
+</tbody>
 </table>
-<p class="meta">${temFluxos
-    ? 'Nota: fluxos derivados automaticamente dos di&aacute;rios do SAF-T pelo m&eacute;todo directo (cada movimento de caixa classificado pela contrapartida) &mdash; reveja a classifica&ccedil;&atilde;o antes de entregar.'
-    : 'Nota: a caixa no in&iacute;cio/fim vem da contabilidade (perfil do cliente); os fluxos por atividade s&atilde;o detalhados a partir do balancete.'}</p>
-${assinaturas()}
+${notas.map((n) => `<p class="meta">${n}</p>`).join('\n')}
+${assinaturasFluxos(c)}
 ${rodape(c)}`;
   return wordShell(`Fluxos de Caixa ${c.ano}`, body);
 }
@@ -769,7 +875,7 @@ export const DOC_TYPES: DocTypeDef[] = [
   },
   {
     id: 'fluxos', label: 'Demonstração de Fluxos de Caixa',
-    descricao: 'Preenchida com os movimentos de caixa do SAF-T (método directo).',
+    descricao: 'Preenchida com os movimentos de caixa do SAF-T (método direto) ou editada no perfil.',
     fill: 'completo', precisaPrevisão: false,
     build: buildFluxosCaixa,
     filename: (e) => `Fluxos_Caixa_${slug(e.nome || '')}`,
@@ -807,13 +913,22 @@ export function hasPrevisãoData(emp: EmpresaRecord): boolean {
  * honesto. Sem isto, o badge dizia "Preenchido" mesmo com o documento a sair
  * em branco (Previsão vazio, ficha societária por preencher, etc.).
  */
-/** Campos dos fluxos de caixa (método directo) derivados dos diários do SAF-T. */
+/** Campos canónicos dos fluxos de caixa (método direto) derivados dos diários
+ *  do SAF-T. `fcSubsidiosJurosInvestimento` é adicional/opcional (campo novo):
+ *  fica de fora da contagem de completude para não invalidar perfis legados
+ *  que já tenham as 10 chaves. */
 const FC_KEYS: (keyof ContabilidadeData)[] = [
   'fcRecebimentosClientes', 'fcPagamentosFornecedores', 'fcPagamentosPessoal',
   'fcImpostoRendimento', 'fcOutrosOperacionais', 'fcPagamentosInvestimento',
   'fcRecebimentosInvestimento', 'fcFinanciamentosObtidos', 'fcPagamentosFinanciamento',
   'fcRealizacoesCapital',
 ];
+
+/** Número de contabilidade presente (inclui 0 explícito); ausente/NaN → null. */
+function cvNum(cont: Partial<ContabilidadeData>, key: keyof ContabilidadeData): number | null {
+  const v = cont[key];
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
 
 export function fillStatusFor(id: DocTypeId, emp: EmpresaRecord, office: OfficeSettings): 'completo' | 'parcial' | 'modelo' {
   const soc = emp.profile?.societaria;
@@ -827,8 +942,10 @@ export function fillStatusFor(id: DocTypeId, emp: EmpresaRecord, office: OfficeS
   const temIdent = !!((emp.nome || emp.profile?.nomeCliente) && (emp.nif || emp.profile?.nif));
   const temCC = !!(office.tipo === 'sociedade' ? (office.contabilistaResponsavel || office.nome) : office.nome);
   const previsa = hasPrevisãoData(emp);
-  const nFc = FC_KEYS.filter(kk => cv(cont, kk) !== null).length;
-  const temCaixa = cv(cont, 'caixaDepositos') !== null || cv(cont, 'caixaInicio') !== null;
+  // Fluxos: zeros explícitos contam como rubrica conhecida (o SAF-T grava as 10).
+  const nFc = FC_KEYS.filter(kk => cvNum(cont, kk) !== null).length;
+  const temFluxosOpcional = cvNum(cont, 'fcSubsidiosJurosInvestimento') !== null;
+  const temCaixa = cvNum(cont, 'caixaDepositos') !== null || cvNum(cont, 'caixaInicio') !== null;
   const temBalanco = (['ativoFixoTangivel', 'clientes', 'caixaDepositos', 'capitalRealizado', 'fornecedores', 'resultadoLiquido'] as (keyof ContabilidadeData)[])
     .some(kk => cv(cont, kk) !== null);
   switch (id) {
@@ -841,9 +958,10 @@ export function fillStatusFor(id: DocTypeId, emp: EmpresaRecord, office: OfficeS
     case 'alteracoes':
       return temCapitalCP ? 'parcial' : 'modelo';
     case 'fluxos':
-      // Derivados dos diários do SAF-T: com 3+ rubricas de fluxos o documento
-      // sai utilizável; só caixa início/fim ou poucas rubricas → parcial.
-      return nFc >= 3 ? 'completo' : (nFc > 0 || temCaixa) ? 'parcial' : 'modelo';
+      // "Preenchido" só com todas as rubricas canónicas conhecidas (zeros
+      // explícitos incluídos). Faltando alguma, o documento é parcial e di-lo.
+      return nFc === FC_KEYS.length ? 'completo'
+        : (nFc > 0 || temFluxosOpcional || temCaixa) ? 'parcial' : 'modelo';
     case 'balanco': {
       const nBal = (['ativoFixoTangivel', 'ativoIntangivel', 'investimentosFinanceiros', 'inventarios',
         'clientes', 'estadoOutrosAtivo', 'outrosAtivosCorrentes', 'caixaDepositos', 'capitalRealizado',
@@ -853,7 +971,7 @@ export function fillStatusFor(id: DocTypeId, emp: EmpresaRecord, office: OfficeS
       return nBal >= 6 ? 'completo' : nBal > 0 ? 'parcial' : 'modelo';
     }
     case 'df':
-      return previsa && temBalanco && nFc >= 3 ? 'completo' : (previsa || temBalanco) ? 'parcial' : 'modelo';
+      return previsa && temBalanco && nFc === FC_KEYS.length ? 'completo' : (previsa || temBalanco) ? 'parcial' : 'modelo';
     default:
       // Inalcançável com o union atual; protege contra um DocTypeId novo
       // adicionado sem atualizar este switch.
@@ -885,7 +1003,7 @@ export function serializeEditedDoc(doc: Document): string {
   root.querySelectorAll('[spellcheck]').forEach(el => el.removeAttribute('spellcheck'));
   const body = root.querySelector('body');
   if (body) body.classList.remove('editing');
-  return '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">'
+  return '<html lang="pt-PT" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">'
     + root.innerHTML + '</html>';
 }
 
