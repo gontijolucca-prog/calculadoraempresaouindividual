@@ -26,6 +26,8 @@ export interface TopMenuGroup {
   width?: string;
   /** Alinha o painel à direita do botão (menus junto ao bordo direito). */
   align?: 'left' | 'right';
+  /** Destaque visual (contorno tracejado na cor de acento) para ação principal. */
+  highlight?: boolean;
 }
 
 export default function TopMenus({ groups }: { groups: TopMenuGroup[] }) {
@@ -127,7 +129,9 @@ export default function TopMenus({ groups }: { groups: TopMenuGroup[] }) {
               onFocus={() => { if (temFilhos) abrir(g.id); }}
               className={cn(
                 'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-[700] transition-colors',
-                ativo ? 'bg-[#0F172A] text-white' : 'text-slate-700 hover:bg-slate-100 hover:text-[#0F172A]',
+                g.highlight
+                  ? `border-2 border-dashed border-[var(--accent)] font-[800] ${ativo ? 'bg-[#0F172A] text-white' : 'bg-[var(--accent)]/5 text-[var(--accent)] hover:bg-[var(--accent)]/10'}`
+                  : ativo ? 'bg-[#0F172A] text-white' : 'text-slate-700 hover:bg-slate-100 hover:text-[#0F172A]',
               )}
             >
               {g.label}

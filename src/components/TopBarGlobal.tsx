@@ -113,7 +113,7 @@ export default function TopBarGlobal({ title, subtitle, onGo, onOpenMenu, nav, a
               type="button"
               onClick={onClientClick}
               title="A trabalhar neste cliente — clique para trocar"
-              className="hidden sm:flex items-center gap-2 rounded-full border-2 border-dashed border-rose-500 bg-rose-50 px-3 py-1.5 text-[11.5px] font-[800] text-rose-700 hover:bg-rose-100 transition-colors max-w-[240px] shadow-[0_0_0_2px_rgba(244,63,94,0.12)]"
+              className="hidden sm:flex items-center gap-2 rounded-full border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11.5px] font-[700] text-rose-700 hover:bg-rose-100 transition-colors max-w-[240px]"
             >
               <span className="relative flex h-2 w-2 shrink-0">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-500 opacity-60" />

@@ -460,6 +460,7 @@ export function SidebarLayout({ view, setView, prevView, openLegal, onSAFTUpload
   const navGroupsTodos: TopMenuGroup[] = [
     {
       id: 'empresas', label: activeClientName ? 'Trocar de Empresa' : 'Empresas', current: active === 'empresas',
+      highlight: !!activeClientName,
       items: [], onClick: () => { onSelectMode('empresa'); setDrawerOpen(false); },
     },
     {
