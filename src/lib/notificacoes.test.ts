@@ -1,9 +1,11 @@
 // Testes de prazos/notificações. Correr: npx tsx src/lib/notificacoes.test.ts
 import {
   diasAte, diaChave, severidadeDe, prazosNotificaveis, resumoBadge, porLer,
-  proximosSaft, marcarLida, lerLidas,
+  proximosSaft, marcarLida, lerLidas, dataHoraTarefa, lembretesTarefasNotificaveis,
+  corpoNotificacao, enviarNotificacoes,
 } from './notificacoes';
 import type { AlertaGabinete, GabineteCliente, Obrigacao } from './gabinete';
+import type { Tarefa } from './gabineteTipos';
 
 let fails = 0;
 function is(label: string, got: unknown, exp: unknown) {
@@ -100,6 +102,116 @@ const clientes = [cli('c1', 'Empresa A'), cli('c2', 'Empresa B')];
 {
   marcarLida({ chave: 'obrigacao|x', tipo: 'obrigacao', id: 'x', titulo: 'T', vencimento: HOJE, dias: 0, severidade: 'hoje' }, HOJE);
   ok('E: leitura de lidas sobrevive sem localStorage', typeof lerLidas() === 'object');
+}
+
+// ── F: data+hora da tarefa (fuso local)
+const tarefa = (p: Partial<Tarefa> & Pick<Tarefa, 'id'>): Tarefa => ({
+  titulo: `Tarefa ${p.id}`, tipo: 'tarefa', estado: 'todo', prioridade: 'media',
+  origem: 'manual', createdAt: 1, updatedAt: 1, ...p,
+});
+const hoje10 = new Date(2026, 2, 10, 10, 0, 0).getTime();
+const hoje12 = HOJE; // 12:00
+{
+  is('F: sem data → null', dataHoraTarefa({}), null);
+  is('F: data sem hora → início do dia local', dataHoraTarefa({ dataVencimento: new Date(2026, 2, 10, 15, 30).getTime() }), new Date(2026, 2, 10).getTime());
+  is('F: data + hora → momento exato', dataHoraTarefa({ dataVencimento: new Date(2026, 2, 10).getTime(), horaVencimento: '09:30' }), new Date(2026, 2, 10, 9, 30).getTime());
+  is('F: hora inválida → início do dia', dataHoraTarefa({ dataVencimento: new Date(2026, 2, 10).getTime(), horaVencimento: '99:99' }), new Date(2026, 2, 10).getTime());
+}
+
+// ── G: lembretes de tarefas com hora já vencidos e não feitos
+{
+  const tarefas: Tarefa[] = [
+    tarefa({ id: 'devida', dataVencimento: new Date(2026, 2, 10).getTime(), horaVencimento: '10:00', clienteNome: 'Empresa A', tipo: 'lembrete' }),
+    tarefa({ id: 'agora', dataVencimento: new Date(2026, 2, 10).getTime(), horaVencimento: '12:00' }),
+    tarefa({ id: 'futura', dataVencimento: new Date(2026, 2, 10).getTime(), horaVencimento: '12:01' }),
+    tarefa({ id: 'feita', dataVencimento: new Date(2026, 2, 10).getTime(), horaVencimento: '10:00', estado: 'done' }),
+    tarefa({ id: 'ontem', dataVencimento: new Date(2026, 2, 9).getTime(), horaVencimento: '10:00' }),
+    tarefa({ id: 'semhora', dataVencimento: new Date(2026, 2, 10).getTime() }),
+    tarefa({ id: 'horainvalida', dataVencimento: new Date(2026, 2, 10).getTime(), horaVencimento: '25:00' }),
+    tarefa({ id: 'apagada', dataVencimento: new Date(2026, 2, 10).getTime(), horaVencimento: '10:00', deletedAt: 5 }),
+    tarefa({ id: 'arquivada', dataVencimento: new Date(2026, 2, 10).getTime(), horaVencimento: '10:00', arquivada: true }),
+    tarefa({ id: 'espelho', dataVencimento: new Date(2026, 2, 10).getTime(), horaVencimento: '10:00', origem: 'obrigacao_auto', tipo: 'obrigacao' }),
+  ];
+  const lem = lembretesTarefasNotificaveis(tarefas, HOJE);
+  is('G: só os vencidos e abertos', lem.map((p) => p.id).join(','), 'ontem,devida,agora');
+  is('G: tipo tarefa', lem.every((p) => p.tipo === 'tarefa'), true);
+  is('G: devida mantém a hora', lem.find((p) => p.id === 'devida')?.hora, '10:00');
+  is('G: devida hoje às 10h é "hoje"', lem.find((p) => p.id === 'devida')?.severidade, 'hoje');
+  is('G: a de ontem é atrasada', lem.find((p) => p.id === 'ontem')?.severidade, 'atrasado');
+  is('G: cliente preenchido', lem.find((p) => p.id === 'devida')?.cliente, 'Empresa A');
+  is('G: vencimento exato (10:00)', lem.find((p) => p.id === 'devida')?.vencimento, hoje10);
+  ok('G: chave inclui data+hora', lem.find((p) => p.id === 'devida')?.chave === 'tarefa|devida|2026-03-10T10:00');
+  // um minuto antes do meio-dia ainda não está vencida
+  const antes = lembretesTarefasNotificaveis(tarefas, HOJE - 60000);
+  ok('G: às 11:59 a das 12:00 ainda não avisa', !antes.some((p) => p.id === 'agora'));
+  ok('G: às 11:59 a das 10:00 já avisa', antes.some((p) => p.id === 'devida'));
+  // sem hora → não entra (comportamento de hoje)
+  ok('G: tarefa sem hora não gera lembrete', !lem.some((p) => p.id === 'semhora'));
+  ok('G: espelho de obrigação não duplica', !lem.some((p) => p.id === 'espelho'));
+}
+
+// ── H: não duplica no mesmo dia; muda a hora → lembrete novo
+{
+  const t = tarefa({ id: 'x', dataVencimento: new Date(2026, 2, 10).getTime(), horaVencimento: '10:00' });
+  const lem = lembretesTarefasNotificaveis([t], HOJE);
+  ok('H: sem lidas → 1 por ler', porLer(lem, {}, HOJE).length === 1);
+  const chave = lem[0].chave;
+  ok('H: lida hoje → 0', porLer(lem, { [chave]: diaChave(HOJE) }, HOJE).length === 0);
+  ok('H: lida ontem → 1', porLer(lem, { [chave]: '2026-03-09' }, HOJE).length === 1);
+  const outraHora = lembretesTarefasNotificaveis([{ ...t, horaVencimento: '11:30' }], HOJE);
+  ok('H: chave muda com a hora', outraHora[0].chave !== chave && outraHora[0].chave === 'tarefa|x|2026-03-10T11:30');
+  ok('H: corpo com hora', corpoNotificacao(lem[0]) === 'Tarefa para hoje às 10:00');
+  const ontem = lembretesTarefasNotificaveis([tarefa({ id: 'y', dataVencimento: new Date(2026, 2, 9).getTime(), horaVencimento: '08:00' })], HOJE);
+  ok('H: corpo de atrasada', corpoNotificacao(ontem[0]).startsWith('Tarefa em atraso às 08:00'));
+}
+
+// ── I: enviarNotificacoes com lembretes dispara à hora e não repete no mesmo dia
+{
+  const g = globalThis as unknown as Record<string, unknown>;
+  const store = new Map<string, string>();
+  const fakeLs = {
+    getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+    setItem: (k: string, v: string) => void store.set(k, String(v)),
+    removeItem: (k: string) => void store.delete(k),
+    key: (i: number) => [...store.keys()][i] ?? null,
+    get length() { return store.size; },
+  };
+  const enviadas: { titulo: string; body?: string; tag?: string }[] = [];
+  class FakeNotification {
+    static permission = 'granted';
+    static requestPermission = async () => 'granted';
+    constructor(public titulo: string, opts?: { body?: string; tag?: string }) { enviadas.push({ titulo, ...opts }); }
+  }
+  const lsAntigo = g.localStorage;
+  const notifAntiga = g.Notification;
+  const winAntigo = g.window;
+  try {
+    g.localStorage = fakeLs;
+    g.Notification = FakeNotification;
+    g.window = { Notification: FakeNotification };
+
+    const tarefas = [
+      tarefa({ id: 'reuniao', titulo: 'Reunião com cliente', dataVencimento: new Date(2026, 2, 10).getTime(), horaVencimento: '10:00' }),
+    ];
+    const antes = lembretesTarefasNotificaveis(tarefas, new Date(2026, 2, 10, 9, 59).getTime());
+    is('I: 09:59 ainda não há lembrete', antes.length, 0);
+    is('I: desligado não envia', enviarNotificacoes([], HOJE, antes), 0);
+
+    const lem = lembretesTarefasNotificaveis(tarefas, HOJE);
+    is('I: 10:00 já há lembrete', lem.length, 1);
+    // ligar notificações (mesma chave usada por setNotificacoesAtivas)
+    fakeLs.setItem('estudo360:notif:ativas', '1');
+    is('I: primeira chamada envia 1', enviarNotificacoes([], HOJE, lem), 1);
+    is('I: notificação com tag da chave', enviadas[0]?.tag, 'tarefa|reuniao|2026-03-10T10:00');
+    is('I: corpo com a hora', enviadas[0]?.body, 'Tarefa para hoje às 10:00');
+    is('I: mesma chamada outra vez não duplica', enviarNotificacoes([], HOJE, lem), 0);
+    is('I: um minuto depois (mesmo dia) não duplica', enviarNotificacoes([], HOJE + 60000, lembretesTarefasNotificaveis(tarefas, HOJE + 60000)), 0);
+    is('I: total enviado ficou em 1', enviadas.length, 1);
+  } finally {
+    if (lsAntigo === undefined) delete g.localStorage; else g.localStorage = lsAntigo;
+    if (notifAntiga === undefined) delete g.Notification; else g.Notification = notifAntiga;
+    if (winAntigo === undefined) delete g.window; else g.window = winAntigo;
+  }
 }
 
 if (fails > 0) { console.error(`\n${fails} falha(s)`); process.exit(1); }

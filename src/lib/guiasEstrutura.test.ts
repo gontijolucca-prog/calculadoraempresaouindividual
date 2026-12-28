@@ -7,7 +7,7 @@ import { GUIAS, type ViewKey } from './guias';
 const VISTAS: ViewKey[] = [
   'empresas', 'profile', 'tax', 'vehicle', 'ticket', 'selfss', 'diagnostico', 'imoveis', 'imt',
   'salario', 'irs', 'previsa', 'legal', 'office-settings', 'historico', 'exportar', 'hub',
-  'gabinete', 'gab-visao-geral', 'gab-equipa', 'gab-agenda', 'gab-tarefas', 'gab-obrigacoes',
+  'gabinete', 'gab-equipa', 'gab-agenda',
   'gab-cofre', 'aquisicao', 'custos', 'proposta', 'gab-dashboard', 'gab-mapa-controlo',
   'gab-mapa-rh', 'gab-lixeira',
 ];

@@ -153,6 +153,8 @@ export interface Tarefa {
   responsavelId?: string;
   responsavelNome?: string;
   dataVencimento?: number; // ms
+  /** Hora do lembrete no formato HH:MM (24h); opcional. */
+  horaVencimento?: string;
   dataConclusao?: number;
   recorrencia?: 'unica' | 'mensal' | 'trimestral' | 'anual';
   origem: 'manual' | 'obrigacao_auto';

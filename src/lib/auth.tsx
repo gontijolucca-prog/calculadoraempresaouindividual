@@ -20,6 +20,7 @@ import { auth, db } from './firebase';
 import { collection, addDoc } from 'firebase/firestore';
 import { setActiveGabineteId } from './gabinetes';
 import { registarEventoAuthD1 } from './authEventos';
+import { chavesParaLimparNoLogout } from './logoutStorage';
 import {
   alterarPasswordTecnica,
   claimsTecnicas,
@@ -190,23 +191,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try { const { setCofrePassphrase } = await import('./cofreCrypto'); setCofrePassphrase(null); } catch {}
     try { const { clearGabineteMemoryCache } = await import('./gabinetes'); clearGabineteMemoryCache(); } catch {}
     try {
-      // Limpa caches locais por prefixo — evita leak entre contas no mesmo browser
-      const prefixes = [
-        'estudo360:v1:gabinete:',
-        'estudo360:v1:empresas',
-        'estudo360:v1:currentEmpresaId',
-        'estudo360:v1:syncOutbox',
-        'estudo360:v1:auditQueue',
-        'estudo360:v1:officeSettings',
-        'estudo360:v1:honorariosConfig',
-        'recofa_pricing',
-      ];
-      const toRemove: string[] = [];
+      // Limpa caches locais por prefixo — evita leak entre contas no mesmo
+      // browser. As definições do escritório (logo, cor, honorários) ficam:
+      // são do gabinete, não da sessão (ver logoutStorage.ts).
+      const chaves: string[] = [];
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && prefixes.some(p => k.startsWith(p))) toRemove.push(k);
+        if (k) chaves.push(k);
       }
-      toRemove.forEach(k => localStorage.removeItem(k));
+      chavesParaLimparNoLogout(chaves).forEach(k => localStorage.removeItem(k));
       // Limpa Auth + cache persistente do Firestore entre contas.
       try {
         const dbs = await indexedDB.databases?.().catch(() => []);

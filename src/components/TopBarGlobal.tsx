@@ -119,7 +119,7 @@ export default function TopBarGlobal({ title, subtitle, onGo, onOpenMenu, nav, a
               <span className="truncate">A trabalhar em {activeClientName}</span>
             </button>
           )}
-          <NotificacoesBell clientes={clientes} obrigacoes={obrigacoesVisiveis} alertas={alertas} onGo={onGo} />
+          <NotificacoesBell clientes={clientes} obrigacoes={obrigacoesVisiveis} alertas={alertas} tarefas={tarefas} onGo={onGo} />
           {user && (
             <button
               type="button"

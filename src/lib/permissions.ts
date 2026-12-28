@@ -4,6 +4,7 @@
  * sem role conta como contabilista; dono é sempre admin).
  */
 import type { GabineteRole, GabineteRoleBase } from './gabinetes';
+import { tabGabineteVisivel } from './gabineteTabs';
 
 export type PermissionAction =
   | 'editar-operacional' // tarefas, ocorrências, documentos, contactos, alertas
@@ -105,7 +106,10 @@ export function deriveRole(meta: RoleSource | null | undefined, uid: string | nu
  */
 export function tabsGabinete(role: GabineteRole | null | undefined): string[] | null {
   if (!role) return [];
-  const tabs = ['visao-geral', 'mapa-geral', 'dashboard', 'mapa-controlo', 'mapa-rh', 'tarefas', 'agenda', 'obrigacoes'];
+  // A lista completa vive aqui; as abas em TABS_GABINETE_OCULTAS
+  // (gabineteTabs.ts) deixam de aparecer sem alterar permissões.
+  const tabs = ['visao-geral', 'mapa-geral', 'dashboard', 'mapa-controlo', 'mapa-rh', 'tarefas', 'agenda', 'obrigacoes']
+    .filter(tabGabineteVisivel);
   if (can(role, 'ver-cofre')) tabs.push('cofre');
   if (can(role, 'gerir-equipa') || can(role, 'gerir-acessos')) tabs.push('equipa');
   if (can(role, 'restaurar')) tabs.push('lixeira');

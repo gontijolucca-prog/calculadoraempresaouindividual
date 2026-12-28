@@ -13,6 +13,7 @@ import { listClientesCache, listTarefasCache, listObrigacoesCache, listCofreCach
 import { filtrarPeloRegisto, refsDoRegisto } from '../lib/mapaClientes';
 import { can, type PermissionAction } from '../lib/permissions';
 import type { GabineteRole } from '../lib/gabinetes';
+import { TAB_GABINETE_FALLBACK, tabGabineteVisivel } from '../lib/gabineteTabs';
 
 export type ResultadoTipo = 'empresa' | 'cliente' | 'tarefa' | 'obrigacao' | 'cofre' | 'ecra';
 
@@ -99,15 +100,14 @@ const ECRAS: Array<{ id: string; titulo: string; detalhe: string }> = [
   { id: 'legal', titulo: 'Base Legal', detalhe: 'Referências fiscais' },
 ];
 
+// Abas ocultas (gabineteTabs.ts) não entram na paleta; além disso o índice
+// volta a filtrar por `tabGabineteVisivel` para uma única fonte de verdade.
 const TABS_GABINETE: Array<{ id: string; titulo: string; detalhe: string; perm?: PermissionAction }> = [
-  { id: 'visao-geral', titulo: 'Visão geral', detalhe: 'Ficha 360 do cliente' },
   { id: 'mapa-geral', titulo: 'Mapa Geral', detalhe: 'Tabela mensal Fiscal · Contabilidade · RH' },
   { id: 'dashboard', titulo: 'Mapa Fiscal', detalhe: 'Janeiro a dezembro' },
   { id: 'mapa-controlo', titulo: 'Mapa de contabilidade', detalhe: '7 fases por cliente' },
   { id: 'mapa-rh', titulo: 'Mapa RH', detalhe: 'Salários, IRS, DMR' },
-  { id: 'tarefas', titulo: 'Tarefas', detalhe: 'Kanban do gabinete' },
-  { id: 'agenda', titulo: 'Agenda', detalhe: 'Prazos e compromissos' },
-  { id: 'obrigacoes', titulo: 'Obrigações', detalhe: 'Lista e estados' },
+  { id: 'agenda', titulo: 'Agenda', detalhe: 'Tarefas, lembretes, obrigações e alertas' },
   { id: 'cofre', titulo: 'Cofre', detalhe: 'Credenciais por cliente', perm: 'ver-cofre' },
   { id: 'equipa', titulo: 'Equipa', detalhe: 'Colaboradores e cargos', perm: 'gerir-equipa' },
   { id: 'lixeira', titulo: 'Lixeira', detalhe: 'Registos apagados' },
@@ -140,7 +140,7 @@ export function construirIndice(
       tipo: 'cliente',
       titulo: c.nome || 'Cliente sem nome',
       detalhe: c.nif || 'sem NIF',
-      acao: () => onAbrirGabinete('visao-geral'),
+      acao: () => onAbrirGabinete(TAB_GABINETE_FALLBACK),
     });
   }
 
@@ -151,7 +151,8 @@ export function construirIndice(
       tipo: 'tarefa',
       titulo: t.titulo || 'Tarefa',
       detalhe: [t.clienteNome, t.estado].filter(Boolean).join(' · '),
-      acao: () => onAbrirGabinete('tarefas'),
+      // As tarefas vivem na Agenda.
+      acao: () => onAbrirGabinete('agenda'),
     });
   }
 
@@ -162,7 +163,7 @@ export function construirIndice(
       tipo: 'obrigacao',
       titulo: o.titulo || 'Obrigação',
       detalhe: [o.clienteNome, o.estado].filter(Boolean).join(' · '),
-      acao: () => onAbrirGabinete('obrigacoes'),
+      acao: () => onAbrirGabinete(TAB_GABINETE_FALLBACK),
     });
   }
 
@@ -179,6 +180,7 @@ export function construirIndice(
   }
 
   for (const tab of TABS_GABINETE) {
+    if (!tabGabineteVisivel(tab.id)) continue;
     if (tab.perm && !can(role, tab.perm)) continue;
     out.push({
       id: `tab:${tab.id}`,

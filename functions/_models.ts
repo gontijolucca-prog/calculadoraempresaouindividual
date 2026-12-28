@@ -28,6 +28,14 @@ export const GO_MODELS: string[] = [
   'mimo-v2.5',
 ];
 
+// Criador de propostas (/api/proposta-ia) — OpenCode Go.
+// Principal: DeepSeek V4.1 Flash; fallback: Muse Ember 1.1.
+// Lista própria para não alterar o comportamento de /api/chat nem /api/deck.
+export const PROPOSTA_MODELS: string[] = [
+  'deepseek-v4.1-flash',
+  'muse-ember-1.1',
+];
+
 export const OPENROUTER_FALLBACK_MODELS: string[] = [
   'meta-llama/llama-3.3-70b-instruct:free',
   'openai/gpt-oss-120b:free',
