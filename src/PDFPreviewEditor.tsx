@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { motion } from 'motion/react';
 import { X, Download } from 'lucide-react';
 import type { ClientProfile } from './ClientProfile';
@@ -8,9 +8,9 @@ import {
 } from './lib/pt2026';
 import { compararEnquadramentos } from './lib/fiscal';
 import { calcViatura } from './lib/viaturas';
-import { ajustarFolhasParaA4, reporZoomFolhas } from './lib/printFit';
 import { PDF_COLORS as PALETA_BASE, paletaPdf, type PaletaPdf } from './lib/pdfTheme';
 import { nomeMarcaDocumento } from './lib/marcaDocumento';
+import { printFixedSheets } from './lib/printPaged';
 
 // Paleta mutável, sincronizada com a cor do escritório a cada render
 // (mesmo padrão de Proposta/Minuta) — sem isto o relatório saía sempre azul.
@@ -217,84 +217,34 @@ function sincronizarPaleta(office?: OfficeSettings) {
 /** Devolve a paleta (verde vencedor / slate alternativa) para um regime. */
 const regimePalette = (isWinner: boolean) => (isWinner ? GREEN : SLATE);
 
+/**
+ * Imprime o relatório de Simulação Fiscal num iframe isolado (printFixedSheets):
+ * sem zoom da pré-visualização, sem modal/overlay nem contentores com scroll.
+ * Cada `.pdf-page` sai como uma folha A4 com o cabeçalho e a numeração próprios;
+ * o rodapé fixo do relatório repete-se em todas as páginas físicas.
+ * Usado pelo botão do editor e pelo modal «Exportar Pacote do Cliente».
+ */
+export function imprimirSimulacaoFiscal(): void {
+  const root = document.getElementById('pdf-editor-root');
+  if (!root) return;
+  const marca = (root.getAttribute('data-print-brand') || '')
+    .replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n]+/g, ' ').trim();
+  printFixedSheets(root, {
+    title: marca ? `Simulação Fiscal — ${marca}` : 'Simulação Fiscal',
+    extraCss: `
+      #pdf-editor-root::after {
+        content: "${marca} · Relatório confidencial";
+        position: fixed; left: 16mm; right: 16mm; bottom: 5mm;
+        padding-top: 2mm; border-top: 0.3pt solid ${C.line};
+        font: 7.5pt Arial, sans-serif; color: ${C.medium}; text-align: right;
+      }
+    `,
+  });
+}
+
 export default function PDFPreviewEditor({ profile, taxState, vehicleState, ticketState, ssState, onClose, embedded = false, office }: Props) {
   sincronizarPaleta(office);
   const brand = brandFromOffice(office);
-
-  useEffect(() => {
-    const style = document.createElement('style');
-    style.id = 'pdf-print-css';
-    style.textContent = `
-      @media print {
-        body { visibility: hidden; }
-        #pdf-editor-root { visibility: visible; position: absolute; top: 0; left: 0; width: 100%; background: white; overflow: visible; z-index: 99999; }
-        #pdf-editor-root * { visibility: visible; }
-        #pdf-editor-root, #pdf-editor-root * {
-          color: ${C.dark} !important;
-          border-color: ${C.line} !important;
-          background-color: transparent !important;
-          background-image: none !important;
-        }
-        #pdf-editor-root .pdf-page {
-          background: ${C.white} !important;
-          border-top: 2.5pt solid ${C.blue} !important;
-        }
-        #pdf-editor-root [contenteditable] { color: ${C.dark} !important; }
-        .no-print { display: none !important; }
-        /* O wrapper de scroll com padding/overflow gera páginas em branco na
-           impressão — neutralizá-lo para o conteúdo fluir como folhas A4 limpas. */
-        .pdf-pages-scroll { padding: 0 !important; margin: 0 !important; overflow: visible !important; flex: none !important; display: block !important; }
-        .pdf-page { box-shadow: none !important; margin: 0 !important; page-break-after: always; break-after: page; zoom: 1 !important; overflow: hidden; }
-        .pdf-page:last-child { page-break-after: avoid; break-after: avoid; }
-        /* Não partir cartões/linhas a meio entre páginas físicas. */
-        .pdf-card, .pdf-norow { break-inside: avoid; page-break-inside: avoid; }
-        * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; color-adjust: exact !important; }
-        [contenteditable] { outline: none !important; }
-        /* Rodapé fixo: o Chrome repete-o em todas as páginas físicas. */
-        #pdf-editor-root::after {
-          content: attr(data-print-brand) " · Relatório confidencial";
-          position: fixed; left: 16mm; right: 16mm; bottom: 5mm;
-          padding-top: 2mm; border-top: 0.3pt solid ${C.line};
-          font: 7.5pt Arial, sans-serif; color: ${C.medium}; text-align: right;
-        }
-        @page { size: A4 portrait; margin: 0; }
-      }
-      /* Em ecrãs estreitos a página A4 (210mm) é mais larga que o ecrã;
-         reduz com CSS zoom para mostrar a folha completa. O utilizador
-         pode ampliar manualmente com pinça. Impressão fica intacta. */
-      @media screen and (max-width: 820px) {
-        #pdf-editor-root .pdf-page { zoom: 0.46; }
-      }
-      @media screen and (max-width: 480px) {
-        #pdf-editor-root .pdf-page { zoom: 0.42; }
-      }
-      @media screen and (max-width: 380px) {
-        #pdf-editor-root .pdf-page { zoom: 0.38; }
-      }
-    `;
-    document.head.appendChild(style);
-    return () => document.getElementById('pdf-print-css')?.remove();
-  }, []);
-
-  // Antes de imprimir, garante que cada folha lógica cabe numa A4 física.
-  // O Chrome cortava conteúdo para uma 4.ª página sem cabeçalho nem número.
-  useEffect(() => {
-    const a4px = (297 * 96) / 25.4;
-    const anteriores = new Map<HTMLElement, string>();
-    const antes = () => {
-      document.querySelectorAll<HTMLElement>('#pdf-editor-root .pdf-page').forEach((pg) => {
-        anteriores.set(pg, pg.style.getPropertyValue('zoom'));
-      });
-      ajustarFolhasParaA4(document.querySelector('#pdf-editor-root') || document, a4px);
-    };
-    const depois = () => {
-      reporZoomFolhas(document.querySelector('#pdf-editor-root') || document, anteriores);
-      anteriores.clear();
-    };
-    window.addEventListener('beforeprint', antes);
-    window.addEventListener('afterprint', depois);
-    return () => { window.removeEventListener('beforeprint', antes); window.removeEventListener('afterprint', depois); };
-  }, []);
 
   // ─── Financial computations ───────────────────────────────────────────────
   const today = new Date();
@@ -408,7 +358,7 @@ export default function PDFPreviewEditor({ profile, taxState, vehicleState, tick
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
               <button
-                onClick={() => window.print()}
+                onClick={imprimirSimulacaoFiscal}
                 style={{ background: 'var(--accent)', color: 'white', border: 'none', padding: '8px 18px', borderRadius: 8, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}
               >
                 <Download size={15} /> Transferir PDF

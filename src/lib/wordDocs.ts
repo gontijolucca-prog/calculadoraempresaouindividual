@@ -155,54 +155,59 @@ function drLinhas(p: PreviSaState) {
 // ─── Embrulho Word-HTML ───────────────────────────────────────────────────────
 
 const construirEstilo = () => `
-  @page { size: 21cm 29.7cm; margin: 1.8cm 1.4cm; }
+  /* A4 com as margens do preset P2 (relatório e contas): 22 / 25 / 22 / 22 mm.
+     Este @page serve o .doc Word e o ecrã; na impressão HTML o Paged.js assume
+     o @page (margens + rodapé «Página X de Y» em todas as páginas). */
+  @page { size: 21cm 29.7cm; margin: 2.2cm 2.2cm 2.5cm 2.2cm; mso-page-orientation: portrait; }
   * { box-sizing: border-box; }
   html { background: ${C.white}; }
-  body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 9.6pt; color: ${C.dark}; margin: 0; background: ${C.white}; }
+  body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 10.5pt; line-height: 1.4; color: ${C.dark}; margin: 0; background: ${C.white}; }
   .hdr { display: table; width: 100%; margin-bottom: 4pt; }
-  .hdr .l { display: table-cell; text-align: left; font-weight: bold; color: ${C.dark}; font-size: 10pt; letter-spacing: .2pt; }
-  .hdr .r { display: table-cell; text-align: right; font-weight: normal; color: ${C.medium}; font-size: 7.2pt; letter-spacing: .5pt; }
-  .office-meta { color: ${C.medium}; font-size: 7.5pt; margin: 0 0 5pt; }
-  .doc-control { display: flex; justify-content: space-between; gap: 8pt; margin: 0 0 7pt; padding: 3pt 5pt; background: ${C.light}; border: 0.5pt solid ${C.line}; color: ${C.medium}; font-size: 7.2pt; }
+  .hdr .l { display: table-cell; text-align: left; font-weight: bold; color: ${C.dark}; font-size: 11pt; letter-spacing: .2pt; }
+  .hdr .r { display: table-cell; text-align: right; font-weight: normal; color: ${C.medium}; font-size: 8.5pt; letter-spacing: .5pt; }
+  .office-meta { color: ${C.medium}; font-size: 8.5pt; margin: 0 0 6pt; }
+  .doc-control { display: flex; justify-content: space-between; gap: 8pt; margin: 0 0 8pt; padding: 3.5pt 6pt; background: ${C.light}; border: 0.5pt solid ${C.line}; color: ${C.medium}; font-size: 8.5pt; break-inside: avoid; page-break-inside: avoid; }
   .doc-control b { color: ${C.dark}; }
-  h1.title { font-family: Georgia, 'Times New Roman', serif; font-weight: 700; color: ${C.dark}; font-size: 17pt; line-height: 1.15; margin: 4pt 0 3pt; padding-bottom: 5pt; border-bottom: 0.8pt solid ${C.blue}; page-break-after: avoid; }
-  .em-euros { text-align: right; color: ${C.blue}; font-size: 8pt; font-weight: bold; margin: 2pt 0 8pt; }
-  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5pt; margin: 0 0 8pt; }
+  h1.title { font-family: Georgia, 'Times New Roman', serif; font-weight: 700; color: ${C.dark}; font-size: 18pt; line-height: 1.15; margin: 4pt 0 3pt; padding-bottom: 5pt; border-bottom: 0.8pt solid ${C.blue}; break-after: avoid; page-break-after: avoid; break-inside: avoid; }
+  .em-euros { text-align: right; color: ${C.blue}; font-size: 9pt; font-weight: bold; margin: 2pt 0 8pt; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5pt; margin: 0 0 9pt; break-inside: avoid; page-break-inside: avoid; }
   .kpi { border-top: 1pt solid ${C.blue}; padding: 5pt 2pt 4pt; }
-  .kpi small { display: block; color: ${C.medium}; font-size: 7pt; text-transform: uppercase; letter-spacing: .4pt; }
-  .kpi strong { display: block; font-family: Georgia, 'Times New Roman', serif; color: ${C.dark}; font-size: 13pt; margin-top: 2pt; }
-  table { border-collapse: collapse; width: 100%; max-width: 100%; page-break-inside: auto; }
+  .kpi small { display: block; color: ${C.medium}; font-size: 8pt; text-transform: uppercase; letter-spacing: .4pt; }
+  .kpi strong { display: block; font-family: Georgia, 'Times New Roman', serif; color: ${C.dark}; font-size: 14pt; margin-top: 2pt; }
+  table { border-collapse: collapse; width: 100%; max-width: 100%; break-inside: auto; page-break-inside: auto; }
   table.dr { table-layout: fixed; }
-  table.dr td, table.dr th { padding: 2.5pt 4pt; font-size: 9.5pt; border-bottom: 0.5pt solid ${C.line}; overflow-wrap: break-word; word-break: break-word; }
-  table.dr th { color: ${C.dark}; background: ${C.white}; border-bottom: 0.8pt solid ${C.dark}; font-size: 7.4pt; text-transform: uppercase; letter-spacing: .4pt; }
+  table.dr td, table.dr th { padding: 3pt 4pt; font-size: 10pt; line-height: 1.3; border-bottom: 0.5pt solid ${C.line}; overflow-wrap: break-word; word-break: normal; }
+  table.dr th { color: ${C.dark}; background: ${C.white}; border-bottom: 0.8pt solid ${C.dark}; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .4pt; }
   thead { display: table-header-group; }
-  tr { page-break-inside: avoid; }
+  tfoot { display: table-footer-group; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .tot td { font-weight: bold; border-top: 0.9pt solid ${C.dark}; }
-  .sec { font-weight: bold; text-align: left; color: ${C.dark}; background: ${C.white}; border-top: 0.6pt solid ${C.line}; text-transform: uppercase; font-size: 8pt; letter-spacing: .5pt; }
+  .sec { font-weight: bold; text-align: left; color: ${C.dark}; background: ${C.white}; border-top: 0.6pt solid ${C.line}; text-transform: uppercase; font-size: 9pt; letter-spacing: .5pt; }
   .ind { padding-left: 10pt !important; }
   .dash { color: ${C.medium}; letter-spacing: 1px; }
   .fill { color: ${C.medium}; letter-spacing: 1px; }
-  p { line-height: 1.5; margin: 6pt 0; text-align: justify; orphans: 2; widows: 2; }
-  ul { margin: 4pt 0; page-break-inside: avoid; }
-  li { margin: 3pt 0; line-height: 1.45; }
-  .sigs { display: table; width: 100%; margin-top: 22pt; page-break-inside: avoid; }
-  .sigs .c { display: table-cell; width: 50%; text-align: center; font-size: 9.5pt; padding-top: 24pt; }
+  p { line-height: 1.45; margin: 6pt 0; text-align: justify; orphans: 3; widows: 3; }
+  ul { margin: 4pt 0; break-inside: avoid; page-break-inside: avoid; }
+  li { margin: 3pt 0; line-height: 1.4; break-inside: avoid; page-break-inside: avoid; }
+  .sigs { display: table; width: 100%; margin-top: 22pt; break-inside: avoid; page-break-inside: avoid; }
+  .sigs .c { display: table-cell; width: 50%; text-align: center; font-size: 10pt; padding-top: 24pt; }
   .sigs .line { border-top: 0.75pt solid ${C.medium}; margin: 0 18pt; padding-top: 3pt; }
-  .ftr { margin-top: 6pt; padding-top: 4pt; border-top: 0.5pt solid ${C.line}; color: ${C.blue}; font-size: 8pt; text-align: right; }
-  .meta { color: ${C.medium}; font-size: 9pt; }
-  .chart { display: grid; gap: 1.6pt; margin: 0 0 5pt; }
-  .chart .row { display: grid; grid-template-columns: 118pt 1fr 62pt; align-items: center; gap: 5pt; font-size: 8.2pt; color: ${C.medium}; }
+  .ftr { margin-top: 6pt; padding-top: 4pt; border-top: 0.5pt solid ${C.line}; color: ${C.blue}; font-size: 8.5pt; text-align: right; }
+  .meta { color: ${C.medium}; font-size: 9pt; line-height: 1.35; }
+  .chart { display: grid; gap: 1.6pt; margin: 0 0 5pt; break-inside: avoid; page-break-inside: avoid; }
+  .chart .row { display: grid; grid-template-columns: 118pt 1fr 62pt; align-items: center; gap: 5pt; font-size: 9pt; color: ${C.medium}; }
   .chart .bar { height: 4.2pt; background: ${C.light}; }
   .chart .bar i { display: block; height: 100%; background: ${C.blue}; }
   .chart .bar i.neg { background: ${C.medium}; opacity: .55; }
   .chart .val { text-align: right; font-variant-numeric: tabular-nums; color: ${C.dark}; font-weight: 700; white-space: nowrap; }
-  .pgbreak { page-break-before: always; }
-  /* Tabela larga (Alterações no Capital Próprio): compacta para caber em A4. */
-  table.compact td, table.compact th { padding: 2.5pt 2.8pt; font-size: 7.2pt; }
-  table.compact .num { white-space: normal; }
+  .pgbreak { break-before: page; page-break-before: always; }
+  /* Tabela larga (Alterações no Capital Próprio, 12 colunas): exceção única —
+     corpo a 8 pt (mínimo legível do manual), sem letra negativa nem encolher. */
+  table.compact td, table.compact th { padding: 2.5pt 2.4pt; font-size: 8pt; line-height: 1.25; }
+  table.compact .num { white-space: normal; word-break: normal; overflow-wrap: anywhere; }
   table.compact .dash { letter-spacing: 0; }
-  table.compact th { font-size: 6.4pt; letter-spacing: 0; word-break: normal; overflow-wrap: normal; }
+  table.compact th { font-size: 7.2pt; letter-spacing: 0; word-break: normal; overflow-wrap: normal; }
   /* Ecrã: pré-visualização fluida à largura do painel (nunca corta na horizontal).
      A paginação/medidas A4 reais vêm do @page na impressão e no Word. */
   @media screen {
