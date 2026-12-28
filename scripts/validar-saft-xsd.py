@@ -38,7 +38,8 @@ def main() -> int:
                 falhas += 1
                 print(f"✗ {xml.name}: {len(errors)} erro(s) contra o XSD oficial")
                 for e in errors[:10]:
-                    print(f"  linha {e.line}: {e.reason}")
+                    linha = next((p.line for p in (e.path or []) if hasattr(p, "line")), "?")
+                    print(f"  linha {linha}: {e.reason}")
             else:
                 print(f"✓ {xml.name}: válido contra o XSD oficial ({xsd.name})")
         except Exception as exc:  # noqa: BLE001

@@ -63,7 +63,7 @@ const FAQS: [string, string][] = [
   ['O cofre guarda as passwords em claro?', 'Não. As credenciais são cifradas no browser com a sua passphrase (PBKDF2 + AES-GCM) antes de saírem do computador.'],
   ['Posso levar o gabinete comigo?', 'Sim. Exporta um ficheiro único com clientes, fichas, obrigações, tarefas, contactos, documentos e cofre, e restaura noutro computador.'],
   ['A IA vê os nomes dos meus clientes?', 'Não. O assistente trabalha sem os nomes dos clientes: só sabe quantos são.'],
-  ['O SAF-T é validado antes de sair?', 'Sim. O ficheiro é validado contra o XSD oficial 1.04_01 antes de ser exportado.'],
+  ['O SAF-T é validado antes de sair?', 'Sim. O ficheiro é validado antes de sair, segundo as regras do esquema SAF-T (PT) 1.04_01. Nos testes também é verificado contra o XSD oficial.'],
 ];
 
 function useReveal() {
@@ -226,7 +226,7 @@ function ScreenContab() {
           ))}
           <div className="lp-chip-row">
             <span className="lp-mini-chip">
-              <CircleCheck size={11} /> XSD oficial
+              <CircleCheck size={11} /> SAF-T (PT) 1.04_01
             </span>
             <span className="lp-mini-chip">
               <CircleCheck size={11} /> Validador AT
@@ -801,7 +801,7 @@ export default function LandingPage({ onEnter, onCreateAccount }: Props) {
             </div>
             <div className="lp-float lp-float-b">
               <CircleCheck size={15} />
-              <span>SAF-T (PT) 1.04_01 · validado no XSD oficial</span>
+              <span>SAF-T (PT) 1.04_01 · validado antes de exportar</span>
             </div>
           </div>
         </div>
@@ -1142,7 +1142,7 @@ export default function LandingPage({ onEnter, onCreateAccount }: Props) {
             ['26', 'documentos', 'prontos a assinar, com a marca do escritório'],
             ['11', 'simuladores', 'fiscais e de gestão, com base legal'],
             ['1', 'folha A4', 'por documento — sem meias páginas'],
-            ['1.04_01', 'SAF-T (PT)', 'validado no XSD oficial antes de exportar'],
+            ['1.04_01', 'SAF-T (PT)', 'validado antes de exportar, segundo o esquema'],
           ].map(([n, l, s], i) => (
             <div className="lp-stat" key={l} data-reveal style={delay(i * 80)}>
               <b>{n}</b>
