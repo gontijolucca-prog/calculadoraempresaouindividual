@@ -14,17 +14,18 @@ import { ToastHost } from './components/ToastHost';
 import { GlobalTips } from './components/GlobalTips';
 const LegalInfo = lazy(() => import('./LegalInfo'));
 const ClientProfile = lazy(() => import('./ClientProfile'));
-import PropostaView from './PropostaView';
-const CustosDiferidosSimulator = lazy(() => import('./CustosDiferidosSimulator'));
-import PropostaEditor from './PropostaEditor';
 import type { DeckDoc } from './lib/deck/types';
 import type { DeckCliente } from './lib/deck/build';
 import LandingPage from './LandingPage';
 import AuthView from './AuthView';
-import EmpresasList from './EmpresasList';
-import ClientHub from './ClientHub';
-import ExportarRelatorio from './ExportarRelatorio';
-import ContabilidadeView from './ContabilidadeView';
+// Vistas pesadas em chunks próprios (já vivem dentro do Suspense do conteúdo).
+const PropostaView = lazy(() => import('./PropostaView'));
+const PropostaEditor = lazy(() => import('./PropostaEditor'));
+const CustosDiferidosSimulator = lazy(() => import('./CustosDiferidosSimulator'));
+const EmpresasList = lazy(() => import('./EmpresasList'));
+const ClientHub = lazy(() => import('./ClientHub'));
+const ExportarRelatorio = lazy(() => import('./ExportarRelatorio'));
+const ContabilidadeView = lazy(() => import('./ContabilidadeView'));
 import type { AppMode } from './ModeSelector';
 import {
   getCurrentEmpresaId,
