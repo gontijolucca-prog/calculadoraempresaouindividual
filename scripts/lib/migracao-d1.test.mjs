@@ -120,6 +120,7 @@ function documentosFixture() {
     }),
     doc('updates/n1', { text: S('Nota de reunião'), atualizado: B(false), aprovado: B(false), createdAt: I(1710000060000), autor: S('marcador:abc') }),
     doc('pricing/geral', { honorarios: I(100), atualizadoEm: I(1710000070000) }),
+    doc('config/geral', { contabilidadeLda: I(120), ivaDeclaracaoMensal: I(30) }),
     doc('auth_events/ev1', { uid: S('uid_dono'), email: S(EMAIL_TESTE), type: S('login'), at: I(1710000080000), verified: B(true), app: S('web') }),
     doc('audit_events/au1', { uid: S('uid_dono'), email: S(EMAIL_TESTE), type: S('login'), detail: S('ok'), empresaId: S('emp1'), ts: I(1710000090000), payload: M({ a: I(1) }) }),
     doc('erros/e1', { msg: S('Erro teste'), stack: S('stack'), url: S('https://estudo360.pt'), ua: S('ua'), build: S('abc'), createdAt: I(1710000100000), resolvido: B(false) }),
@@ -203,7 +204,7 @@ describe('construirPlano', () => {
     assert.equal(plano.contagens.audit_events, 1);
     assert.equal(plano.contagens.erros, 1);
     assert.equal(plano.contagens.migracoes, 1);
-    assert.equal(plano.contagens.pricing_legado, 1);
+    assert.equal(plano.contagens.pricing_legado, 2); // pricing/{id} + config/{id} (honorários legados)
   });
 
   it('regista ignorados e desconhecidas sem os importar', () => {
@@ -218,6 +219,7 @@ describe('construirPlano', () => {
       pendingMemberships: 1,
     });
     assert.deepEqual(plano.desconhecidas, { colecaoDesconhecida: 1 });
+    assert.deepEqual(plano.tabelas.pricing_legado.map((r) => r.id).sort(), ['config_geral', 'geral']);
     const totalExplicado = plano.totalLinhas
       + Object.values(plano.ignorados).reduce((s, n) => s + n, 0)
       + Object.values(plano.desconhecidas).reduce((s, n) => s + n, 0);
@@ -409,6 +411,39 @@ describe('schema + upsert SQL', () => {
     const r2 = db.prepare(sqlUpsert('gab_docs', 1)).run(...paramsDaLinha('gab_docs', maisNovo));
     assert.equal(Number(r2.changes), 1, 'linha mais recente atualiza');
     assert.equal(JSON.parse(db.prepare("SELECT data FROM gab_docs WHERE id = 'c1'").get().data).nome, 'novo');
+    db.close();
+  });
+
+  it('change_log condicional (changes() > 0) só regista quando o upsert/delete alterou', (t) => {
+    if (!sqlDisponivel) { t.skip('node:sqlite indisponível'); return; }
+    const db = new DatabaseSync(':memory:');
+    db.exec(fs.readFileSync(new URL('../../migrations/0001_init.sql', import.meta.url), 'utf8'));
+    const upsertSql = sqlUpsert('gab_docs', 1);
+    const inserirLog = (op, ts) => Number(db.prepare(`INSERT INTO change_log (gabinete_id, col, doc_id, op, updated_at) SELECT ?, ?, ?, '${op}', ? WHERE changes() > 0`).run('g', 'tarefas', 'x', ts).changes);
+    const linha = { gabinete_id: 'g', col: 'tarefas', id: 'x', data: '{"a":1}', updated_at: 100, updated_by: 'u' };
+    // 1.ª: insere → changes=1 → log entra
+    assert.equal(Number(db.prepare(upsertSql).run(...paramsDaLinha('gab_docs', linha)).changes), 1);
+    assert.equal(inserirLog('set', 100), 1);
+    // igual → changes=0 → log não entra
+    assert.equal(Number(db.prepare(upsertSql).run(...paramsDaLinha('gab_docs', linha)).changes), 0);
+    assert.equal(inserirLog('set', 100), 0);
+    // antiquada → changes=0 → log não entra
+    assert.equal(Number(db.prepare(upsertSql).run(...paramsDaLinha('gab_docs', { ...linha, data: '{"a":9}', updated_at: 50 })).changes), 0);
+    assert.equal(inserirLog('set', 50), 0);
+    // mais recente → changes=1 → log entra
+    assert.equal(Number(db.prepare(upsertSql).run(...paramsDaLinha('gab_docs', { ...linha, data: '{"a":2}', updated_at: 200 })).changes), 1);
+    assert.equal(inserirLog('set', 200), 1);
+    // delete existente → changes=1 → log entra; repetido → changes=0 → não entra
+    const del = 'DELETE FROM gab_docs WHERE gabinete_id = ? AND col = ? AND id = ?';
+    assert.equal(Number(db.prepare(del).run('g', 'tarefas', 'x').changes), 1);
+    assert.equal(inserirLog('delete', 300), 1);
+    db.prepare(upsertSql).run(...paramsDaLinha('gab_docs', { ...linha, updated_at: 400 }));
+    db.prepare(del).run('g', 'tarefas', 'x');
+    assert.equal(inserirLog('delete', 500), 1);
+    assert.equal(Number(db.prepare(del).run('g', 'tarefas', 'x').changes), 0);
+    assert.equal(inserirLog('delete', 600), 0);
+    const logs = db.prepare('SELECT op, seq FROM change_log ORDER BY seq').all();
+    assert.deepEqual(logs.map((l) => l.op), ['set', 'set', 'delete', 'delete']);
     db.close();
   });
 

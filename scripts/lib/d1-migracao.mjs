@@ -510,8 +510,10 @@ export function construirPlano(payload) {
           });
           break;
         case 'pricing':
+        case 'config':
+          // `config/{doc}` é a tabela de honorários legada (1 doc em 24/12/2026); vai para pricing_legado.
           push('pricing_legado', {
-            id: docId,
+            id: raiz === 'config' ? `config_${docId}` : docId,
             data: jsonEstavel(data),
             updated_at: data.updatedAt != null ? numeroOuMs(data.updatedAt) : (data.atualizadoEm != null ? numeroOuMs(data.atualizadoEm) : null),
           });
