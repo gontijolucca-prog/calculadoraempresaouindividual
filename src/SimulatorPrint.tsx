@@ -2,12 +2,13 @@ import React, { createContext, useContext } from 'react';
 import { Download } from 'lucide-react';
 import { detailSimulacao, type SimView } from './lib/simSummary';
 import { destaquesSalario, escolherDestaques, resultSimulacao } from './lib/simResults';
+import { construirRelatorioImt } from './lib/imtPdf';
 import { getMissingFields } from './lib/simRequired';
 import { formatarPercentagem as pct } from './lib/formatos';
 import { rotuloAtividadePrincipal, rotuloRegimeContabilidade, rotuloTipoEntidade } from './lib/rotulosDocumento';
 import { calcViatura } from './lib/viaturas';
 import { compararModos, ETIQUETA_MODO, MODOS, type FinanciamentoInput } from './lib/viaturasFinanciamento';
-import { calcIMT, type TipoImovel, type Localizacao } from './lib/imt';
+import { calcIMT } from './lib/imt';
 import type { ClientProfile } from './ClientProfile';
 import type { OfficeSettings } from './lib/officeSettings';
 import type { PreviSaState } from './previSaState';
@@ -42,14 +43,15 @@ const PRINT_TITLES: Record<SimView, string> = {
   custos: 'Custos Diferidos',
 };
 
-const PRINT_METHOD: Record<SimView, string> = {
+// O IMT tem relatório dedicado (imtPdf): o «como se calcula» é a memória de
+// cálculo do caso (imtResumo.metodo), nunca uma frase fixa.
+const PRINT_METHOD: Record<Exclude<SimView, 'imt'>, string> = {
   tax: 'ENI em simplificado (coeficiente do art. 31.º conforme a atividade) com TSU de 21,4% vs. sociedade com IRC de 15% até €50.000 (PME) e 19% no excedente, TSU de 23,75% + 11% e derramas. Vence o regime com maior líquido anual.',
   vehicle: 'IVA dedutível conforme a categoria e o regime da aquisição; Tributação Autónoma pela taxa do combustível e escalão de valor; limites de depreciação fiscal por tipo de viatura.',
   ticket: 'Subsídio de refeição isento até €10,46/dia em cartão (€6,15 em numerário); 60% do encargo dedutível em IRC (art. 43.º do CIRC).',
   selfss: 'Base de incidência de 70% nos serviços e 20% nos bens, taxa de 21,4%, com mínimo e teto indexados ao IAS; isenção total no 1.º ano de atividade (art. 164.º).',
   diagnostico: 'Cinco pilares pontuados de 0 a 5 a partir dos rácios do balanço: autonomia (≥40%), endividamento (≤50%), liquidez (≥1,5), margem (≥15%), concentração de clientes e dependência financeira.',
   imoveis: 'Comparativo arrendamento/comodato vs. entrada em espécie: IMT + Imposto do Selo (0,8%) + escritura na entrada, renda anual estimada de 4% e depreciação fiscal de 2% ao ano.',
-  imt: 'Tabelas de IMT por tipo de imóvel e localização, mais Imposto do Selo de 0,8%; benefício IMT Jovem na primeira habitação quando aplicável.',
   salario: 'Tabelas de retenção na fonte de IRS de 2026 por estado civil, dependentes e região, com ou sem duodécimos; Segurança Social de 11% e subsídio de alimentação dentro dos limites.',
   irs: 'Taxas progressivas do CIRS sobre o rendimento englobado, com deduções por dependentes e despesas, benefício do IRS Jovem e devolução municipal até 5%.',
   previsa: 'Da Q07 (apuramento) à Q09 (matéria coletável) e Q10 (liquidação) do Modelo 22: IRC de 15% até €50.000 (PME) e 19% no excedente, tributações autónomas e pagamentos por conta.',
@@ -142,16 +144,8 @@ function extraResults(view: SimView, state: unknown, profile: ClientProfile): { 
         { label: 'Depreciação fiscal anual', valor: eur(num(s.valorImovel) * 0.02) },
       ];
     }
-    if (view === 'imt' && num(s.valor) > 0) {
-      const r = calcIMT(num(s.valor), (s.tipo || 'hpp') as TipoImovel, (s.localizacao || 'continente') as Localizacao, !!s.primeiraHabitacao, num(s.idadeComprador));
-      return [
-        { label: 'IMT', valor: eur(r.imt) },
-        { label: 'Imposto de Selo', valor: eur(r.impostoSelo) },
-        { label: 'Total de impostos', valor: eur(r.total) },
-        { label: 'Taxa aplicada', valor: pct(r.taxaAplicada) },
-        { label: 'Benefício IMT Jovem', valor: r.isentoJovem ? (r.isento ? 'Isenção total' : 'Redução parcial') : 'Não aplicável' },
-      ];
-    }
+    // IMT não passa por aqui: tem relatório dedicado (imtPdf) e fonte única
+    // (imtResumo) — results/histórico já vêm de resultSimulacao('imt').
   } catch {
     return [];
   }
@@ -162,20 +156,6 @@ function rowsHtml(rows: { label: string; valor: string }[]): string {
   if (!rows.length) return '<p class="empty">Não foram introduzidos dados suficientes para apresentar valores calculados.</p>';
   return `<div class="rows">${rows.map((row) => `<div class="row"><span>${esc(row.label)}</span><strong>${esc(row.valor)}</strong></div>`).join('')}</div>`;
 }
-
-// Textos próprios do relatório IMT (P1.5): um único aviso legal coerente,
-// rodapé curto + caixa de pressupostos e limitações sem repetir a mesma frase.
-const IMT_RODAPE = 'Estimativa indicativa — não substitui o Contabilista Certificado.';
-const IMT_PRESSUPOSTOS =
-  'Pressupostos e limitações: base de cálculo = valor de aquisição indicado (o simulador não verifica o VPT nem outros ónus); '
-  + 'comprador residente em Portugal; um comprador. O relatório cobre apenas IMT e Imposto do Selo: não inclui honorários, '
-  + 'escritura, registo predial, comissão imobiliária nem IMI. Tabelas de 2026 (OE 2026 / Ofício Circulado n.º 40129/2026), '
-  + 'CIMT arts. 17.º e 11.º-A (DL n.º 48-A/2024). IMT Jovem: o simulador só testa a idade (18 a 35 anos), o tipo HPP e a '
-  + '1.ª habitação; o benefício depende de mais condições legais (não ser dependente, não ter tido habitação própria nos 3 anos '
-  + 'anteriores, residência fiscal, prazos de 6 meses/6 anos). Limites não modelados: não residentes (taxa única de 7,5%), '
-  + 'compropriedade (benefício só na quota do jovem) e VPT superior ao preço. '
-  + 'Os resultados são estimativas dependentes dos pressupostos assumidos e dos dados introduzidos e não constituem proposta, '
-  + 'garantia de resultado nem aconselhamento fiscal ou jurídico; não substituem o Contabilista Certificado.';
 
 export function SimulatorPrintButton({ compact = false }: { compact?: boolean }) {
   const ctx = useContext(PrintContext);
@@ -213,6 +193,19 @@ export function SimulatorPrintButton({ compact = false }: { compact?: boolean })
       );
       return;
     }
+    if (v === 'imt') {
+      // Relatório dedicado do IMT (P0.3/P0.4/P1.1): fonte única imtResumo,
+      // sem «Enquadramento da empresa», com pressupostos do imóvel/comprador,
+      // memória de cálculo do caso e destaques próprios (Total primeiro).
+      construirRelatorioImt({
+        state: ctx.state,
+        cliente: profile.nomeCliente?.trim() || 'Por preencher',
+        nif: profile.nif?.trim() || 'Por preencher',
+        escritorio: office,
+        nomeFicheiro: `Simulacao_${txt}_${profile.nomeCliente || ''}`,
+      }).save();
+      return;
+    }
     const pdf = new RelatorioPdf({
       titulo: txt,
       subtitulo: 'Relatório resumido da simulação efetuada.',
@@ -220,10 +213,8 @@ export function SimulatorPrintButton({ compact = false }: { compact?: boolean })
       nif: profile.nif?.trim() || 'Por preencher',
       escritorio: { nome: office.nome, corPrimaria: office.corPrimaria, logoDataUrl: office.logoDataUrl },
       nomeFicheiro: `Simulacao_${txt}_${profile.nomeCliente || ''}`,
-      // IMT e salário usam paginação real (sem encolher nem truncar); o IMT
-      // leva o aviso legal próprio.
-      multipagina: v === 'salario' || v === 'imt',
-      ...(v === 'imt' ? { rodape: IMT_RODAPE } : {}),
+      // O salário usa paginação real (sem encolher nem truncar).
+      multipagina: v === 'salario',
     });
     const inputs = [...detailSimulacao(v, ctx.state), ...extraInputs(v, ctx.state)];
     const results = [...resultSimulacao(v, ctx.state, profile), ...extraResults(v, ctx.state, profile)];
@@ -300,9 +291,7 @@ export function SimulatorPrintButton({ compact = false }: { compact?: boolean })
     ]);
 
     pdf.seccao('Como se calcula').paragrafo(PRINT_METHOD[v]);
-    pdf.nota(v === 'imt'
-      ? IMT_PRESSUPOSTOS
-      : 'Pressupostos: valores calculados com as taxas e escalões de 2026 e com os dados introduzidos na simulação. Cálculos indicativos — confirme os valores e o enquadramento com o seu Contabilista Certificado.');
+    pdf.nota('Pressupostos: valores calculados com as taxas e escalões de 2026 e com os dados introduzidos na simulação. Cálculos indicativos — confirme os valores e o enquadramento com o seu Contabilista Certificado.');
     pdf.save();
   };
 

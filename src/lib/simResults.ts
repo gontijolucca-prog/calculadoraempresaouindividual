@@ -12,6 +12,7 @@ import { calcSalarioLiquido, salarioParamsFromState } from './salario';
 import { simular, toSimState, type IRSState } from './irs';
 import { compararEnquadramentos } from './fiscal';
 import { raiFromPrevisão, totalRendimentosClasse7, totalGastosClasse6 } from './previsaCalc';
+import { imtResumo } from './imtResumo';
 
 const eur = (n: number) =>
   new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number.isFinite(n) ? n : 0);
@@ -126,6 +127,15 @@ export function destaquesSalario(state: unknown): LinhaSimulacao[] {
   return escolherDestaques(itens);
 }
 
+/**
+ * Destaques do IMT — mesma fonte única do histórico e do PDF (`imtResumo`):
+ * «Total de impostos» primeiro; em isenção total mostra a poupança em vez de
+ * três zeros; em redução parcial mostra Total, IMT e Poupança.
+ */
+export function destaquesImt(state: unknown): LinhaSimulacao[] {
+  return imtResumo(state)?.destaques ?? [];
+}
+
 /** ENI vs Lda — MESMO motor do simulador (compararEnquadramentos): o histórico
  *  mostra os mesmos números que o ecrã, sem cópia própria do cálculo. */
 function resultadoFiscal(s: any, profile: Profileish): { label: string; valor: string }[] {
@@ -171,6 +181,10 @@ export function resultSimulacao(tipo: string, state: unknown, profile?: Profilei
       }
       case 'salario':
         return resultadoSalario(state);
+      case 'imt':
+        // Fonte única (imtResumo): IMT, Selo, Total, Total de aquisição,
+        // taxa marginal, taxa efetiva, estado do IMT Jovem e poupança.
+        return imtResumo(s)?.resultados ?? [];
       case 'irs': {
         // Mesmo motor do ecrã (simular), não o cálculo simplificado antigo:
         // o relatório tem de mostrar os mesmos números que o simulador.

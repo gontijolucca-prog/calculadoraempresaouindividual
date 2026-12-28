@@ -1,8 +1,14 @@
 /**
  * IMT — Imposto Municipal sobre Transmissões Onerosas de Imóveis
  * CIMT (Código do IMT) — valores atualizados OE 2026
- * Imposto de Selo: TGIS verba 1.1 — 0.8% sobre o valor
+ * Imposto de Selo: TGIS verba 1.1 — 0,8% sobre o valor
+ *
+ * O resultado inclui, além dos valores do motor, a memória de cálculo por
+ * caso (tabela aplicada, escalão, taxa, parcela a abater, fórmula do IMT, do
+ * Imposto de Selo e do benefício IMT Jovem) e as taxas derivadas. É esta a
+ * fonte única usada pelo ecrã, pelo histórico e pelo PDF.
  */
+import { formatarEuros } from './formatos';
 
 export type TipoImovel =
   | 'hpp'           // Habitação Própria e Permanente
@@ -12,6 +18,8 @@ export type TipoImovel =
   | 'outros';       // Outros / genérico
 
 export type Localizacao = 'continente' | 'madeira' | 'acores';
+
+export type EstadoBeneficioJovem = 'nao_aplicavel' | 'isencao_total' | 'reducao_parcial';
 
 export interface IMTEscalao {
   limite: number;
@@ -27,6 +35,24 @@ export interface IMTResult {
   isento: boolean;
   isentoJovem: boolean;
   descricao: string;
+  // ── Derivados (P0.3/P0.4) — não alteram os valores do motor ──────────
+  /** IMT ÷ valor de aquisição (fração). */
+  taxaEfetivaImt: number;
+  /** (IMT + Imposto de Selo) ÷ valor de aquisição (fração). */
+  taxaEfetivaTotal: number;
+  /** Poupança face ao IMT + Selo normais (0 quando não há benefício IMT Jovem). */
+  poupancaJovem: number;
+  beneficioJovem: EstadoBeneficioJovem;
+  limiteIsencaoJovem: number;
+  limiteReducaoJovem: number;
+  /** Nome legível da tabela aplicada (PT-PT, sem códigos internos). */
+  tabela: string;
+  /** Referência legal do caso (CIMT, art. 17.º; art. 11.º-A no IMT Jovem). */
+  baseLegal: string;
+  /** Memória de cálculo do caso, linha a linha. */
+  formula: string[];
+  /** Alias de `formula` (nome usado na especificação). */
+  memoriaCalculo: string[];
 }
 
 // HPP — Habitação Própria e Permanente (Continente) — CIMT Art. 17º, OE 2026
@@ -92,6 +118,11 @@ export function elegivelImtJovem(
   return tipo === 'hpp' && !!primeiraHabitacao && idadeJovemValida(idadeComprador);
 }
 
+/** Rótulo PT-PT da localização (nunca o código interno). */
+export function rotuloRegiaoImt(localizacao: Localizacao): string {
+  return localizacao === 'madeira' ? 'Madeira' : localizacao === 'acores' ? 'Açores' : 'Continente';
+}
+
 function calcIMTProgressivo(valor: number, tabela: IMTEscalao[]): number {
   for (const escalao of tabela) {
     if (valor <= escalao.limite) {
@@ -115,6 +146,88 @@ function ajustarTabela(tabela: IMTEscalao[], mult: number): IMTEscalao[] {
   }));
 }
 
+// ── Memória de cálculo (texto PT-PT) ─────────────────────────────────────
+const TAXA_SELO = 0.008;
+
+/** Taxa em texto para as fórmulas: 0,07 → «7 %»; 0,008 → «0,8 %»; 0,065 → «6,5 %». */
+function taxaTexto(fracao: number): string {
+  const pct = new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 2 })
+    .format((Number.isFinite(fracao) ? fracao : 0) * 100);
+  return `${pct} %`;
+}
+
+/** Fórmula do escalão aplicado a uma base: «4.º escalão (até 330 539,00 €): 7 % × … = 3 542,04 €». */
+function expressaoEscalao(tabela: IMTEscalao[], base: number, resultado: number): string {
+  const achado = tabela.findIndex(e => base <= e.limite);
+  const idx = achado < 0 ? tabela.length - 1 : achado;
+  const esc = tabela[idx];
+  const anterior = idx > 0 ? tabela[idx - 1].limite : 0;
+  const faixa = esc.limite === Infinity
+    ? `acima de ${formatarEuros(anterior)}`
+    : `até ${formatarEuros(esc.limite)}`;
+  const nome = `${idx + 1}.º escalão (${faixa})`;
+  if (esc.taxa === 0) return `${nome}, taxa 0 %: IMT ${formatarEuros(0)}`;
+  if (esc.deducao === null) {
+    return `${nome}, taxa única ${taxaTexto(esc.taxa)}: ${taxaTexto(esc.taxa)} × ${formatarEuros(base)} = ${formatarEuros(resultado)}`;
+  }
+  return `${nome}: ${taxaTexto(esc.taxa)} × ${formatarEuros(base)} − ${formatarEuros(esc.deducao)} = ${formatarEuros(resultado)}`;
+}
+
+/** Linha do Imposto de Selo sobre uma base (por omissão, o valor total). */
+function linhaSelo(base: number, resultado: number, notaBase = ''): string {
+  return `Imposto de Selo${notaBase}: ${taxaTexto(TAXA_SELO)} × ${formatarEuros(base)} = ${formatarEuros(resultado)}.`;
+}
+
+function linhaTotal(imt: number, selo: number, total: number): string {
+  return `Total de impostos: ${formatarEuros(imt)} + ${formatarEuros(selo)} = ${formatarEuros(total)}.`;
+}
+
+type BaseResultado = Omit<IMTResult, 'taxaEfetivaImt' | 'taxaEfetivaTotal' | 'memoriaCalculo'>;
+
+function fechar(valor: number, base: BaseResultado): IMTResult {
+  return {
+    ...base,
+    taxaEfetivaImt: valor > 0 ? base.imt / valor : 0,
+    taxaEfetivaTotal: valor > 0 ? base.total / valor : 0,
+    memoriaCalculo: base.formula,
+  };
+}
+
+function resultadoVazio(): IMTResult {
+  return {
+    imt: 0, impostoSelo: 0, total: 0, taxaAplicada: 0, isento: false, isentoJovem: false,
+    descricao: '',
+    taxaEfetivaImt: 0, taxaEfetivaTotal: 0, poupancaJovem: 0, beneficioJovem: 'nao_aplicavel',
+    limiteIsencaoJovem: 0, limiteReducaoJovem: 0, tabela: '', baseLegal: '', formula: [], memoriaCalculo: [],
+  };
+}
+
+/** Taxa única (rústico 5 %, outros urbanos 6,5 %, outros 6,5 %). */
+function calcTaxaUnica(
+  valor: number,
+  taxa: number,
+  tabela: string,
+  descricao: string,
+  limiteIsencaoJovem: number,
+  limiteReducaoJovem: number,
+): IMTResult {
+  const baseLegal = 'CIMT, art. 17.º';
+  const imt = valor * taxa;
+  const impostoSelo = valor * TAXA_SELO;
+  const total = imt + impostoSelo;
+  const formula = [
+    `Tabela aplicada: ${tabela} — ${baseLegal}.`,
+    `IMT: ${taxaTexto(taxa)} × ${formatarEuros(valor)} = ${formatarEuros(imt)}.`,
+    linhaSelo(valor, impostoSelo),
+    linhaTotal(imt, impostoSelo, total),
+  ];
+  return fechar(valor, {
+    imt, impostoSelo, total, taxaAplicada: taxa, isento: false, isentoJovem: false, descricao,
+    poupancaJovem: 0, beneficioJovem: 'nao_aplicavel',
+    limiteIsencaoJovem, limiteReducaoJovem, tabela, baseLegal, formula,
+  });
+}
+
 /**
  * Calcula o IMT e Imposto de Selo sobre a aquisição de um imóvel.
  *
@@ -123,7 +236,7 @@ function ajustarTabela(tabela: IMTEscalao[], mult: number): IMTEscalao[] {
  * @param localizacao Continente, Madeira ou Açores
  * @param primeiraHabitacao Se é a primeira habitação do comprador (HPP)
  * @param idadeComprador Idade do comprador (para IMT Jovem)
- * @returns IMTResult
+ * @returns IMTResult (valores + memória de cálculo)
  */
 export function calcIMT(
   valor: number,
@@ -132,103 +245,146 @@ export function calcIMT(
   primeiraHabitacao: boolean,
   idadeComprador: number
 ): IMTResult {
-  if (!Number.isFinite(valor) || valor <= 0) {
-    return { imt: 0, impostoSelo: 0, total: 0, taxaAplicada: 0, isento: false, isentoJovem: false, descricao: '' };
-  }
+  if (!Number.isFinite(valor) || valor <= 0) return resultadoVazio();
 
   const mult = MULTIPLICADOR_REGIONAL[localizacao] ?? 1;
+  const regiao = rotuloRegiaoImt(localizacao);
+  const { isencao: limiteIsencaoJovem, reducao: limiteReducaoJovem } = limitesImtJovem(localizacao);
   const jovem = elegivelImtJovem(tipo, primeiraHabitacao, idadeComprador);
 
   // Prédios rústicos: taxa plana 5%
   if (tipo === 'rustico') {
-    const imt = valor * 0.05;
-    const impostoSelo = valor * 0.008;
-    return {
-      imt, impostoSelo, total: imt + impostoSelo,
-      taxaAplicada: 0.05, isento: false, isentoJovem: false,
-      descricao: 'Prédio rústico — taxa plana 5% (CIMT Art. 17º)',
-    };
+    return calcTaxaUnica(
+      valor, 0.05, 'Prédio rústico — taxa única 5 %',
+      'Prédio rústico — taxa plana 5% (CIMT Art. 17º)', limiteIsencaoJovem, limiteReducaoJovem,
+    );
   }
 
   // Prédios urbanos outros fins: taxa plana 6.5%
   if (tipo === 'urbano_outros') {
-    const imt = valor * 0.065;
-    const impostoSelo = valor * 0.008;
-    return {
-      imt, impostoSelo, total: imt + impostoSelo,
-      taxaAplicada: 0.065, isento: false, isentoJovem: false,
-      descricao: 'Prédio urbano (outros fins) — taxa plana 6,5% (CIMT Art. 17º)',
-    };
+    return calcTaxaUnica(
+      valor, 0.065, 'Prédio urbano (outros fins) — taxa única 6,5 %',
+      'Prédio urbano (outros fins) — taxa plana 6,5% (CIMT Art. 17º)', limiteIsencaoJovem, limiteReducaoJovem,
+    );
   }
 
   // Outros
   if (tipo === 'outros') {
-    const imt = valor * 0.065;
-    const impostoSelo = valor * 0.008;
-    return {
-      imt, impostoSelo, total: imt + impostoSelo,
-      taxaAplicada: 0.065, isento: false, isentoJovem: false,
-      descricao: 'Outros — taxa plana 6,5% (CIMT Art. 17º)',
-    };
+    return calcTaxaUnica(
+      valor, 0.065, 'Outros — taxa única 6,5 %',
+      'Outros — taxa plana 6,5% (CIMT Art. 17º)', limiteIsencaoJovem, limiteReducaoJovem,
+    );
   }
 
   // HPP — Habitação Própria e Permanente
   if (tipo === 'hpp') {
-    const tabela = ajustarTabela(IMT_HPP_CONTINENTE, mult);
-    const { isencao: limiteIsencaoJovem, reducao: limiteReducaoJovem } = limitesImtJovem(localizacao);
+    const tabelaEscaloes = ajustarTabela(IMT_HPP_CONTINENTE, mult);
+    const tabela = `HPP — ${regiao}${mult !== 1 ? ' (limites +25 %)' : ''}`;
+    const baseLegalNormal = 'CIMT, art. 17.º, n.º 1';
+    const baseLegalJovem = 'CIMT, arts. 17.º e 11.º-A (DL n.º 48-A/2024; limites de 2026 atualizados pelo OE 2026)';
+
+    const imtNormal = calcIMTProgressivo(valor, tabelaEscaloes);
+    const seloNormal = valor * TAXA_SELO;
+    const totalNormal = imtNormal + seloNormal;
+    const expressaoNormal = expressaoEscalao(tabelaEscaloes, valor, imtNormal);
 
     if (jovem) {
-      // IMT Jovem — CIMT Art. 11º-A (OE 2026)
+      // IMT Jovem — CIMT Art. 11º-A (DL n.º 48-A/2024; limites OE 2026)
       if (valor <= limiteIsencaoJovem) {
         // Total isenção
-        return {
+        const formula = [
+          `IMT Jovem — isenção total (CIMT, art. 11.º-A): ${formatarEuros(valor)} ≤ ${formatarEuros(limiteIsencaoJovem)} (limite de isenção, ${regiao}).`,
+          `IMT: ${formatarEuros(0)}. Imposto de Selo: isento — ${formatarEuros(0)}.`,
+          `Total de impostos: ${formatarEuros(0)}.`,
+          `Poupança IMT Jovem: ${formatarEuros(totalNormal)} — IMT normal ${formatarEuros(imtNormal)} (${tabela}, ${expressaoNormal}) + Selo normal ${formatarEuros(seloNormal)} (${taxaTexto(TAXA_SELO)} × ${formatarEuros(valor)}).`,
+        ];
+        return fechar(valor, {
           imt: 0, impostoSelo: 0, total: 0,
           taxaAplicada: 0, isento: true, isentoJovem: true,
           descricao: `Isento IMT Jovem — valor ≤ ${new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(limiteIsencaoJovem)} (CIMT Art. 11º-A)`,
-        };
+          poupancaJovem: totalNormal, beneficioJovem: 'isencao_total',
+          limiteIsencaoJovem, limiteReducaoJovem, tabela, baseLegal: baseLegalJovem, formula,
+        });
       }
       if (valor <= limiteReducaoJovem) {
         // CIMT Art. 11º-A: a redução parcial isenta a parte até ao limite de
         // isenção. O IMT devido = IMT_total(valor) − IMT_total(limiteIsenção)
         // (IMT marginal sobre o excedente). ⚠ Fórmula a confirmar por um contabilista.
-        const imtNormal = calcIMTProgressivo(valor, tabela);
-        const imtLimite = calcIMTProgressivo(limiteIsencaoJovem, tabela);
+        const imtLimite = calcIMTProgressivo(limiteIsencaoJovem, tabelaEscaloes);
         const imtJovem = Math.max(0, imtNormal - imtLimite);
-        const taxaJovem = tabela.find(e => valor <= e.limite)?.taxa ?? 0;
+        const taxaJovem = tabelaEscaloes.find(e => valor <= e.limite)?.taxa ?? 0;
         // Na redução parcial, o IS acompanha o IMT: incide só sobre o
         // excedente acima do limite de isenção (0,8%).
-        const impostoSeloJovem = Math.max(0, valor - limiteIsencaoJovem) * 0.008;
-        return {
-          imt: imtJovem, impostoSelo: impostoSeloJovem, total: imtJovem + impostoSeloJovem,
+        const excedente = Math.max(0, valor - limiteIsencaoJovem);
+        const impostoSeloJovem = excedente * TAXA_SELO;
+        const total = imtJovem + impostoSeloJovem;
+        const poupanca = totalNormal - total;
+        const formula = [
+          `IMT Jovem — redução parcial (CIMT, art. 11.º-A): isenta a base até ${formatarEuros(limiteIsencaoJovem)} (limite de isenção, ${regiao}); o imposto incide só sobre o excedente.`,
+          `IMT normal: ${tabela}, ${expressaoNormal}.`,
+          `IMT sobre a base isenta: ${expressaoEscalao(tabelaEscaloes, limiteIsencaoJovem, imtLimite)}.`,
+          `IMT devido: ${formatarEuros(imtNormal)} − ${formatarEuros(imtLimite)} = ${formatarEuros(imtJovem)} (${taxaTexto(taxaJovem)} × ${formatarEuros(excedente)}, o excedente acima de ${formatarEuros(limiteIsencaoJovem)}).`,
+          linhaSelo(excedente, impostoSeloJovem, ' sobre o excedente'),
+          linhaTotal(imtJovem, impostoSeloJovem, total),
+          `Poupança IMT Jovem: ${formatarEuros(totalNormal)} (IMT + Selo normais) − ${formatarEuros(total)} = ${formatarEuros(poupanca)}.`,
+        ];
+        return fechar(valor, {
+          imt: imtJovem, impostoSelo: impostoSeloJovem, total,
           taxaAplicada: taxaJovem, isento: false, isentoJovem: true,
           descricao: `IMT Jovem — redução parcial (excedente a ${new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(limiteIsencaoJovem)}). IS só sobre o excedente.`,
-        };
+          poupancaJovem: poupanca, beneficioJovem: 'reducao_parcial',
+          limiteIsencaoJovem, limiteReducaoJovem, tabela, baseLegal: baseLegalJovem, formula,
+        });
       }
       // Acima do tecto jovem: sem benefício — IMT e IS normais (o jovem não
       // isenta nem reduz nada acima de 660 982 €).
     }
 
-    const imt = calcIMTProgressivo(valor, tabela);
-    const impostoSelo = valor * 0.008;
-    const taxaEscalao = tabela.find(e => valor <= e.limite);
-    return {
-      imt, impostoSelo, total: imt + impostoSelo,
+    const imt = imtNormal;
+    const impostoSelo = seloNormal;
+    const total = totalNormal;
+    const taxaEscalao = tabelaEscaloes.find(e => valor <= e.limite);
+    const formula: string[] = [];
+    if (jovem) {
+      formula.push(`IMT Jovem: sem benefício — ${formatarEuros(valor)} acima do limite de redução parcial (${formatarEuros(limiteReducaoJovem)}, ${regiao}); aplica-se a tabela normal.`);
+    } else {
+      formula.push('IMT Jovem: não aplicável (requer HPP, 1.ª habitação e idade entre 18 e 35 anos).');
+    }
+    formula.push(
+      `${tabela}, ${expressaoNormal}.`,
+      linhaSelo(valor, impostoSelo),
+      linhaTotal(imt, impostoSelo, total),
+    );
+    return fechar(valor, {
+      imt, impostoSelo, total,
       taxaAplicada: taxaEscalao?.taxa ?? 0,
       isento: imt === 0,
       isentoJovem: false,
       descricao: primeiraHabitacao ? 'HPP — Habitação Própria e Permanente (CIMT Art. 17º, n.º 1)' : 'HPP — escalões progressivos',
-    };
+      poupancaJovem: 0, beneficioJovem: 'nao_aplicavel',
+      limiteIsencaoJovem, limiteReducaoJovem, tabela, baseLegal: baseLegalNormal, formula,
+    });
   }
 
   // Habitação secundária / arrendamento
-  const tabela = ajustarTabela(IMT_HABITACAO_SECUNDARIA, mult);
-  const imt = calcIMTProgressivo(valor, tabela);
-  const impostoSelo = valor * 0.008;
-  const taxaEscalao = tabela.find(e => valor <= e.limite);
-  return {
-    imt, impostoSelo, total: imt + impostoSelo,
+  const tabelaEscaloes = ajustarTabela(IMT_HABITACAO_SECUNDARIA, mult);
+  const tabela = `Habitação secundária — ${regiao}${mult !== 1 ? ' (limites +25 %)' : ''}`;
+  const baseLegal = 'CIMT, art. 17.º, n.º 2';
+  const imt = calcIMTProgressivo(valor, tabelaEscaloes);
+  const impostoSelo = valor * TAXA_SELO;
+  const total = imt + impostoSelo;
+  const taxaEscalao = tabelaEscaloes.find(e => valor <= e.limite);
+  const formula = [
+    `${tabela}, ${expressaoEscalao(tabelaEscaloes, valor, imt)}.`,
+    linhaSelo(valor, impostoSelo),
+    linhaTotal(imt, impostoSelo, total),
+  ];
+  return fechar(valor, {
+    imt, impostoSelo, total,
     taxaAplicada: taxaEscalao?.taxa ?? 0,
     isento: false, isentoJovem: false,
     descricao: 'Habitação (secundária / investimento) — escalões progressivos (CIMT Art. 17º, n.º 2)',
-  };
+    poupancaJovem: 0, beneficioJovem: 'nao_aplicavel',
+    limiteIsencaoJovem, limiteReducaoJovem, tabela, baseLegal, formula,
+  });
 }
