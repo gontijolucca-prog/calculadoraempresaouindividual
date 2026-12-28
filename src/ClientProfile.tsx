@@ -115,6 +115,8 @@ export interface ClientProfile {
     actaAplicacao?: 'resultados_transitados' | 'reservas_legais' | 'dividendos' | 'outra' | '';
     actaAplicacaoDetalhe?: string;
     actaPresencas?: 'todos_presentes' | 'alguns_representados' | 'lista_anexa' | '';
+    /** Outros gerentes/administradores que assinam a declaração, além de gerenteNome. */
+    gerentes?: Array<{ nome: string; cargo?: string }>;
   };
   distribuicao: { salario: boolean; dividendos: boolean; reinvestir: boolean; misto: boolean };
   fiscalAtual: {
@@ -148,6 +150,39 @@ export interface ClientProfile {
   // SAF-T. Preenchem a coluna do ano anterior do Balanço e a posição inicial
   // das Alterações no Capital Próprio. Opcional: perfis antigos não o têm.
   contabilidadeAbertura?: Partial<ContabilidadeData>;
+  // Snapshot do exercício N-1 para a coluna comparativa da Demonstração dos
+  // Resultados (ano anterior). Opcional: sem isto a DR sai só com 3 colunas.
+  drAnoAnterior?: DrAnoAnterior;
+}
+
+/**
+ * Rubricas da Demonstração dos Resultados por Naturezas (mesmas chaves do
+ * Previsão; `rai_73` — Variação nos inventários da produção — é opcional
+ * enquanto não for recolhida).
+ */
+export interface DrRubricas {
+  rai_711?: number; rai_712?: number; rai_72?: number; rai_73?: number;
+  rai_74?: number; rai_75?: number; rai_76?: number; rai_77?: number; rai_78?: number; rai_79?: number;
+  rai_cmv?: number; rai_cmc?: number; rai_62?: number; rai_63?: number; rai_64?: number;
+  rai_65?: number; rai_66?: number; rai_67?: number; rai_68?: number; rai_69?: number;
+}
+
+/** Snapshot real da DR por naturezas, no momento do import do SAF-T. */
+export interface DrContabil {
+  vendas?: number; subsidios?: number; variacaoInventarios?: number; trabalhosProprios?: number;
+  cmv?: number; cmc?: number; fse?: number; pessoal?: number; imparidade?: number; provisoes?: number;
+  outrosRendimentos?: number; outrosGastos?: number; depreciacoes?: number; jurosObtidos?: number;
+  jurosSuportados?: number; impostoRendimento?: number; resultadoLiquido?: number;
+  origem: 'saft'; importadoEm?: string;
+}
+
+/** Snapshot do exercício anterior (N-1) para a coluna comparativa da DR. */
+export interface DrAnoAnterior {
+  ano: number;
+  rubricas: DrRubricas;
+  impostoRendimento?: number;
+  resultadoLiquido?: number;
+  origem: 'saft' | 'manual' | 'arquivo';
 }
 
 export interface ContabilidadeData {
@@ -194,6 +229,9 @@ export interface ContabilidadeData {
   fluxosOrigem?: 'saft' | 'manual';
   // Vendas — derivado das SalesInvoices do SAF-T
   vendasMaiorCliente?: number;        // faturação líquida anual do maior cliente
+  // Snapshot real da Demonstração dos Resultados (rubricas por naturezas)
+  // guardado no import do SAF-T. Opcional: perfis antigos não o têm.
+  drContabil?: DrContabil;
   // meta
   saftImportado: boolean;             // último preenchimento veio do SAF-T
 }
@@ -1070,6 +1108,71 @@ export default function ClientProfile({
                     ))}
                   </datalist>
                 </div>
+              </div>
+              <div className="mb-3 rounded-[10px] border border-slate-200 bg-slate-50/60 p-3">
+                <div className="flex items-start justify-between gap-2 mb-2">
+                  <div>
+                    <p className="text-[12px] font-[700] text-slate-700">Outros gerentes / administradores</p>
+                    <p className="text-[11px] text-slate-500 font-[500]">Assinam a Declaração de Responsabilidade além do gerente indicado acima.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSoc({ gerentes: [...(st.societaria.gerentes ?? []), { nome: '', cargo: 'Gerente' }] })}
+                    className="shrink-0 px-2.5 py-1.5 rounded-[8px] border border-slate-200 bg-white text-[12px] font-[700] text-slate-600 hover:border-[var(--accent)]/50"
+                  >
+                    + Adicionar
+                  </button>
+                </div>
+                {(st.societaria.gerentes ?? []).length === 0 ? (
+                  <p className="text-[11.5px] text-slate-400 font-[500]">Nenhum gerente adicional.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {(st.societaria.gerentes ?? []).map((g, i) => (
+                      <div key={i} className="grid grid-cols-[minmax(0,1fr)_130px_34px] gap-2 items-center">
+                        <input
+                          type="text"
+                          value={g.nome}
+                          aria-label={`Outro gerente ${i + 1} — nome`}
+                          placeholder="Nome"
+                          onChange={e => {
+                            const next = [...(st.societaria.gerentes ?? [])];
+                            next[i] = { ...next[i], nome: e.target.value };
+                            setSoc({ gerentes: next });
+                          }}
+                          className={inputClass}
+                        />
+                        <input
+                          type="text"
+                          list="cargos-gerentes"
+                          value={g.cargo ?? ''}
+                          aria-label={`Outro gerente ${i + 1} — cargo`}
+                          placeholder="Gerente"
+                          onChange={e => {
+                            const next = [...(st.societaria.gerentes ?? [])];
+                            next[i] = { ...next[i], cargo: e.target.value };
+                            setSoc({ gerentes: next });
+                          }}
+                          className={inputClass}
+                        />
+                        <button
+                          type="button"
+                          aria-label={`Remover gerente ${i + 1}`}
+                          title="Remover"
+                          onClick={() => setSoc({ gerentes: (st.societaria.gerentes ?? []).filter((_, j) => j !== i) })}
+                          className="h-9 rounded-[8px] border border-slate-200 bg-white text-slate-400 hover:text-red-600 hover:border-red-200 text-[16px] leading-none"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                    <datalist id="cargos-gerentes">
+                      <option value="Gerente" />
+                      <option value="Administrador" />
+                      <option value="Sócio-gerente" />
+                      <option value="Diretor" />
+                    </datalist>
+                  </div>
+                )}
               </div>
               <label className={labelClass}>Quem são os sócios</label>
               <div className="space-y-2">

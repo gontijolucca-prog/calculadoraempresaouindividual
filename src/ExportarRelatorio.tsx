@@ -13,6 +13,7 @@ import { nomeMarcaDocumento } from './lib/marcaDocumento';
 import type { HonorariosConfig } from './lib/honorarios';
 import {
   DOC_TYPES, downloadAsWord, makeEditableHtml, serializeEditedDoc, fillStatusFor, hasPrevisãoData,
+  buildDeclaracaoResponsabilidade, pendenciasDeclaracao, gerentesDeclaracao, dataIsoParaDate,
 } from './lib/wordDocs';
 import Proposta from './Proposta';
 import MinutaContrato from './MinutaContrato';
@@ -89,6 +90,17 @@ function categoriaOf(id: string): RelCategoria {
   if (DF_GROUP.includes(id)) return 'df';
   if (FECHO_GROUP.includes(id) || id === 'previsa') return 'fecho';
   return 'pacote';
+}
+
+// ─── Opções da Declaração de Responsabilidade (modo, local, data) ─────────────
+// A data e o local são escolhidos por quem emite (nunca implícitos); as
+// escolhas ficam guardadas por empresa + exercício.
+type DeclCfg = { modo: 'final' | 'rascunho'; local: string; data: string };
+
+function hojeIso(): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
 const FILL_BADGE: Record<string, { txt: string; cls: string }> = {
@@ -351,6 +363,38 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
     }
   };
 
+  // ── Declaração de Responsabilidade: modo (final/rascunho), local e data ────
+  // O local e a data são escolhidos por quem emite (nunca implícitos) e ficam
+  // guardados por empresa + exercício.
+  const isDeclaracao = docId === 'declaracao';
+  const anoDecl = previsaState.periodo || new Date().getFullYear() - 1;
+  const declKey = emp ? `exportarDeclaracao:${emp.id}:${anoDecl}` : '';
+  const [declCfg, setDeclCfg] = useState<DeclCfg>(() => ({ modo: 'final', local: office.localidade || '', data: hojeIso() }));
+  const declKeyLoaded = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isDeclaracao || !emp || !declKey) return;
+    if (declKeyLoaded.current === declKey) return;
+    declKeyLoaded.current = declKey;
+    const saved = loadFromStorage<DeclCfg | null>(declKey, null);
+    const modo = saved?.modo === 'rascunho' ? 'rascunho' : 'final';
+    const local = saved && typeof saved.local === 'string' ? saved.local : (office.localidade || '');
+    const data = saved && typeof saved.data === 'string' && saved.data ? saved.data : hojeIso();
+    setDeclCfg({ modo, local, data });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDeclaracao, emp?.id, declKey]);
+  const updateDecl = (patch: Partial<DeclCfg>) => {
+    const next = { ...declCfg, ...patch };
+    setDeclCfg(next);
+    if (declKey) saveToStorage(declKey, next);
+  };
+  const declData = useMemo(() => (declCfg.data ? dataIsoParaDate(declCfg.data) : undefined), [declCfg.data]);
+  const declPendencias = useMemo(
+    () => (isDeclaracao && emp ? pendenciasDeclaracao(emp, office, { local: declCfg.local, data: declData }) : []),
+    [isDeclaracao, emp, office, declCfg.local, declData],
+  );
+  const declBloqueada = isDeclaracao && declCfg.modo === 'final' && declPendencias.length > 0;
+  const declAssinantes = useMemo(() => (isDeclaracao && emp ? gerentesDeclaracao(emp) : []), [isDeclaracao, emp]);
+
   // Estados dos simuladores para a empresa SELECIONADA (não a ativa no App):
   // lê o que está guardado na empresa, com fallback aos valores iniciais do perfil.
   // O perfil é normalizado (completado com os defaults) para os documentos do
@@ -358,10 +402,13 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
   const profile = useMemo(() => normalizeProfile(emp?.profile), [emp]);
 
   // HTML base do documento Word (só para docs da contabilista).
-  const docHtml = useMemo(
-    () => (!pkg && !isPrevisão && emp ? def.build(emp, office) : ''),
-    [pkg, isPrevisão, emp, def, office],
-  );
+  const docHtml = useMemo(() => {
+    if (pkg || isPrevisão || !emp) return '';
+    if (def.id === 'declaracao') {
+      return buildDeclaracaoResponsabilidade(emp, office, { modo: declCfg.modo, local: declCfg.local, data: declData });
+    }
+    return def.build(emp, office);
+  }, [pkg, isPrevisão, emp, def, office, declCfg.modo, declCfg.local, declData]);
 
   // Carrega o documento Word editável no iframe quando muda a seleção, e
   // sincroniza a altura do iframe com o conteúdo (folha contínua, sem scroll
@@ -411,7 +458,11 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
   }, [docId]);
 
   const handleDownloadWord = () => {
-    if (!podeExportar || !emp || pkg) return;
+    if (!podeExportar || !emp || pkg || isPrevisão) return;
+    if (declBloqueada) {
+      toast('Falta preencher dados obrigatórios para a versão final. Complete-os ou escolha «Rascunho».', 'erro');
+      return;
+    }
     const doc = iframeRef.current?.contentDocument;
     const html = doc ? serializeEditedDoc(doc) : docHtml;
     // Evita descarregar um .doc vazio se a folha ainda não renderizou.
@@ -439,6 +490,10 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
   // imprime a aplicação (nem cai para window.print() da janela principal).
   const handlePrintWord = () => {
     if (!podeExportar || !emp || pkg || printingPkg || isPrevisão) return;
+    if (declBloqueada) {
+      toast('Falta preencher dados obrigatórios para a versão final. Complete-os ou escolha «Rascunho».', 'erro');
+      return;
+    }
     const doc = iframeRef.current?.contentDocument;
     const html = doc ? serializeEditedDoc(doc) : docHtml;
     if (!html || !html.trim()) {
@@ -446,15 +501,23 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
       return;
     }
     const marca = nomeMarcaDocumento(office);
+    const contactos = [office.email, office.telefone, office.localidade].filter(Boolean).join(' · ');
+    const rodapeMarca = contactos ? `${marca} · ${contactos}` : marca;
     const cliente = emp.nome || emp.profile?.nomeCliente || '';
     setPrintingPkg(true);
     printHtmlViaPaged(html, {
       title: docLabel,
-      footerLeft: marca,
+      // Rodapé institucional em todas as páginas + «Página X de Y» (Paged.js).
+      footerLeft: rodapeMarca,
       headerLeft: marca,
       headerRight: cliente ? `${docLabel} · ${cliente}` : docLabel,
-      margins: PDF_MARGINS.relatorio,
-      color: office.corPrimaria,
+      // A declaração segue o preset P1 (jurídico): 25/30/25/30 mm; restantes
+      // seguem as margens de relatório do manual (18 mm topo/fundo, 16 mm laterais).
+      // Rodapé/cabeçalho da declaração em cinzento discreto (texto a preto).
+      margins: docId === 'declaracao' ? PDF_MARGINS.juridico : { top: 18, right: 16, bottom: 18, left: 16 },
+      // N=1: só rodapé institucional, sem «Página 1 de 1».
+      numerarSoSeMultiplas: true,
+      color: docId === 'declaracao' ? '#333333' : office.corPrimaria,
       onSettled: () => setPrintingPkg(false),
     });
   };
@@ -712,13 +775,79 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
                 <div className="mt-4 flex items-start gap-2.5 rounded-[12px] border border-amber-200 bg-amber-50 px-4 py-3">
                   <FileText className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                   <p className="text-[12.5px] text-amber-800 font-[500] leading-relaxed">
-                    Esta empresa ainda não tem valores no Previsão — o documento sai com a estrutura mas a zeros.{' '}
+                    Esta empresa ainda não tem valores no Previsão — o documento sai incompleto, sem as rubricas de rendimentos e gastos.{' '}
                     {onOpenPrevisão && emp && (
                       <button type="button" onClick={() => onOpenPrevisão(emp.id)} className="font-[700] underline hover:text-amber-900">
                         Abrir o Previsão →
                       </button>
                     )}
                   </p>
+                </div>
+              )}
+
+              {/* Declaração de Responsabilidade: versão, local, data e pendências */}
+              {isDeclaracao && emp && (
+                <div className="mt-4 rounded-[12px] border border-slate-200 bg-white px-4 py-3.5 space-y-3">
+                  <div>
+                    <p className="mb-1.5 text-[11px] font-[800] uppercase tracking-[0.6px] text-slate-400">Versão do documento</p>
+                    <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Versão do documento">
+                      {(['final', 'rascunho'] as const).map(m => (
+                        <button
+                          key={m}
+                          type="button"
+                          aria-pressed={declCfg.modo === m}
+                          onClick={() => updateDecl({ modo: m })}
+                          className={`px-3 py-2 rounded-[9px] text-[12px] font-[800] border transition-all ${
+                            declCfg.modo === m
+                              ? 'border-[var(--accent)] bg-[var(--accent)]/[0.06] text-[var(--accent)]'
+                              : 'border-slate-200 text-slate-500 hover:border-slate-300'
+                          }`}
+                        >
+                          {m === 'final' ? 'Final' : 'Rascunho'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-[minmax(0,1fr)_140px] gap-2">
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-[800] uppercase tracking-[0.5px] text-slate-400">Local</span>
+                      <input
+                        type="text"
+                        value={declCfg.local}
+                        onChange={e => updateDecl({ local: e.target.value })}
+                        placeholder="Ex.: Fátima"
+                        className="w-full px-3 py-2 rounded-[9px] border border-slate-200 bg-white text-[13px] font-[600] text-[#0B1D2D] focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] font-[800] uppercase tracking-[0.5px] text-slate-400">Data</span>
+                      <input
+                        type="date"
+                        value={declCfg.data}
+                        onChange={e => updateDecl({ data: e.target.value })}
+                        className="w-full px-3 py-2 rounded-[9px] border border-slate-200 bg-white text-[13px] font-[600] text-[#0B1D2D] focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15"
+                      />
+                    </label>
+                  </div>
+                  <p className="text-[11.5px] text-slate-500 font-[500]">
+                    Assinantes: {declAssinantes.length
+                      ? declAssinantes.map(g => `${g.nome} (${g.cargo})`).join(', ')
+                      : 'por indicar — preencha o gerente na ficha do cliente.'}
+                  </p>
+                  {declCfg.modo === 'final' && declPendencias.length > 0 && (
+                    <div className="rounded-[10px] border border-amber-200 bg-amber-50 px-3 py-2.5">
+                      <p className="text-[12px] font-[700] text-amber-900">Para emitir a versão final falta:</p>
+                      <ul className="mt-1 list-disc pl-4 text-[12px] text-amber-800 font-[500]">
+                        {declPendencias.map(p => <li key={p}>{p}</li>)}
+                      </ul>
+                      <p className="mt-1 text-[11.5px] text-amber-800/80 font-[500]">Complete os dados ou escolha «Rascunho» para imprimir com os campos em branco.</p>
+                    </div>
+                  )}
+                  {declCfg.modo === 'rascunho' && (
+                    <p className="text-[11.5px] text-slate-500 font-[500]">
+                      Rascunho: leva a marca «RASCUNHO» e os campos em falta saem em branco (sem pontilhados).
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -739,7 +868,7 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
                     <button
                       type="button"
                       onClick={pkg ? handlePrintPkg : handlePrintWord}
-                      disabled={!podeExportar || !emp || printingPkg}
+                      disabled={!podeExportar || !emp || printingPkg || declBloqueada}
                       className={`w-full flex items-center justify-center gap-2 px-4 rounded-[12px] font-[800] active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed transition-all ${
                         pkg
                           ? 'py-3.5 text-[14px] text-white bg-[var(--accent)] hover:bg-[var(--accent-strong)]'
@@ -749,6 +878,17 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
                       {printingPkg ? <Loader2 className="w-4.5 h-4.5 animate-spin" /> : <Printer className="w-4.5 h-4.5" />}
                       {printingPkg ? 'A preparar páginas…' : 'Imprimir / Guardar PDF'}
                     </button>
+                    {!pkg && (
+                      <button
+                        type="button"
+                        onClick={handleDownloadWord}
+                        disabled={!podeExportar || !emp || declBloqueada}
+                        className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-[12px] text-[13.5px] font-[800] text-slate-700 bg-white border border-slate-200 hover:border-slate-300 active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed transition-all"
+                      >
+                        <Download className="w-4.5 h-4.5" />
+                        Descarregar Word (.doc)
+                      </button>
+                    )}
                   </>
                 )}
               </div>
@@ -757,7 +897,7 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
                   ? 'Sai uma folha A4 com todos os resultados e valores finais do Previsão.'
                   : pkg
                     ? 'Edita o documento na folha e imprime ou guarda como PDF.'
-                    : 'Descarregue o que vê na folha. No diálogo, escolha «Margens: predefinição» e ative «Gráficos de fundo».'}
+                    : 'Descarregue o Word (.doc) ou imprima/guarde em PDF. No diálogo, escolha «Margens: predefinição» (as definidas no documento), desligue «Cabeçalhos e rodapés» e ative «Gráficos de fundo».'}
               </p>
             </div>
 
@@ -795,13 +935,24 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
                     <button
                       type="button"
                       onClick={pkg ? handlePrintPkg : handlePrintWord}
-                      disabled={!podeExportar || !emp || printingPkg}
+                      disabled={!podeExportar || !emp || printingPkg || declBloqueada}
                       className="shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-[10px] text-[12.5px] font-[800] text-white bg-[var(--accent)] hover:bg-[var(--accent-strong)] active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed transition-all shadow-[0_2px_10px_-4px_rgba(6,119,255,0.6)]"
                     >
                       {printingPkg ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />}
                       {printingPkg ? 'A preparar…' : 'Imprimir / PDF'}
                     </button>
                   </div>
+                )}
+                {!isPrevisão && !pkg && (
+                  <button
+                    type="button"
+                    onClick={handleDownloadWord}
+                    disabled={!podeExportar || !emp}
+                    className="shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-[10px] text-[12.5px] font-[800] text-[var(--accent)] bg-white border border-[var(--accent)]/30 hover:bg-[var(--accent)]/[0.04] active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed transition-all"
+                  >
+                    <Download className="w-4 h-4" />
+                    Word (.doc)
+                  </button>
                 )}
               </div>
 

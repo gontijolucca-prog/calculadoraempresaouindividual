@@ -41,7 +41,7 @@ export const defaultProfile: ClientProfile = {
   investimento: { equipamentos: 0, viaturas: 0, obras: 0, stock: 0, outro: 0 },
   viaturasDiag: { tem: '', tipo: { comercial: false, passageiros: false, eletrico: false, hibrido: false }, valor: 0 },
   societaria: {
-    capitalSocial: 0, numeroSocios: 1, socios: [{ nome: '', percentagem: 100 }], gerencia: '', gerenteNome: '',
+    capitalSocial: 0, numeroSocios: 1, socios: [{ nome: '', percentagem: 100 }], gerencia: '', gerenteNome: '', gerentes: [],
     actaData: '', actaHora: '', actaNumero: '', actaPresidente: '',
     actaDispensaConvocatoria: '', actaDataConvocatoria: '',
     actaVotacao: '', actaAplicacao: '', actaAplicacaoDetalhe: '', actaPresencas: '',
