@@ -72,7 +72,8 @@ export function mapearTicket(d: { path: string; data: Record<string, unknown> })
 
 export async function onRequestGet({ request, env }: { request: Request; env: Env }): Promise<Response> {
   const a = await adminAutorizado(request, env);
-  if (a === 'nao-configurado') return json({ error: 'AI_ADMIN_SECRET não configurado no servidor.' }, 503);
+  if (a === 'nao-configurado') return json({ error: 'Acesso administrativo não configurado no servidor.' }, 503);
+  if (a === 'limitado') return json({ error: 'demasiadas_tentativas', message: 'Demasiadas tentativas falhadas. Tente novamente dentro de um minuto.' }, 429);
   if (a === 'nao') return json({ error: 'Não autorizado.' }, 401);
 
   // Caminho principal: D1 (sem quota do Firestore).
@@ -115,7 +116,8 @@ const STATUS_VALIDOS = new Set(['novo', 'visto', 'feito']);
 
 export async function onRequestPatch({ request, env }: { request: Request; env: Env }): Promise<Response> {
   const a = await adminAutorizado(request, env);
-  if (a === 'nao-configurado') return json({ error: 'AI_ADMIN_SECRET não configurado no servidor.' }, 503);
+  if (a === 'nao-configurado') return json({ error: 'Acesso administrativo não configurado no servidor.' }, 503);
+  if (a === 'limitado') return json({ error: 'demasiadas_tentativas', message: 'Demasiadas tentativas falhadas. Tente novamente dentro de um minuto.' }, 429);
   if (a === 'nao') return json({ error: 'Não autorizado.' }, 401);
   let body: Record<string, unknown>;
   try { body = (await request.json()) as Record<string, unknown>; } catch { return json({ error: 'JSON inválido.' }, 400); }
@@ -139,7 +141,8 @@ export async function onRequestPatch({ request, env }: { request: Request; env: 
 
 export async function onRequestDelete({ request, env }: { request: Request; env: Env }): Promise<Response> {
   const a = await adminAutorizado(request, env);
-  if (a === 'nao-configurado') return json({ error: 'AI_ADMIN_SECRET não configurado no servidor.' }, 503);
+  if (a === 'nao-configurado') return json({ error: 'Acesso administrativo não configurado no servidor.' }, 503);
+  if (a === 'limitado') return json({ error: 'demasiadas_tentativas', message: 'Demasiadas tentativas falhadas. Tente novamente dentro de um minuto.' }, 429);
   if (a === 'nao') return json({ error: 'Não autorizado.' }, 401);
   const id = String(new URL(request.url).searchParams.get('id') ?? '').trim();
   if (!ID_DOC_RE.test(id)) return json({ error: 'Envie ?id=… com o identificador do ticket.' }, 400);
@@ -160,7 +163,8 @@ export async function onRequestDelete({ request, env }: { request: Request; env:
 /** Importação administrativa: { tickets: [...] } (usada para semear o D1 a partir do backup). */
 export async function onRequestPost({ request, env }: { request: Request; env: Env }): Promise<Response> {
   const a = await adminAutorizado(request, env);
-  if (a === 'nao-configurado') return json({ error: 'AI_ADMIN_SECRET não configurado no servidor.' }, 503);
+  if (a === 'nao-configurado') return json({ error: 'Acesso administrativo não configurado no servidor.' }, 503);
+  if (a === 'limitado') return json({ error: 'demasiadas_tentativas', message: 'Demasiadas tentativas falhadas. Tente novamente dentro de um minuto.' }, 429);
   if (a === 'nao') return json({ error: 'Não autorizado.' }, 401);
   const texto = await request.text();
   if (texto.length > 9_000_000) return json({ error: 'Pedido demasiado grande.' }, 413);

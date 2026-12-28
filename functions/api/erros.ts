@@ -54,7 +54,8 @@ const json = (obj: unknown, status = 200) =>
  *  PATCH /api/erros {id,resolvido} → marca/desmarca como feito. */
 export async function onRequestGet({ request, env }: { request: Request; env: Env }): Promise<Response> {
   const a = await adminAutorizado(request, env);
-  if (a === 'nao-configurado') return json({ error: 'AI_ADMIN_SECRET não configurado no servidor.' }, 503);
+  if (a === 'nao-configurado') return json({ error: 'Acesso administrativo não configurado no servidor.' }, 503);
+  if (a === 'limitado') return json({ error: 'demasiadas_tentativas', message: 'Demasiadas tentativas falhadas. Tente novamente dentro de um minuto.' }, 429);
   if (a === 'nao') return json({ error: 'Não autorizado.' }, 401);
   try {
     const docs = await firestoreList(env, 'erros');
@@ -82,7 +83,8 @@ export async function onRequestGet({ request, env }: { request: Request; env: En
 
 export async function onRequestPatch({ request, env }: { request: Request; env: Env }): Promise<Response> {
   const a = await adminAutorizado(request, env);
-  if (a === 'nao-configurado') return json({ error: 'AI_ADMIN_SECRET não configurado no servidor.' }, 503);
+  if (a === 'nao-configurado') return json({ error: 'Acesso administrativo não configurado no servidor.' }, 503);
+  if (a === 'limitado') return json({ error: 'demasiadas_tentativas', message: 'Demasiadas tentativas falhadas. Tente novamente dentro de um minuto.' }, 429);
   if (a === 'nao') return json({ error: 'Não autorizado.' }, 401);
   let body: Record<string, unknown>;
   try { body = (await request.json()) as Record<string, unknown>; } catch { return json({ error: 'JSON inválido.' }, 400); }
