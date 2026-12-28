@@ -188,7 +188,7 @@ function sumMovByPrefix(mov: Map<string, { d: number; c: number }>, prefix: stri
   return Math.round(s * 100) / 100;
 }
 
-/** Fluxos de caixa pelo MÉTODO DIRECTO, derivados dos diários: cada transação
+/** Fluxos de caixa pelo MÉTODO DIRETO, derivados dos diários: cada transação
  *  que mexe na caixa (contas 11/12/13) é classificada pela contrapartida
  *  dominante (a conta não-caixa com maior montante no lançamento). Cobre os
  *  formatos com DebitLine/CreditLine e com Line. Transferências caixa↔caixa
@@ -198,7 +198,7 @@ function extractFluxosDirectos(glEntriesEl: Element | null): (Partial<Contabilid
   const isCaixa = (id: string) => /^1[123]/.test(id);
   const f = {
     recebClientes: 0, pagFornecedores: 0, pagPessoal: 0, imposto: 0, outrosOp: 0,
-    pagInvest: 0, recebInvest: 0, finObtidos: 0, pagFin: 0, realizCapital: 0,
+    pagInvest: 0, recebInvest: 0, subsJuros: 0, finObtidos: 0, pagFin: 0, realizCapital: 0,
   };
   let movimentos = 0;
   for (const j of localDescendants(glEntriesEl, 'Journal')) {
@@ -222,8 +222,10 @@ function extractFluxosDirectos(glEntriesEl: Element | null): (Partial<Contabilid
       const amt = Math.abs(delta);
       movimentos++;
       if (entrada) {
-        if (acc.startsWith('21') || (acc.startsWith('7') && !acc.startsWith('79'))) f.recebClientes += amt;
-        else if (acc.startsWith('79'))                              f.recebInvest += amt;   // juros obtidos
+        // Juros obtidos (79) e subsídios (75/59) têm rubrica própria na DFC
+        // ("Subsídios ao investimento / juros e rendimentos"), fora de recebInvest.
+        if (acc.startsWith('79') || acc.startsWith('75') || acc.startsWith('59')) f.subsJuros += amt;
+        else if (acc.startsWith('21') || acc.startsWith('7'))       f.recebClientes += amt;
         else if (acc.startsWith('241'))                             f.imposto -= amt;        // reembolso IRC
         else if (acc.startsWith('24'))                              f.outrosOp += amt;       // IVA/SS a recuperar
         else if (acc.startsWith('25'))                              f.finObtidos += amt;
@@ -246,7 +248,7 @@ function extractFluxosDirectos(glEntriesEl: Element | null): (Partial<Contabilid
   }
   if (movimentos === 0) return undefined;
   const r2 = (n: number) => Math.round(n * 100) / 100;
-  const all = [f.recebClientes, f.pagFornecedores, f.pagPessoal, f.imposto, f.outrosOp, f.pagInvest, f.recebInvest, f.finObtidos, f.pagFin, f.realizCapital];
+  const all = [f.recebClientes, f.pagFornecedores, f.pagPessoal, f.imposto, f.outrosOp, f.pagInvest, f.recebInvest, f.subsJuros, f.finObtidos, f.pagFin, f.realizCapital];
   if (all.every(v => Math.abs(v) < 0.005)) return undefined;
   return {
     movimentos,
@@ -257,9 +259,11 @@ function extractFluxosDirectos(glEntriesEl: Element | null): (Partial<Contabilid
     fcOutrosOperacionais:      r2(f.outrosOp),
     fcPagamentosInvestimento:  r2(f.pagInvest),
     fcRecebimentosInvestimento: r2(f.recebInvest),
+    fcSubsidiosJurosInvestimento: r2(f.subsJuros),
     fcFinanciamentosObtidos:   r2(f.finObtidos),
     fcPagamentosFinanciamento: r2(f.pagFin),
     fcRealizacoesCapital:      r2(f.realizCapital),
+    fluxosOrigem: 'saft' as const,
   };
 }
 
@@ -801,7 +805,7 @@ export function parseSAFT(xmlText: string): SAFTParseResult {
   }
 
   // ═════════════════════════════════════════════════════════════════
-  // FLUXOS DE CAIXA — método directo a partir dos diários (independente
+  // FLUXOS DE CAIXA — método direto a partir dos diários (independente
   // de o ficheiro trazer saldos: basta haver lançamentos).
   // ═════════════════════════════════════════════════════════════════
   {
@@ -810,12 +814,13 @@ export function parseSAFT(xmlText: string): SAFTParseResult {
     if (fluxos) {
       const { movimentos, ...fc } = fluxos;
       contabilidade = { ...(contabilidade ?? {}), ...fc };
-      filled.push(`Fluxos de caixa (método directo, ${movimentos} movimentos de caixa)`);
+      filled.push(`Fluxos de caixa (método direto, ${movimentos} movimentos de caixa)`);
       const fcPairs: [string, number | undefined][] = [
         ['Recebimentos de clientes', fc.fcRecebimentosClientes],
         ['Pagamentos a fornecedores', fc.fcPagamentosFornecedores],
         ['Pagamentos ao pessoal', fc.fcPagamentosPessoal],
         ['Imposto s/ rendimento (líq. pago)', fc.fcImpostoRendimento],
+        ['Subsídios ao investimento / juros e rendimentos', fc.fcSubsidiosJurosInvestimento],
         ['Financiamentos obtidos', fc.fcFinanciamentosObtidos],
       ];
       for (const [label, v] of fcPairs) {
