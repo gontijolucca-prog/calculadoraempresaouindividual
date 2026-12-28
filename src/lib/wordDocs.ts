@@ -122,7 +122,7 @@ const MESES_EXTENSO = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho
   'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
 /** ISO AAAA-MM-DD → "28 de março de 2025". Vazio/inválido → null (nunca inventa data). */
-function dataPorExtenso(iso: unknown): string | null {
+function dataIsoPorExtenso(iso: unknown): string | null {
   if (typeof iso !== 'string') return null;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
   if (!m) return null;
@@ -143,10 +143,18 @@ function horaPorExtenso(hora: unknown): string | null {
   return `${hh}h${String(mm).padStart(2, '0')}`;
 }
 
-/** Data de hoje por extenso ("5 de junho de 2026") — data de emissão dos documentos. */
-function hojePorExtenso(): string {
-  const d = new Date();
+/** Data por extenso em pt-PT ("5 de junho de 2026"). */
+export function dataPorExtenso(d: Date): string {
   return `${d.getDate()} de ${MESES_PT[d.getMonth()]} de ${d.getFullYear()}`;
+}
+
+/** Converte uma data de <input type="date"> (AAAA-MM-DD) em Date local. */
+export function dataIsoParaDate(iso: string): Date | undefined {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso ?? '').trim());
+  if (!m) return undefined;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (Number.isNaN(d.getTime()) || d.getMonth() !== Number(m[2]) - 1 || d.getDate() !== Number(m[3])) return undefined;
+  return d;
 }
 
 /**
@@ -201,11 +209,12 @@ function drLinhas(p: PreviSaState) {
 
 // ─── Embrulho Word-HTML ───────────────────────────────────────────────────────
 
-const construirEstilo = () => `
-  /* A4 com as margens do preset P2 (relatório e contas): 22 / 25 / 22 / 22 mm.
-     Este @page serve o .doc Word e o ecrã; na impressão HTML o Paged.js assume
-     o @page (margens + rodapé «Página X de Y» em todas as páginas). */
-  @page { size: 21cm 29.7cm; margin: 2.2cm 2.2cm 2.5cm 2.2cm; mso-page-orientation: portrait; }
+const construirEstilo = (pageMargins = '2.2cm 2.2cm 2.5cm 2.2cm') => `
+  /* A4 com as margens do preset P2 (relatório e contas): 22 / 25 / 22 / 22 mm
+     (a declaração usa o P1 jurídico: 25 / 30 / 25 / 30 mm).
+     Esta regra de página serve o .doc Word e o ecrã; na impressão HTML o Paged.js
+     assume a paginação (margens + rodapé «Página X de Y» em todas as páginas). */
+  @page { size: 21cm 29.7cm; margin: ${pageMargins}; mso-page-orientation: portrait; }
   * { box-sizing: border-box; }
   html { background: ${C.white}; }
   body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 10.5pt; line-height: 1.4; color: ${C.dark}; margin: 0; background: ${C.white}; }
@@ -260,7 +269,7 @@ const construirEstilo = () => `
   table.compact .dash { letter-spacing: 0; }
   table.compact th { font-size: 7.2pt; letter-spacing: 0; word-break: normal; overflow-wrap: normal; }
   /* Ecrã: pré-visualização fluida à largura do painel (nunca corta na horizontal).
-     A paginação/medidas A4 reais vêm do @page na impressão e no Word. */
+     A paginação/medidas A4 reais vêm da regra de página na impressão e no Word. */
   @media screen {
     body.editing { padding: 1.4cm 1.2cm; max-width: 21cm; margin: 0 auto; }
     body.editing [contenteditable]:focus { outline: 2px solid rgba(6,119,255,0.35); outline-offset: 2px; border-radius: 2px; }
@@ -304,14 +313,14 @@ const construirEstiloActa = () => `
 
 let C: PaletaPdf = BASE;
 let COR_ATUAL: string = C.blue;
-function wordShell(title: string, body: string, opts: { ata?: boolean } = {}): string {
+function wordShell(title: string, body: string, opts: { ata?: boolean; extraCss?: string; pageMargins?: string } = {}): string {
   const ata = !!opts.ata;
   return `<html lang="pt-PT" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
 <head>
 <meta charset="utf-8">
 <meta name="ProgId" content="Word.Document">
 <title>${esc(title)}</title>
-<style>${ata ? construirEstiloActa() : construirEstilo()}</style>
+<style>${ata ? construirEstiloActa() : construirEstilo(opts.pageMargins)}${opts.extraCss ? `\n${opts.extraCss}` : ''}</style>
 </head>
 <body>${body}</body>
 </html>`;
@@ -323,7 +332,7 @@ function marcaEscritorio(c: Ctx): string {
   const logo = c.office.logoDataUrl?.startsWith('data:image')
     ? `<img src="${c.office.logoDataUrl}" alt="" style="display:block;max-height:16mm;max-width:52mm;object-fit:contain;margin-bottom:3pt" />`
     : '';
-  return `<div style="margin:0 0 7pt">${logo}<b style="color:${C.dark};font-size:9.5pt">${esc(nomeMarcaDocumento(c.office))}</b></div>`;
+  return `<div class="marca-escritorio" style="margin:0 0 7pt">${logo}<b style="color:${C.dark};font-size:9.5pt">${esc(nomeMarcaDocumento(c.office))}</b></div>`;
 }
 
 /** Topo discreto da Ata (P1): logo ≤30 mm ou nome 9 pt 600 + linha de identidade 8 pt. */
@@ -845,40 +854,158 @@ ${rodape(c)}`;
   return wordShell(`Demonstracoes Financeiras Sintese ${c.ano}`, body);
 }
 
-export function buildDeclaracaoResponsabilidade(emp: EmpresaRecord, office: OfficeSettings): string {
-  const c = ctx(emp, office);
-  const nomeCC = c.contabilista ? esc(c.contabilista) : FILL;
-  const cedula = c.cedula ? esc(c.cedula) : FILL;
-  const entidade = c.nome ? esc(c.nome) : FILL;
-  const nif = c.nif ? esc(c.nif) : FILL;
-  const local = c.localEscritorio ? esc(c.localEscritorio) : FILL;
-  const body = `${marcaEscritorio(c)}
-<p style="text-align:right;color:${C.medium};font-size:8.5pt">(PROPOSTA)</p>
-<h1 class="title" style="text-align:center;border:0;color:${C.dark}">DECLARA&Ccedil;&Atilde;O DE RESPONSABILIDADE FINAL DE EXERC&Iacute;CIO</h1>
-<p>Nos termos do disposto no n.&ordm; 6 do Artigo 12.&ordm; do C&oacute;digo Deontol&oacute;gico dos Contabilistas Certificados, emite-se a presente declara&ccedil;&atilde;o a pedido do contabilista certificado ${nomeCC}, c&eacute;dula profissional n.&ordm; ${cedula}, a quem compete planificar, organizar, coordenar a execu&ccedil;&atilde;o da contabilidade e assumir a responsabilidade pela regularidade t&eacute;cnica, nas &aacute;reas contabil&iacute;stica e fiscal de ${entidade} (entidade), NIF/NIPC ${nif}, do exerc&iacute;cio fiscal de ${c.ano}.</p>
-<p>Para o efeito, declara-se como &eacute; nosso dever que:</p>
-<p>N&atilde;o foram omitidos quaisquer documentos ou informa&ccedil;&otilde;es relevantes com efeitos na contabilidade e na verdade fiscal, designadamente:</p>
-<ul>
-<li>N&atilde;o foram ocultados, omitidos, viciados ou destru&iacute;dos documentos de suporte contabil&iacute;stico ou sonegada informa&ccedil;&atilde;o que tenha influ&ecirc;ncia direta na situa&ccedil;&atilde;o contabil&iacute;stica e fiscal da entidade;</li>
-<li>Foram transmitidos todos os compromissos e todas as responsabilidades, reais ou contingentes que afetam a situa&ccedil;&atilde;o da empresa;</li>
-<li>A empresa n&atilde;o tem nenhum lit&iacute;gio ou conflito esperado com qualquer entidade para al&eacute;m dos divulgados nas demonstra&ccedil;&otilde;es financeiras;</li>
-<li>N&atilde;o existem acordos em quaisquer institui&ccedil;&otilde;es envolvendo compensa&ccedil;&otilde;es de saldos, restri&ccedil;&otilde;es de movimentos de dinheiro ou linhas de cr&eacute;dito, para al&eacute;m dos divulgados;</li>
-<li>As despesas n&atilde;o documentadas ter&atilde;o a correspondente penaliza&ccedil;&atilde;o fiscal;</li>
-<li>N&atilde;o existem irregularidades envolvendo os &oacute;rg&atilde;os sociais que possam ter efeito relevante nas demonstra&ccedil;&otilde;es financeiras;</li>
-<li>N&atilde;o temos projetos ou a&ccedil;&otilde;es em curso que possam afetar a continuidade das opera&ccedil;&otilde;es da empresa;</li>
-<li>Todas as situa&ccedil;&otilde;es que possam afetar as demonstra&ccedil;&otilde;es financeiras e fiscais foram comunicadas em devido tempo;</li>
-<li>Foram prestados todos os esclarecimentos solicitados pelo contabilista certificado.</li>
-</ul>
-<p style="margin-top:20pt">${local}, ${hojePorExtenso()}</p>
-<p style="margin-top:24pt"><strong>A Ger&ecirc;ncia/Administra&ccedil;&atilde;o</strong><br>${gerenciaNomes(emp)}</p>
-${rodape(c)}`;
-  return wordShell(`Declaracao de Responsabilidade ${c.ano}`, body);
+// ─── Declaração de Responsabilidade Final de Exercício ───────────────────────
+
+export type ModoDeclaracao = 'final' | 'rascunho';
+
+export interface DeclaracaoGerente { nome: string; cargo?: string }
+
+export interface DeclaracaoOpts {
+  /** 'final' (por omissão) sai sem marca; 'rascunho' leva a marca «RASCUNHO». */
+  modo?: ModoDeclaracao;
+  /** Local da assinatura (por omissão, a localidade do escritório). */
+  local?: string;
+  /** Data da assinatura (por omissão, hoje). */
+  data?: Date;
+  /** Lista explícita de assinantes; omitida → lida da ficha societária. */
+  gerentes?: DeclaracaoGerente[];
 }
 
-function gerenciaNomes(emp: EmpresaRecord): string {
+/** Linha em branco de campo por preencher (nunca pontilhados ………). */
+const VAZIO = '______';
+
+const normNome = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+
+function limparGerentes(lista: DeclaracaoGerente[]): DeclaracaoGerente[] {
+  const out: DeclaracaoGerente[] = [];
+  for (const g of lista) {
+    const nome = String(g?.nome ?? '').trim().replace(/\s+/g, ' ');
+    if (!nome) continue;
+    if (out.some(x => normNome(x.nome) === normNome(nome))) continue;
+    const cargo = String(g?.cargo ?? '').trim().replace(/\s+/g, ' ') || 'Gerente';
+    out.push({ nome, cargo });
+  }
+  return out;
+}
+
+/**
+ * Assinantes do bloco «A Gerência/Administração»: o gerente da ficha
+ * societária (`gerenteNome`, aceita vários nomes separados por «;») mais os
+ * gerentes/administradores adicionais de `societaria.gerentes`. Uma lista
+ * explícita em `opts.gerentes` substitui a da ficha. Nunca inventa nomes nem
+ * cargos: sem dados devolve lista vazia.
+ */
+export function gerentesDeclaracao(emp: EmpresaRecord, opts?: DeclaracaoGerente[]): DeclaracaoGerente[] {
+  if (opts) return limparGerentes(opts);
   const soc = emp.profile?.societaria;
-  if (soc?.gerenteNome && soc.gerenteNome.trim()) return esc(soc.gerenteNome) + ' (gerente)';
-  return `${FILL} (nomes e cargos)`;
+  const base: DeclaracaoGerente[] = String(soc?.gerenteNome ?? '')
+    .split(/[;\n\r]+/)
+    .map(n => n.trim())
+    .filter(Boolean)
+    .map(nome => ({ nome, cargo: 'Gerente' }));
+  const extras = Array.isArray(soc?.gerentes) ? soc.gerentes : [];
+  return limparGerentes([...base, ...extras]);
+}
+
+/** Campos obrigatórios em falta para emitir a declaração em versão final. */
+export function pendenciasDeclaracao(emp: EmpresaRecord, office: OfficeSettings, opts: DeclaracaoOpts = {}): string[] {
+  const c = ctx(emp, office);
+  const out: string[] = [];
+  const entidade = String(emp.nome || emp.profile?.nomeCliente || '').trim();
+  if (!entidade) out.push('Nome da entidade');
+  if (!c.nif) out.push('NIF/NIPC da entidade');
+  if (!c.contabilista.trim()) out.push('Nome do contabilista certificado');
+  if (!c.cedula.trim()) out.push('Cédula profissional do contabilista certificado');
+  if (!String(opts.local ?? c.localEscritorio).trim()) out.push('Local da assinatura');
+  if (opts.data !== undefined && (!(opts.data instanceof Date) || Number.isNaN(opts.data.getTime()))) {
+    out.push('Data da assinatura');
+  }
+  if (gerentesDeclaracao(emp, opts.gerentes).length === 0) out.push('Gerente(s) / administrador(es) assinantes');
+  return out;
+}
+
+/** Estilo próprio da declaração — preset P1 jurídico (A4, 25/30/25/30 mm),
+ *  corpo 11 pt preto com hifenização, lista com travessão e pendente,
+ *  assinaturas em bloco que nunca parte entre páginas. */
+const estiloDeclaracao = () => `
+  /* Declaração de Responsabilidade — texto do preset P1 (jurídico); a regra de
+     página com margens 25/30/25/30 mm é a única do documento (ver wordShell). */
+  .declaracao { font-family: Georgia, 'Times New Roman', Times, serif; font-size: 11pt; line-height: 1.42; color: #111111; }
+  .declaracao p { font-family: Georgia, 'Times New Roman', Times, serif; font-size: 11pt; line-height: 1.42; color: #111111; margin: 0 0 6pt; text-align: justify; hyphens: auto; -webkit-hyphens: auto; orphans: 3; widows: 3; }
+  .declaracao .marca-escritorio { margin: 0 0 6pt; }
+  .declaracao .marca-escritorio b { font-family: Georgia, 'Times New Roman', Times, serif; font-size: 10.5pt !important; color: #111111 !important; letter-spacing: .2pt; }
+  .declaracao p.rascunho { text-align: right; font-family: Arial, Helvetica, sans-serif; font-size: 10.5pt; font-weight: 700; letter-spacing: 1.2pt; color: #7a7a7a; margin: 0 0 2pt; }
+  .declaracao h1.title { font-family: Georgia, 'Times New Roman', Times, serif; font-size: 15pt; font-weight: 700; line-height: 1.2; color: #111111; letter-spacing: .2pt; text-align: center; border: 0; border-bottom: 0.8pt solid ${C.blue}; padding-bottom: 4pt; margin: 0 0 10pt; break-after: avoid; page-break-after: avoid; break-inside: avoid; }
+  .declaracao p.lead { margin: 8pt 0 3pt; break-after: avoid; page-break-after: avoid; }
+  .declaracao ul.afirmacoes { list-style: none; margin: 0 0 8pt; padding-left: 16pt; break-inside: auto; page-break-inside: auto; }
+  .declaracao ul.afirmacoes li { margin: 0 0 3pt; padding-left: 0; text-indent: -16pt; font-family: Georgia, 'Times New Roman', Times, serif; font-size: 11pt; line-height: 1.42; color: #111111; text-align: justify; hyphens: auto; -webkit-hyphens: auto; break-inside: avoid; page-break-inside: avoid; }
+  .declaracao .fecho { margin-top: 10pt; break-inside: avoid; page-break-inside: avoid; }
+  .declaracao .fecho p.local-data { margin: 0 0 8pt; text-align: left; break-after: avoid; page-break-after: avoid; }
+  .declaracao .fecho p.gerencia-titulo { margin: 0; text-align: left; break-after: avoid; page-break-after: avoid; }
+  .declaracao table.assinantes { width: 100%; border-collapse: collapse; margin: 2pt 0 0; break-inside: avoid; page-break-inside: avoid; }
+  .declaracao table.assinantes td { width: 50%; vertical-align: bottom; padding: 0 14pt 6pt 0; border: 0; }
+  .declaracao .assinante { break-inside: avoid; page-break-inside: avoid; }
+  .declaracao .assinante .espaco { height: 24mm; }
+  .declaracao .assinante .linha { border-top: 0.9pt solid #111111; width: 100%; max-width: 72mm; }
+  .declaracao .assinante .nome { padding-top: 3pt; font-size: 11pt; font-weight: 700; line-height: 1.25; color: #111111; }
+  .declaracao .assinante .cargo { font-size: 10.5pt; line-height: 1.25; color: #333333; }
+  .declaracao .ftr { margin-top: 16pt; padding-top: 4pt; border-top: 0.5pt solid #999999; color: #555555; font-family: Arial, Helvetica, sans-serif; font-size: 8pt; text-align: right; }
+`;
+
+export function buildDeclaracaoResponsabilidade(emp: EmpresaRecord, office: OfficeSettings, opts: DeclaracaoOpts = {}): string {
+  const c = ctx(emp, office);
+  const modo: ModoDeclaracao = opts.modo === 'rascunho' ? 'rascunho' : 'final';
+  const entidadeBruta = String(emp.nome || emp.profile?.nomeCliente || '').trim();
+  const cc = c.contabilista.trim();
+  const cedula = c.cedula.trim();
+  const entidade = entidadeBruta ? esc(entidadeBruta) : VAZIO;
+  const nif = c.nif ? esc(c.nif) : VAZIO;
+  const nomeCC = cc ? esc(cc) : VAZIO;
+  const cedulaTxt = cedula ? esc(cedula) : VAZIO;
+  const localBruto = String(opts.local ?? c.localEscritorio).trim();
+  const localTxt = localBruto ? esc(localBruto) : `Local: ${VAZIO}`;
+  const data = opts.data === undefined ? new Date() : opts.data;
+  const dataValida = data instanceof Date && !Number.isNaN(data.getTime());
+  const dataTxt = dataValida ? dataPorExtenso(data) : `Data: ${VAZIO}`;
+  const gerentes = gerentesDeclaracao(emp, opts.gerentes);
+  const marcaRascunho = modo === 'rascunho' ? '<p class="rascunho">RASCUNHO</p>' : '';
+
+  // Um bloco por assinante (2 colunas); em falta, linha em branco rotulada.
+  const celulas = gerentes.length
+    ? gerentes.map(g => `<td><div class="assinante"><div class="espaco">&nbsp;</div><div class="linha"></div><div class="nome">${esc(g.nome)}</div><div class="cargo">${esc(g.cargo || 'Gerente')}</div></div></td>`)
+    : [`<td><div class="assinante"><div class="espaco">&nbsp;</div><div class="linha"></div><div class="nome">${VAZIO}</div><div class="cargo">(nome e cargo)</div></div></td>`];
+  const linhasAssin: string[] = [];
+  for (let i = 0; i < celulas.length; i += 2) {
+    const par = celulas.slice(i, i + 2);
+    linhasAssin.push(`<tr>${par.join('')}${par.length === 1 ? '<td></td>' : ''}</tr>`);
+  }
+  const tabelaAssin = `<table class="assinantes"><tbody>${linhasAssin.join('')}</tbody></table>`;
+
+  const body = `<div class="declaracao">
+${marcaEscritorio(c)}${marcaRascunho}
+<h1 class="title">Declara&ccedil;&atilde;o de responsabilidade de final de exerc&iacute;cio</h1>
+<p>Nos termos do disposto no n.&ordm; 6 do Artigo 12.&ordm; do C&oacute;digo Deontol&oacute;gico dos Contabilistas Certificados, emite-se a presente declara&ccedil;&atilde;o a pedido do contabilista certificado ${nomeCC}, c&eacute;dula profissional n.&ordm; ${cedulaTxt}, a quem compete planificar, organizar, coordenar a execu&ccedil;&atilde;o da contabilidade e assumir a responsabilidade pela regularidade t&eacute;cnica, nas &aacute;reas contabil&iacute;stica e fiscal de ${entidade}, NIF/NIPC ${nif}, do exerc&iacute;cio fiscal de ${c.ano}.</p>
+<p class="lead">Para o efeito, declara-se, como &eacute; nosso dever, que:</p>
+<ul class="afirmacoes">
+<li>&ndash; N&atilde;o foram omitidos documentos ou informa&ccedil;&otilde;es relevantes com efeitos na contabilidade e na verdade fiscal;</li>
+<li>&ndash; N&atilde;o foram ocultados, omitidos, viciados ou destru&iacute;dos documentos de suporte contabil&iacute;stico ou sonegada informa&ccedil;&atilde;o que tenha influ&ecirc;ncia direta na situa&ccedil;&atilde;o contabil&iacute;stica e fiscal da entidade;</li>
+<li>&ndash; Foram transmitidos todos os compromissos e todas as responsabilidades, reais ou contingentes que afetam a situa&ccedil;&atilde;o da empresa;</li>
+<li>&ndash; A empresa n&atilde;o tem nenhum lit&iacute;gio ou conflito esperado com qualquer entidade para al&eacute;m dos divulgados nas demonstra&ccedil;&otilde;es financeiras;</li>
+<li>&ndash; N&atilde;o existem acordos em quaisquer institui&ccedil;&otilde;es envolvendo compensa&ccedil;&otilde;es de saldos, restri&ccedil;&otilde;es de movimentos de dinheiro ou linhas de cr&eacute;dito, para al&eacute;m dos divulgados;</li>
+<li>&ndash; As despesas n&atilde;o documentadas ter&atilde;o a correspondente penaliza&ccedil;&atilde;o fiscal;</li>
+<li>&ndash; N&atilde;o existem irregularidades envolvendo os &oacute;rg&atilde;os sociais que possam ter efeito relevante nas demonstra&ccedil;&otilde;es financeiras;</li>
+<li>&ndash; N&atilde;o temos projetos ou a&ccedil;&otilde;es em curso que possam afetar a continuidade das opera&ccedil;&otilde;es da empresa;</li>
+<li>&ndash; Todas as situa&ccedil;&otilde;es que possam afetar as demonstra&ccedil;&otilde;es financeiras e fiscais foram comunicadas em devido tempo;</li>
+<li>&ndash; Foram prestados todos os esclarecimentos solicitados pelo contabilista certificado.</li>
+</ul>
+<div class="fecho">
+<p class="local-data">${localTxt}, ${dataTxt}</p>
+<p class="gerencia-titulo"><strong>A Ger&ecirc;ncia/Administra&ccedil;&atilde;o</strong></p>
+${tabelaAssin}
+</div>
+${rodape(c)}
+</div>`;
+  return wordShell(`Declaracao de Responsabilidade ${c.ano}`, body, { extraCss: estiloDeclaracao(), pageMargins: '2.5cm 3cm 2.5cm 3cm' });
 }
 
 export function buildActaAG(emp: EmpresaRecord, office: OfficeSettings): string {
@@ -903,8 +1030,8 @@ export function buildActaAG(emp: EmpresaRecord, office: OfficeSettings): string 
   const presidenteIsSocio = !!presidente && socios.some(s => s.nome.trim().toLowerCase() === presidente.toLowerCase());
 
   // Data e hora reais da AG — nunca inventar (sem campos → "por indicar").
-  const dataExt = dataPorExtenso(soc?.actaData);
-  const horaExt = dataPorExtenso(soc?.actaData) ? horaPorExtenso(soc?.actaHora) : null;
+  const dataExt = dataIsoPorExtenso(soc?.actaData);
+  const horaExt = dataIsoPorExtenso(soc?.actaData) ? horaPorExtenso(soc?.actaHora) : null;
 
   // Local: sede/localidade DO CLIENTE, nunca a localidade do escritório.
   const localCliente = (emp.profile?.localidade || '').trim();
@@ -959,7 +1086,7 @@ export function buildActaAG(emp: EmpresaRecord, office: OfficeSettings): string 
   if (dispensa === 'sim') {
     dispensaHtml = '<p>Dispensa de formalidades pr&eacute;vias de convocat&oacute;ria: sim (art. 54.&ordm; CSC).</p>';
   } else if (dispensa === 'nao') {
-    const dataConv = dataPorExtenso(soc?.actaDataConvocatoria);
+    const dataConv = dataIsoPorExtenso(soc?.actaDataConvocatoria);
     dispensaHtml = `<p>Convocat&oacute;ria: convocada${dataConv ? ` em ${dataConv}` : ''} (art. 54.&ordm; CSC).</p>`;
   }
 
@@ -1207,15 +1334,21 @@ export function fillStatusFor(id: DocTypeId, emp: EmpresaRecord, office: OfficeS
   switch (id) {
     case 'dr':
       return previsa ? 'completo' : 'modelo';
-    case 'declaracao':
-      return temCC && !!office.cedulaProfissional && temIdent ? 'completo' : (temIdent || temCC) ? 'parcial' : 'modelo';
+    case 'declaracao': {
+      // O badge espelha o que o builder precisa mesmo: sem localidade, gerente
+      // ou cédula o documento NÃO está completo (não pode dizer "Preenchido").
+      if (pendenciasDeclaracao(emp, office).length === 0) return 'completo';
+      const temAlgo = temIdent || temCC || !!office.cedulaProfissional?.trim()
+        || !!soc?.gerenteNome?.trim() || !!(soc?.gerentes ?? []).some(g => g.nome?.trim());
+      return temAlgo ? 'parcial' : 'modelo';
+    }
     case 'acta': {
       // Ata só está "completa" quando os dados da AG estão todos definidos:
       // sócios + capital + data + número + hora + votação + aplicação + dispensa.
       const dispensaRaw = soc?.actaDispensaConvocatoria as unknown;
       const dispensa = dispensaRaw === true ? 'sim' : dispensaRaw === false ? 'nao' : dispensaRaw;
       const temDispensa = dispensa === 'sim' || dispensa === 'nao';
-      const temData = dataPorExtenso(soc?.actaData) != null;
+      const temData = dataIsoPorExtenso(soc?.actaData) != null;
       const temHora = horaPorExtenso(soc?.actaHora) != null;
       const temNumero = !!(soc?.actaNumero || '').trim();
       const vot = soc?.actaVotacao;

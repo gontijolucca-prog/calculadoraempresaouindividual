@@ -115,6 +115,8 @@ export interface ClientProfile {
     actaAplicacao?: 'resultados_transitados' | 'reservas_legais' | 'dividendos' | 'outra' | '';
     actaAplicacaoDetalhe?: string;
     actaPresencas?: 'todos_presentes' | 'alguns_representados' | 'lista_anexa' | '';
+    /** Outros gerentes/administradores que assinam a declaração, além de gerenteNome. */
+    gerentes?: Array<{ nome: string; cargo?: string }>;
   };
   distribuicao: { salario: boolean; dividendos: boolean; reinvestir: boolean; misto: boolean };
   fiscalAtual: {
@@ -1070,6 +1072,71 @@ export default function ClientProfile({
                     ))}
                   </datalist>
                 </div>
+              </div>
+              <div className="mb-3 rounded-[10px] border border-slate-200 bg-slate-50/60 p-3">
+                <div className="flex items-start justify-between gap-2 mb-2">
+                  <div>
+                    <p className="text-[12px] font-[700] text-slate-700">Outros gerentes / administradores</p>
+                    <p className="text-[11px] text-slate-500 font-[500]">Assinam a Declaração de Responsabilidade além do gerente indicado acima.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSoc({ gerentes: [...(st.societaria.gerentes ?? []), { nome: '', cargo: 'Gerente' }] })}
+                    className="shrink-0 px-2.5 py-1.5 rounded-[8px] border border-slate-200 bg-white text-[12px] font-[700] text-slate-600 hover:border-[var(--accent)]/50"
+                  >
+                    + Adicionar
+                  </button>
+                </div>
+                {(st.societaria.gerentes ?? []).length === 0 ? (
+                  <p className="text-[11.5px] text-slate-400 font-[500]">Nenhum gerente adicional.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {(st.societaria.gerentes ?? []).map((g, i) => (
+                      <div key={i} className="grid grid-cols-[minmax(0,1fr)_130px_34px] gap-2 items-center">
+                        <input
+                          type="text"
+                          value={g.nome}
+                          aria-label={`Outro gerente ${i + 1} — nome`}
+                          placeholder="Nome"
+                          onChange={e => {
+                            const next = [...(st.societaria.gerentes ?? [])];
+                            next[i] = { ...next[i], nome: e.target.value };
+                            setSoc({ gerentes: next });
+                          }}
+                          className={inputClass}
+                        />
+                        <input
+                          type="text"
+                          list="cargos-gerentes"
+                          value={g.cargo ?? ''}
+                          aria-label={`Outro gerente ${i + 1} — cargo`}
+                          placeholder="Gerente"
+                          onChange={e => {
+                            const next = [...(st.societaria.gerentes ?? [])];
+                            next[i] = { ...next[i], cargo: e.target.value };
+                            setSoc({ gerentes: next });
+                          }}
+                          className={inputClass}
+                        />
+                        <button
+                          type="button"
+                          aria-label={`Remover gerente ${i + 1}`}
+                          title="Remover"
+                          onClick={() => setSoc({ gerentes: (st.societaria.gerentes ?? []).filter((_, j) => j !== i) })}
+                          className="h-9 rounded-[8px] border border-slate-200 bg-white text-slate-400 hover:text-red-600 hover:border-red-200 text-[16px] leading-none"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                    <datalist id="cargos-gerentes">
+                      <option value="Gerente" />
+                      <option value="Administrador" />
+                      <option value="Sócio-gerente" />
+                      <option value="Diretor" />
+                    </datalist>
+                  </div>
+                )}
               </div>
               <label className={labelClass}>Quem são os sócios</label>
               <div className="space-y-2">
