@@ -31,6 +31,12 @@ describe('simRequired — cada simulador tem obrigatórios definidos e claros', 
     assert.equal(isSimReady('imoveis', { valorImovel: 200000 }), true);
     assert.ok(getMissingFields('salario', { salarioBruto: 0 }).length === 1);
     assert.equal(isSimReady('salario', { salarioBruto: 1200 }), true);
+    // fronteiras do gate: negativo/NaN/infinito/string não geram; 0,01 gera
+    assert.equal(isSimReady('salario', { salarioBruto: -1 }), false);
+    assert.equal(isSimReady('salario', { salarioBruto: Number.NaN }), false);
+    assert.equal(isSimReady('salario', { salarioBruto: Number.POSITIVE_INFINITY }), false);
+    assert.equal(isSimReady('salario', { salarioBruto: '2000' }), false);
+    assert.equal(isSimReady('salario', { salarioBruto: 0.01 }), true);
     assert.ok(getMissingFields('selfss', { income: 0 }).length === 1);
     assert.equal(isSimReady('selfss', { income: 1500 }), true);
   });

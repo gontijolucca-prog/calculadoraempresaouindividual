@@ -3,7 +3,7 @@ import { numInput, intInput } from './lib/inputGuards';
 import React, { useMemo } from 'react';
 import { Banknote, User, ChevronDown, ShieldCheck, Euro } from 'lucide-react';
 import { cn } from './lib/utils';
-import { calcSalarioLiquido, type EstadoCivil, type SalarioParams } from './lib/salario';
+import { calcSalarioLiquido, salarioParamsFromState, type EstadoCivil } from './lib/salario';
 import { useTheme } from './ThemeContext';
 import { Tip } from './Tip';
 import { FlowWizard, type FlowStep } from './FlowWizard';
@@ -51,24 +51,8 @@ export default function SalarioLiquidoSimulator({ initialState, onStateChange }:
 
   const result = useMemo(() => {
     if (s.salarioBruto <= 0) return null;
-    const params: SalarioParams = {
-      salarioBruto: s.salarioBruto,
-      estadoCivil: s.estadoCivil,
-      nrDependentes: s.nrDependentes,
-      localizacao: s.localizacao,
-      duodecimos: s.duodecimos,
-      subsidioAlimentacaoDiario: s.subsidioAlimentacaoDiario,
-      tipoSubsidio: s.tipoSubsidio,
-      diasSubsidio: s.diasSubsidio,
-      irsJovem: s.irsJovem,
-      anosAtividade: s.anosAtividade,
-      idade: s.idade,
-      taxaSeguroTrabalho: (s.taxaSeguroTrabalho || 0) / 100,
-      deficiente: s.deficiente ?? false,
-      dependentesDeficientes: Math.max(0, Math.floor(s.nrDependentesDeficientes ?? 0)),
-      conjugeDeficiente: s.conjugeDeficiente ?? false,
-    };
-    return calcSalarioLiquido(params);
+    // Mesma fonte de parâmetros que o PDF/histórico (paridade ecrã ↔ PDF).
+    return calcSalarioLiquido(salarioParamsFromState(s));
   }, [s]);
 
   const ptEur = (v: number) => new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0);

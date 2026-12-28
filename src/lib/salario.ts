@@ -44,6 +44,66 @@ export interface SalarioParams {
   conjugeDeficiente?: boolean;
 }
 
+/** Estado cru do simulador (como vive no App / PDF / histórico). */
+export interface SalarioStateLike {
+  salarioBruto?: unknown;
+  estadoCivil?: unknown;
+  nrDependentes?: unknown;
+  localizacao?: unknown;
+  duodecimos?: unknown;
+  subsidioAlimentacaoDiario?: unknown;
+  tipoSubsidio?: unknown;
+  diasSubsidio?: unknown;
+  irsJovem?: unknown;
+  anosAtividade?: unknown;
+  idade?: unknown;
+  taxaSeguroTrabalho?: unknown;
+  deficiente?: unknown;
+  nrDependentesDeficientes?: unknown;
+  conjugeDeficiente?: unknown;
+}
+
+const numEstado = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+
+/**
+ * FONTE ÚNICA do mapeamento estado → parâmetros do cálculo.
+ * Usado pelo ecrã (SalarioLiquidoSimulator), pelo PDF (via resultSimulacao) e
+ * pelo histórico (detailSimulacao) — garante paridade ao cêntimo.
+ */
+export function salarioParamsFromState(state: unknown): SalarioParams {
+  const s = (state ?? {}) as SalarioStateLike;
+  const estadoCivil: EstadoCivil = s.estadoCivil === 'casado_1titular' || s.estadoCivil === 'casado_2titulares'
+    ? s.estadoCivil
+    : 'solteiro';
+  const localizacao: RegiaoRF = s.localizacao === 'madeira' || s.localizacao === 'acores'
+    ? s.localizacao
+    : 'continente';
+  const tipoSubsidio: TipoSubsidioRefeicao = s.tipoSubsidio === 'dinheiro' ? 'dinheiro' : 'cartao';
+  const irsJovem = !!s.irsJovem;
+  // 0 dias é um valor válido (sem subsídio): o fallback 22 só para ausente/não finito.
+  const diasSubsidio = typeof s.diasSubsidio === 'number' && Number.isFinite(s.diasSubsidio)
+    ? Math.max(0, s.diasSubsidio)
+    : 22;
+  return {
+    salarioBruto: numEstado(s.salarioBruto),
+    estadoCivil,
+    nrDependentes: Math.max(0, Math.floor(numEstado(s.nrDependentes))),
+    localizacao,
+    duodecimos: !!s.duodecimos,
+    subsidioAlimentacaoDiario: numEstado(s.subsidioAlimentacaoDiario),
+    tipoSubsidio,
+    diasSubsidio,
+    irsJovem,
+    // Idade e anos de atividade só interessam ao IRS Jovem (CIRS art. 12.º-B).
+    anosAtividade: irsJovem ? Math.max(0, numEstado(s.anosAtividade)) : 0,
+    idade: irsJovem ? Math.max(0, numEstado(s.idade)) : 0,
+    taxaSeguroTrabalho: Math.max(0, numEstado(s.taxaSeguroTrabalho)) / 100,
+    deficiente: !!s.deficiente,
+    dependentesDeficientes: Math.max(0, Math.floor(numEstado(s.nrDependentesDeficientes))),
+    conjugeDeficiente: !!s.conjugeDeficiente,
+  };
+}
+
 export interface SalarioResult {
   salarioBruto: number;
   ssTrabalhador: number;

@@ -1,9 +1,10 @@
 import React, { createContext, useContext } from 'react';
 import { Download } from 'lucide-react';
 import { detailSimulacao, type SimView } from './lib/simSummary';
-import { resultSimulacao } from './lib/simResults';
+import { destaquesSalario, escolherDestaques, resultSimulacao } from './lib/simResults';
 import { getMissingFields } from './lib/simRequired';
 import { formatarPercentagem as pct } from './lib/formatos';
+import { rotuloAtividadePrincipal, rotuloRegimeContabilidade, rotuloTipoEntidade } from './lib/rotulosDocumento';
 import { calcViatura } from './lib/viaturas';
 import { compararModos, ETIQUETA_MODO, MODOS, type FinanciamentoInput } from './lib/viaturasFinanciamento';
 import { calcIMT, type TipoImovel, type Localizacao } from './lib/imt';
@@ -219,23 +220,18 @@ export function SimulatorPrintButton({ compact = false }: { compact?: boolean })
       nif: profile.nif?.trim() || 'Por preencher',
       escritorio: { nome: office.nome, corPrimaria: office.corPrimaria, logoDataUrl: office.logoDataUrl },
       nomeFicheiro: `Simulacao_${txt}_${profile.nomeCliente || ''}`,
-      // IMT: paginação real (sem encolher nem truncar) e aviso legal próprio.
-      ...(v === 'imt' ? { multipagina: true, rodape: IMT_RODAPE } : {}),
+      // IMT e salário usam paginação real (sem encolher nem truncar); o IMT
+      // leva o aviso legal próprio.
+      multipagina: v === 'salario' || v === 'imt',
+      ...(v === 'imt' ? { rodape: IMT_RODAPE } : {}),
     });
     const inputs = [...detailSimulacao(v, ctx.state), ...extraInputs(v, ctx.state)];
     const results = [...resultSimulacao(v, ctx.state, profile), ...extraResults(v, ctx.state, profile)];
-    // Três números-chave: os primeiros resultados com valor, dando prioridade
-    // a líquidos/totais/diferenças — a abertura que se lê em 3 segundos.
-    const vistos = new Set<string>();
-    const comValor = results.filter((r) => {
-      const chave = String(r.label).trim().toLowerCase();
-      if (!/\d/.test(r.valor) || !chave || vistos.has(chave)) return false;
-      vistos.add(chave);
-      return true;
-    });
-    const preferidos = comValor.filter((r) => /l[ií]quido|total|diferen|poupan|custo|mensalidade|imposto|resultado/i.test(r.label));
-    const escolhidos = (preferidos.length >= 3 ? preferidos : [...preferidos, ...comValor]).slice(0, 3);
-    if (escolhidos.length === 3) pdf.destaques(escolhidos);
+    // Três números-chave distintos (sem rótulos repetidos): no salário são as
+    // três métricas do ecrã (líquido mensal, custo mensal, custo anual); nos
+    // restantes, os primeiros resultados com valor ligados a líquidos/totais.
+    const escolhidos = v === 'salario' ? destaquesSalario(ctx.state) : escolherDestaques(results);
+    if (escolhidos.length >= 2) pdf.destaques(escolhidos);
     pdf.seccao('Parâmetros da simulação').tabela(inputs);
     pdf.seccao('Resultado da simulação').tabela(results);
 
@@ -287,9 +283,9 @@ export function SimulatorPrintButton({ compact = false }: { compact?: boolean })
       ? new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' }).format(x)
       : 'Por preencher');
     pdf.seccao('Enquadramento da empresa').tabela([
-      { label: 'Tipo de entidade', valor: String(p.tipoEntidade || 'Por definir').toUpperCase() },
-      { label: 'Regime de contabilidade', valor: p.regimeContabilidade ? String(p.regimeContabilidade) : 'Por definir' },
-      { label: 'Atividade principal', valor: p.atividadePrincipal ? String(p.atividadePrincipal) : 'Por definir' },
+      { label: 'Tipo de entidade', valor: rotuloTipoEntidade(p.tipoEntidade) },
+      { label: 'Regime de contabilidade', valor: rotuloRegimeContabilidade(p.regimeContabilidade) },
+      { label: 'Atividade principal', valor: rotuloAtividadePrincipal(p.atividadePrincipal) },
       { label: 'Faturação anual prevista', valor: eurOuTraco(p['faturaçaoAnualPrevista'] ?? p['faturacaoAnualPrevista']) },
       { label: 'Nº de funcionários', valor: String(p.nrFuncionarios ?? '—') },
       { label: 'Ano fiscal', valor: '2026 (OE 2026)' },
