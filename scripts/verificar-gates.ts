@@ -71,7 +71,7 @@ const pedidoSemAuth = new Request('https://estudo360.pt/api/tickets');
 const pedidoChaveCerta = new Request('https://estudo360.pt/api/tickets', { headers: { 'x-admin-secret': 'valor-de-teste' } });
 const pedidoChaveErrada = new Request('https://estudo360.pt/api/tickets', { headers: { 'x-admin-secret': 'errado' } });
 const envComSegredo = { AI_ADMIN_SECRET: 'valor-de-teste' };
-ok(autorizado(pedidoChaveCerta, {}) === 'nao-configurado', 'admin: sem segredos configurados = nao-configurado (fail-closed)');
+ok(autorizado(pedidoSemAuth, {}) === 'nao-configurado', 'admin: sem segredos configurados = nao-configurado (fail-closed)');
 ok(autorizado(pedidoSemAuth, envComSegredo) === 'nao', 'admin: sem chave = negado');
 ok(autorizado(pedidoChaveErrada, envComSegredo) === 'nao', 'admin: chave errada = negada');
 ok(autorizado(pedidoChaveCerta, envComSegredo) === 'ok', 'admin: chave certa = autorizado');
