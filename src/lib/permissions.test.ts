@@ -110,19 +110,22 @@ describe('permissions — cargo desconhecido não abre nada', () => {
 });
 
 describe('permissions — tabs do gabinete', () => {
-  it('admin vê tudo', () => {
+  it('admin vê tudo o que está visível (sem as 3 abas removidas)', () => {
     const t = tabsGabinete('admin')!;
-    assert.deepEqual(t, ['visao-geral', 'mapa-geral', 'dashboard', 'mapa-controlo', 'mapa-rh', 'tarefas', 'agenda', 'obrigacoes', 'cofre', 'equipa', 'lixeira']);
+    assert.deepEqual(t, ['mapa-geral', 'dashboard', 'mapa-controlo', 'mapa-rh', 'agenda', 'cofre', 'equipa', 'lixeira']);
+    for (const oculta of ['visao-geral', 'tarefas', 'obrigacoes']) assert.ok(!t.includes(oculta), oculta);
+    assert.ok(t.includes('agenda'), 'a Agenda passa a ser a casa das tarefas');
   });
   it('contabilista vê cofre e lixeira, não vê equipa', () => {
     const t = tabsGabinete('contabilista')!;
     assert.ok(t.includes('cofre') && t.includes('lixeira'));
     assert.ok(!t.includes('equipa'));
+    for (const oculta of ['visao-geral', 'tarefas', 'obrigacoes']) assert.ok(!t.includes(oculta), oculta);
   });
   it('estagiária só vê o operacional', () => {
     const t = tabsGabinete('estagiaria')!;
-    assert.ok(t.includes('tarefas'));
-    for (const escondida of ['cofre', 'equipa', 'lixeira']) assert.ok(!t.includes(escondida));
+    assert.deepEqual(t, ['mapa-geral', 'dashboard', 'mapa-controlo', 'mapa-rh', 'agenda']);
+    for (const escondida of ['cofre', 'equipa', 'lixeira', 'visao-geral', 'tarefas', 'obrigacoes']) assert.ok(!t.includes(escondida));
   });
   it('sem cargo não mostra nada até resolver (fail-closed)', () => {
     assert.deepEqual(tabsGabinete(null), []);

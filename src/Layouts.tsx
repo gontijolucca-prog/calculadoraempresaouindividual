@@ -13,6 +13,7 @@ import { VerificacaoEmail } from './components/VerificacaoEmail';
 import TopMenus, { type TopMenuGroup } from './components/TopMenus';
 import type { AppMode } from './ModeSelector';
 import { grupoDaVista, nomeDaVista, ETIQUETAS_GABINETE, TITULOS_VISTA } from './lib/contextoVista';
+import { normalizarTabGabinete, tabGabineteVisivel, TAB_GABINETE_FALLBACK } from './lib/gabineteTabs';
 
 type ViewType =
   | 'profile' | 'tax' | 'vehicle' | 'aquisicao' | 'ticket' | 'selfss'
@@ -224,9 +225,15 @@ export function SidebarLayout({ view, setView, prevView, openLegal, onSAFTUpload
   };
 
 
-  const gabTabsVisiveis = gabTabsPermitidos ? GAB_TABS.filter((x) => gabTabsPermitidos.includes(x.id)) : GAB_TABS;
+  // Abas ocultas (TABS_GABINETE_OCULTAS) nunca entram no menu; um link antigo
+  // para elas cai no fallback (mesma regra do App/Gabinete).
+  const gabTabsVisiveis = (gabTabsPermitidos ? GAB_TABS.filter((x) => gabTabsPermitidos.includes(x.id)) : GAB_TABS)
+    .filter((x) => tabGabineteVisivel(x.id));
+  // A aba principal (Mapa Geral, salvo se restaurada outra como fallback) tem
+  // destaque próprio; as restantes seguem em lista.
+  const gabTabPrincipal = gabTabsVisiveis.find(t => t.id === TAB_GABINETE_FALLBACK) ?? gabTabsVisiveis[0];
   const goGabinete = (tab: string) => {
-    onGabineteTab?.(tab);
+    onGabineteTab?.(normalizarTabGabinete(tab));
     if (active !== 'gabinete') setView('gabinete');
     setGabineteOpen(true);
     setDrawerOpen(false);
@@ -359,7 +366,7 @@ export function SidebarLayout({ view, setView, prevView, openLegal, onSAFTUpload
               if (active === 'gabinete') {
                 setGabineteOpen(v => !v);
               } else {
-                onGabineteTab?.('visao-geral');
+                onGabineteTab?.(TAB_GABINETE_FALLBACK);
                 go('gabinete');
                 setGabineteOpen(true);
               }
@@ -368,7 +375,7 @@ export function SidebarLayout({ view, setView, prevView, openLegal, onSAFTUpload
               <div className="overflow-hidden">
               <div className="mt-0.5 ml-2.5 space-y-0.5 border-l-2 border-slate-200 pl-2">
                 {(() => {
-                  const qd = gabTabsVisiveis.find(t => t.id === 'visao-geral');
+                  const qd = gabTabPrincipal;
                   return qd ? (
                     <button key={qd.id} type="button" onClick={() => goGabinete(qd.id)} title={qd.desc} aria-current={active==='gabinete' && gabineteTab===qd.id ? 'page' : undefined} className={`w-full flex items-center gap-2.5 px-3 py-[7px] rounded-[10px] text-[12.5px] font-[700] transition-colors text-left border ${active==='gabinete' && gabineteTab===qd.id ? 'bg-[#0F172A] text-white border-[#0F172A] shadow-sm' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:border-slate-300'}`}>
                       <qd.Icon className="w-[15px] h-[15px] shrink-0" />
@@ -376,7 +383,7 @@ export function SidebarLayout({ view, setView, prevView, openLegal, onSAFTUpload
                     </button>
                   ) : null;
                 })()}
-                {gabTabsVisiveis.filter(t => t.id !== 'visao-geral').map(t => (
+                {gabTabsVisiveis.filter(t => t.id !== gabTabPrincipal?.id).map(t => (
                   <ClientNavItem key={t.id} label={t.label} Icon={t.Icon} onClick={() => goGabinete(t.id)} current={active==='gabinete' && gabineteTab===t.id} title={t.desc} />
                 ))}
               </div>

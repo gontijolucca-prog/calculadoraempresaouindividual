@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, BellOff, CalendarClock, CheckCheck } from 'lucide-react';
 import type { AlertaGabinete, GabineteCliente, Obrigacao } from '../lib/gabinete';
+import type { Tarefa } from '../lib/gabineteTipos';
+import { TAB_GABINETE_FALLBACK } from '../lib/gabineteTabs';
 import {
   prazosNotificaveis, resumoBadge, porLer, marcarLida, lerLidas,
   notificacoesAtivas, setNotificacoesAtivas, permissaoNotificacoes,
   pedirPermissaoNotificacoes, enviarNotificacoes, proximosSaft,
+  lembretesTarefasNotificaveis,
   type PrazoNotificavel,
 } from '../lib/notificacoes';
 
@@ -34,11 +37,13 @@ function quandoTexto(dias: number): string {
 }
 
 export function NotificacoesBell({
-  clientes, obrigacoes, alertas, onGo,
+  clientes, obrigacoes, alertas, tarefas = [], onGo,
 }: {
   clientes: GabineteCliente[];
   obrigacoes: Obrigacao[];
   alertas: AlertaGabinete[];
+  /** Tarefas/lembretes com hora: avisam quando chega a hora. */
+  tarefas?: Tarefa[];
   onGo?: (tab: string) => void;
 }) {
   const [aberto, setAberto] = useState(false);
@@ -49,12 +54,15 @@ export function NotificacoesBell({
   const [aviso, setAviso] = useState<string | null>(null);
   const caixa = useRef<HTMLDivElement | null>(null);
 
-  // Relógio: recalcula os dias e volta a tentar notificar a cada 15 min (aba visível).
+  // Relógio: a cada 30 s (aba visível) e ao voltar à aba. Os prazos só mudam
+  // de dia, mas os lembretes de tarefas com hora têm de disparar quando chega a hora.
   useEffect(() => {
     const id = window.setInterval(() => {
       if (document.visibilityState === 'visible') setTick(t => t + 1);
-    }, 15 * 60 * 1000);
-    return () => window.clearInterval(id);
+    }, 30 * 1000);
+    const aoVoltar = () => { if (document.visibilityState === 'visible') setTick(t => t + 1); };
+    document.addEventListener('visibilitychange', aoVoltar);
+    return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', aoVoltar); };
   }, []);
 
   useEffect(() => {
@@ -66,11 +74,19 @@ export function NotificacoesBell({
     return () => document.removeEventListener('mousedown', h);
   }, []);
 
-  const lista = useMemo(
+  const prazos = useMemo(
     () => prazosNotificaveis({ clientes, obrigacoes, alertas }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [clientes, obrigacoes, alertas, tick],
   );
+  // Lembretes de tarefas com hora já vencida: entram na mesma lista, por isso
+  // usam o mesmo `marcarLida` (chave com data+hora) e nunca repetem no dia.
+  const lembretes = useMemo(
+    () => lembretesTarefasNotificaveis(tarefas),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tarefas, tick],
+  );
+  const lista = useMemo(() => [...lembretes, ...prazos], [lembretes, prazos]);
   const naoLidas = useMemo(() => porLer(lista, vistas), [lista, vistas, tick]);
   const badge = resumoBadge(naoLidas);
   const saft = useMemo(() => proximosSaft(obrigacoes, Date.now(), 3), [obrigacoes, tick]);
@@ -111,7 +127,9 @@ export function NotificacoesBell({
 
   const abrirItem = (p: PrazoNotificavel) => {
     marcarLida(p); setVistas(lerLidas());
-    if (onGo) onGo(p.tipo === 'alerta' ? 'visao-geral' : p.tipo === 'saft' ? 'obrigacoes' : 'obrigacoes');
+    // Tarefas/lembretes vivem na Agenda; obrigações e alertas nos mapas
+    // (as antigas abas visao-geral/obrigacoes caem em Mapa Geral).
+    if (onGo) onGo(p.tipo === 'tarefa' ? 'agenda' : TAB_GABINETE_FALLBACK);
     setAberto(false);
   };
 
@@ -126,7 +144,7 @@ export function NotificacoesBell({
         <span className="shrink-0 text-[10.5px] font-[800] uppercase tracking-wide opacity-80">{ETIQUETA[p.severidade]}</span>
       </div>
       <div className="mt-0.5 flex items-center gap-1.5 text-[11px] opacity-80">
-        <span>{fmtData(p.vencimento)}</span>
+        <span>{fmtData(p.vencimento)}{p.hora ? ` ${p.hora}` : ''}</span>
         <span>·</span>
         <span>{quandoTexto(p.dias)}</span>
         {p.cliente ? <><span>·</span><span className="truncate">{p.cliente}</span></> : null}
