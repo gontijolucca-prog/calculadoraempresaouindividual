@@ -247,11 +247,14 @@ export const ARVORE: Record<string, NoAjuda> = {
     texto: 'Gabinete do escritório. Escolha a área:',
     opcoes: [
       { rotulo: 'Visão geral do Gabinete', proximo: 'gab-inicio' },
+      { rotulo: 'Ficha 360 de um cliente', proximo: 'gab-visao' },
       { rotulo: 'Mapa Fiscal', proximo: 'gab-quadro' },
       { rotulo: 'Mapa de contabilidade', proximo: 'gab-controlo' },
       { rotulo: 'Mapa RH', proximo: 'gab-rh' },
       { rotulo: 'Mapa Geral', proximo: 'gab-geral' },
-      { rotulo: 'Agenda (tarefas, obrigações e alertas)', proximo: 'gab-agenda' },
+      { rotulo: 'Tarefas', proximo: 'gab-tarefas' },
+      { rotulo: 'Agenda', proximo: 'gab-agenda' },
+      { rotulo: 'Lista de obrigações', proximo: 'gab-obrig' },
       { rotulo: 'Cofre de acessos', proximo: 'gab-cofre' },
       { rotulo: 'Equipa e permissões', proximo: 'gab-equipa' },
       { rotulo: 'Lixeira', proximo: 'gab-lixeira' },
@@ -259,8 +262,13 @@ export const ARVORE: Record<string, NoAjuda> = {
   },
   'gab-inicio': {
     id: 'gab-inicio',
-    texto: 'O Gabinete é o centro de operação: clientes, mapas, agenda com tarefas, obrigações e cofre num só sítio. Comece pela galeria de funções.',
+    texto: 'O Gabinete é o centro de operação: clientes, tarefas, obrigações, agenda e cofre num só sítio. Comece pela galeria de funções.',
     destino: { view: 'gabinete', guia: 'gabinete' },
+  },
+  'gab-visao': {
+    id: 'gab-visao',
+    texto: 'A Ficha 360 junta tudo o que existe sobre um cliente: tarefas, documentos, contactos, acessos e obrigações.',
+    destino: { view: 'gab-visao-geral', guia: 'gab-visao-geral' },
   },
   'gab-quadro': {
     id: 'gab-quadro',
@@ -283,10 +291,20 @@ export const ARVORE: Record<string, NoAjuda> = {
     texto: 'O Mapa Geral junta os três mapas numa página: Fiscal, contabilidade e RH, com os mesmos dados das tabs separadas.',
     destino: { view: 'gab-mapa-geral', guia: 'gab-mapa-geral' },
   },
+  'gab-tarefas': {
+    id: 'gab-tarefas',
+    texto: 'As Tarefas vivem num quadro por colunas (A fazer, Em curso, Feito, Atrasada), com prazo e responsável.',
+    destino: { view: 'gab-tarefas', guia: 'gab-tarefas' },
+  },
   'gab-agenda': {
     id: 'gab-agenda',
-    texto: 'A Agenda junta tarefas, lembretes, obrigações e alertas no calendário do mês. Clique num dia para ver o detalhe, criar, editar ou apagar tarefas e definir a hora do lembrete.',
+    texto: 'A Agenda junta tarefas e obrigações no calendário do mês. Clique num dia para ver o detalhe.',
     destino: { view: 'gab-agenda', guia: 'gab-agenda' },
+  },
+  'gab-obrig': {
+    id: 'gab-obrig',
+    texto: 'Em Obrigações está o calendário fiscal por cliente e por mês, com o estado de cada entrega.',
+    destino: { view: 'gab-obrigacoes', guia: 'gab-obrigacoes' },
   },
   'gab-cofre': {
     id: 'gab-cofre',
@@ -318,8 +336,8 @@ export const ARVORE: Record<string, NoAjuda> = {
   },
   'doc-anexar': {
     id: 'doc-anexar',
-    texto: 'No Gabinete, em “Documentos importantes” da ficha do cliente, carregue em “Adicionar”. Aceita PDF, imagens, Excel, Word, CSV, XML e ZIP até 25 MB.',
-    destino: { view: 'gab-mapa-geral', guia: 'gab-mapa-geral' },
+    texto: 'Na Ficha 360 do cliente, em “Documentos importantes”, carregue em “Adicionar”. Aceita PDF, imagens, Excel, Word, CSV, XML e ZIP até 25 MB.',
+    destino: { view: 'gab-visao-geral', guia: 'gab-visao-geral' },
   },
   'doc-word': {
     id: 'doc-word',

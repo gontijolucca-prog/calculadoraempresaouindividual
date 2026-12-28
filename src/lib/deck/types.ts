@@ -6,6 +6,9 @@
  * mesmo renderer, por isso o que se vê no editor é o que sai no PDF e no link.
  */
 
+import type { DeckTemplateId } from './templates';
+import type { Finalidade } from './finalidades';
+
 export const CARD_KINDS = [
   'cover',
   'section',
@@ -44,6 +47,10 @@ export interface DeckDoc {
   clienteId: string | null;
   clienteNome?: string;
   tema: DeckTheme;
+  /** Modelo visual (7). Ausente em propostas antigas → resolveTemplateId. */
+  template?: DeckTemplateId;
+  /** Finalidade escolhida no criador. Ausente em propostas antigas. */
+  finalidade?: Finalidade;
   cards: DeckCard[];
   ownerUid: string;
   gabineteId: string;

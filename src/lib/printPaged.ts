@@ -230,6 +230,7 @@ export function printHtmlViaPaged(fullHtml: string, opts: PagedOpts): void {
 
   styleCss = stripAtPage(styleCss);
   styleCss = stripAtMedia(styleCss, 'screen');
+  styleCss = stripAtMedia(styleCss, 'print');
 
   const pageCss = styleCss + '\n' + buildPageBreakCss(footerLeft, footerRight);
 

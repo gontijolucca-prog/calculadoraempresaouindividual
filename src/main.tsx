@@ -7,6 +7,7 @@ import ErrorBoundary from './ErrorBoundary.tsx';
 import { AuthProvider } from './lib/auth';
 import { slugFromPath } from './lib/deck/share';
 import './index.css';
+import './styles/deck-templates.css';
 
 // O version-checker é iniciado dentro do App (useEffect), para poder mostrar o
 // aviso "nova versão" e respeitar edições por guardar antes de recarregar.

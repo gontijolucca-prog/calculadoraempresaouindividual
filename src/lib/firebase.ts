@@ -21,23 +21,29 @@ const app = initializeApp(firebaseConfig);
 // App Check (reCAPTCHA Enterprise) — em modo MONITOR: os tokens passam a ser
 // enviados e medidos no Firebase, sem bloquear pedidos. A aplicação da regra
 // (enforcement) faz-se no console, depois de ver os números.
-// Em dev usa o debug token (impresso na consola) para não partir o localhost.
+//
+// Só arranca depois do login (auth.tsx chama initAppCheck() quando há sessão):
+// a landing page pública não precisa de descarregar o reCAPTCHA (~359 KB).
 const APP_CHECK_SITE_KEY =
   (import.meta as any)?.env?.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY || '6LdcHx0uAAAAACQGBZz98Ma9GPRa5tIZlm7Ic21X';
-try {
-  if (typeof window !== 'undefined' && APP_CHECK_SITE_KEY) {
+let appCheckIniciado = false;
+export function initAppCheck(): void {
+  if (appCheckIniciado) return;
+  appCheckIniciado = true;
+  try {
+    if (typeof window === 'undefined' || !APP_CHECK_SITE_KEY) { appCheckIniciado = false; return; }
     if ((import.meta as any)?.env?.DEV) {
       (self as unknown as Record<string, unknown>).FIREBASE_APPCHECK_DEBUG_TOKEN = true;
     }
-    // Import dinâmico: o pacote app-check só é descarregado quando há chave.
+    // Import dinâmico: o pacote app-check só é descarregado quando há sessão.
     import('firebase/app-check').then(({ initializeAppCheck, ReCaptchaEnterpriseProvider }) => {
       initializeAppCheck(app, {
         provider: new ReCaptchaEnterpriseProvider(APP_CHECK_SITE_KEY),
         isTokenAutoRefreshEnabled: true,
       });
-    }).catch(() => { /* sem rede/SDK: a app funciona sem App Check */ });
-  }
-} catch { /* nunca bloquear o arranque por causa do App Check */ }
+    }).catch(() => { appCheckIniciado = false; /* sem rede/SDK: a app funciona sem App Check */ });
+  } catch { appCheckIniciado = false; /* nunca bloquear o arranque por causa do App Check */ }
+}
 
 // Firestore com cache persistente offline-first (IndexedDB) — torna a app
 // "reliable memory": tudo fica guardado localmente e sincroniza live quando há rede.

@@ -7,7 +7,7 @@
  * gerar, todas as tabelas e campos obrigatórios são validados: se existir
  * qualquer erro, a exportação é recusada (requisito h) da Portaria 293/2017).
  */
-import { calcularBalancete, formatarEurSaft, validarAbertura, validarDiarios, validarLancamento, validarPlano } from './motor';
+import { calcularBalancete, dataValida, formatarEurSaft, validarAbertura, validarDiarios, validarLancamento, validarPlano } from './motor';
 import type { ContabilidadeEmpresa, LancamentoContabil } from './tipos';
 
 export const SAFT_VERSAO = '1.04_01';
@@ -49,8 +49,10 @@ export function validarParaSaft(contab: ContabilidadeEmpresa): string[] {
   const eq = contab?.exercicio;
   if (!eq) return ['Faltam os dados do exercício.'];
   if (!Number.isInteger(eq.ano) || eq.ano < 2000 || eq.ano > 9999) erros.push('Ano do exercício inválido (2000 a 9999).');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(eq.inicio ?? '')) erros.push('Data de início do exercício inválida (AAAA-MM-DD).');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(eq.fim ?? '')) erros.push('Data de fim do exercício inválida (AAAA-MM-DD).');
+  const inicioValido = /^\d{4}-\d{2}-\d{2}$/.test(eq.inicio ?? '') && dataValida(eq.inicio ?? '');
+  const fimValido = /^\d{4}-\d{2}-\d{2}$/.test(eq.fim ?? '') && dataValida(eq.fim ?? '');
+  if (!inicioValido) erros.push('Data de início do exercício inválida (AAAA-MM-DD).');
+  if (!fimValido) erros.push('Data de fim do exercício inválida (AAAA-MM-DD).');
   if (eq.inicio && eq.fim && eq.inicio > eq.fim) erros.push('A data de início do exercício é posterior à data de fim.');
   if (eq.inicio && /^\d{4}/.test(eq.inicio) && Number(eq.inicio.slice(0, 4)) !== eq.ano) {
     erros.push('O ano do exercício tem de coincidir com o ano da data de início.');
@@ -79,7 +81,7 @@ export function validarParaSaft(contab: ContabilidadeEmpresa): string[] {
   }
   if (!cfg?.productID?.trim()) erros.push('Falta o nome da aplicação produtora (ProductID).');
   else if (cfg.productID.trim().length > 255) erros.push('ProductID excede 255 caracteres.');
-  else if (!cfg.productID.includes('/')) erros.push('ProductID deve ter o formato "Nome da aplicação/Nome da empresa produtora".');
+  else if (!/^[^/]+\/[^/]+$/.test(cfg.productID.trim())) erros.push('ProductID deve ter o formato "Nome da aplicação/Nome da empresa produtora".');
   if (!cfg?.productVersion?.trim()) erros.push('Falta a versão da aplicação (ProductVersion).');
   else if (cfg.productVersion.trim().length > 30) erros.push('ProductVersion excede 30 caracteres.');
   if (!Number.isInteger(cfg?.softwareCertificateNumber) || cfg.softwareCertificateNumber < 0) {
@@ -161,7 +163,7 @@ function xmlTransacao(l: LancamentoContabil): string {
 export function gerarSaftXml(contab: ContabilidadeEmpresa, opcoes: OpcoesSaft = {}): ResultadoSaft {
   const erros = validarParaSaft(contab);
   const dataCriacao = (opcoes.dataCriacao ?? hojeIso()).trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dataCriacao)) erros.push('Data de criação inválida (AAAA-MM-DD).');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dataCriacao) || !dataValida(dataCriacao)) erros.push('Data de criação inválida (AAAA-MM-DD).');
   if (opcoes.headerComment && opcoes.headerComment.length > 255) erros.push('HeaderComment excede 255 caracteres.');
   if (erros.length) return { ok: false, erros: [...new Set(erros)] };
 

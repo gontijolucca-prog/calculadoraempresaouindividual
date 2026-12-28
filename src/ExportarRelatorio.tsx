@@ -19,7 +19,7 @@ import MinutaContrato from './MinutaContrato';
 import PacoteCapa from './PacoteCapa';
 import { defaultProfile } from './lib/profileDefaults';
 import type { ClientProfile } from './ClientProfile';
-import { printViaPaged, printHtmlUmaFolha } from './lib/printPaged';
+import { printViaPaged, printHtmlViaPaged } from './lib/printPaged';
 import { imprimirUmaFolha } from './lib/printElement';
 import { defaultPreviSaState, type PreviSaState } from './previSaState';
 import { calculate } from './lib/previsaCalc';
@@ -420,9 +420,9 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
     }
   };
 
-  // Imprime os documentos da contabilista (HTML "Word") via paged.js: margens em
-  // TODAS as páginas, rodapé repetido e numeração "Página X de Y" — coisas que o
-  // window.print() do Chrome não faz (não suporta margin-boxes do @page).
+  // Imprime os documentos da contabilista (HTML "Word") via paginação real:
+  // margens em TODAS as páginas, rodapé repetido e numeração "Página X de Y".
+  // (Antes usava "uma folha" com zoom — cortava docs longos e deixava texto ilegível.)
   const handlePrintWord = () => {
     if (!emp || pkg || printingPkg) return;
     const doc = iframeRef.current?.contentDocument;
@@ -434,11 +434,10 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
       return;
     }
     setPrintingPkg(true);
-    // Uma só folha A4: mede e encolhe em vez de paginar (paged.js faria 2–8).
-    printHtmlUmaFolha(html, {
+    printHtmlViaPaged(html, {
       title: docLabel,
-      // O pacote completo junta 7 demonstrações: precisa de encolher mais.
-      piso: docId === 'df' ? 0.42 : 0.45,
+      footerLeft: nomeMarcaDocumento(office),
+      footerRight: 'estudo360.pt',
       onSettled: () => setPrintingPkg(false),
     });
   };
@@ -462,7 +461,7 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
     const root = pkgWrapRef.current?.querySelector(`#${PKG_ROOT_ID[docId]}`) as HTMLElement | null;
     if (!root) { window.print(); return; }
 
-    // Capa do pacote: folha única, sem paginação do paged.js.
+    // Capa do pacote: folha única.
     if (docId === 'capa') {
       setPrintingPkg(true);
       window.addEventListener('afterprint', () => setPrintingPkg(false), { once: true });
@@ -471,14 +470,17 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
       return;
     }
 
-    // Contrato: imprime integralmente o que está no preview (2–3 páginas).
-    // O componente já tem CSS de impressão que isola a folha e respeita as
-    // quebras entre cláusulas.
+    // Contrato: imprimir por iframe isolado com paginação real.
+    // Corrige o corte ao meio + páginas seguintes sem margem (window.print na
+    // janela principal apanhava zoom/overflow da app).
     if (docId === 'minuta') {
       setPrintingPkg(true);
-      window.addEventListener('afterprint', () => setPrintingPkg(false), { once: true });
-      setTimeout(() => window.print(), 60);
-      setTimeout(() => setPrintingPkg(false), 60000);
+      printViaPaged(root, {
+        title: docLabel,
+        footerLeft: nomeMarcaDocumento(office),
+        footerRight: '',
+        onSettled: () => setPrintingPkg(false),
+      });
       return;
     }
 

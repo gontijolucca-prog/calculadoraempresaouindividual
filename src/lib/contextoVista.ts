@@ -2,8 +2,6 @@
  * Contexto da vista para a barra fina no topo ("Gabinete / Mapa RH").
  * Lógica pura e testável — o componente em `Layouts.tsx` só a desenha.
  */
-import { TAB_GABINETE_FALLBACK } from './gabineteTabs';
-
 export type VistaId = string;
 
 /** Nome do grupo de navegação a que a vista pertence. */
@@ -27,14 +25,17 @@ export const TITULOS_VISTA: Record<string, string> = {
   contabilidade: 'Contabilidade',
 };
 
-/** Etiquetas das tabs visíveis do gabinete (a tab ativa completa o contexto). */
+/** Etiquetas das tabs do gabinete (a tab ativa completa o contexto). */
 export const ETIQUETAS_GABINETE: Record<string, string> = {
+  'visao-geral': 'Visão geral',
   'mapa-geral': 'Mapa Geral',
   dashboard: 'Mapa Fiscal',
   'mapa-controlo': 'Mapa de contabilidade',
   'mapa-rh': 'Mapa RH',
   equipa: 'Equipa',
+  tarefas: 'Tarefas',
   agenda: 'Agenda',
+  obrigacoes: 'Obrigações',
   cofre: 'Cofre',
   lixeira: 'Lixeira',
 };
@@ -45,7 +46,6 @@ export function grupoDaVista(view: VistaId): string {
 
 /** Nome a mostrar: dentro do gabinete é a tab; fora é o título da vista. */
 export function nomeDaVista(view: VistaId, gabineteTab?: string): string {
-  // Abas ocultas/desconhecidas caem no mesmo fallback da navegação (Mapa Geral).
-  if (view === 'gabinete') return ETIQUETAS_GABINETE[gabineteTab || ''] || ETIQUETAS_GABINETE[TAB_GABINETE_FALLBACK] || 'Mapa Geral';
+  if (view === 'gabinete') return ETIQUETAS_GABINETE[gabineteTab || ''] || 'Visão geral';
   return TITULOS_VISTA[view] || 'Estudo 360';
 }
