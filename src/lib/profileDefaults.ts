@@ -40,7 +40,7 @@ export const defaultProfile: ClientProfile = {
   custos: { mercadorias: 0, rendas: 0, combustiveis: 0, viaturas: 0, equipamentos: 0, servicosExternos: 0, outros: 0 },
   investimento: { equipamentos: 0, viaturas: 0, obras: 0, stock: 0, outro: 0 },
   viaturasDiag: { tem: '', tipo: { comercial: false, passageiros: false, eletrico: false, hibrido: false }, valor: 0 },
-  societaria: { capitalSocial: 0, numeroSocios: 1, socios: [{ nome: '', percentagem: 100 }], gerencia: '', gerenteNome: '' },
+  societaria: { capitalSocial: 0, numeroSocios: 1, socios: [{ nome: '', percentagem: 100 }], gerencia: '', gerenteNome: '', gerentes: [] },
   contabilidade: {
     ativoFixoTangivel: 0, ativoIntangivel: 0, investimentosFinanceiros: 0, inventarios: 0,
     clientes: 0, estadoOutrosAtivo: 0, outrosAtivosCorrentes: 0, caixaDepositos: 0,
