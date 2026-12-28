@@ -443,14 +443,20 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
       return;
     }
     const marca = nomeMarcaDocumento(office);
+    const contactos = [office.email, office.telefone, office.localidade].filter(Boolean).join(' · ');
+    const rodapeMarca = contactos ? `${marca} · ${contactos}` : marca;
     const cliente = emp.nome || emp.profile?.nomeCliente || '';
     setPrintingPkg(true);
     printHtmlViaPaged(html, {
       title: docLabel,
-      footerLeft: marca,
+      // Rodapé institucional em todas as páginas + «Página X de Y» (Paged.js).
+      footerLeft: rodapeMarca,
       headerLeft: marca,
       headerRight: cliente ? `${docLabel} · ${cliente}` : docLabel,
-      margins: PDF_MARGINS.relatorio,
+      // Margens de relatório do manual: 18 mm topo/fundo, 16 mm laterais.
+      margins: { top: 18, right: 16, bottom: 18, left: 16 },
+      // N=1: só rodapé institucional, sem «Página 1 de 1».
+      numerarSoSeMultiplas: true,
       color: office.corPrimaria,
       onSettled: () => setPrintingPkg(false),
     });
@@ -704,7 +710,7 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
                 <div className="mt-4 flex items-start gap-2.5 rounded-[12px] border border-amber-200 bg-amber-50 px-4 py-3">
                   <FileText className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                   <p className="text-[12.5px] text-amber-800 font-[500] leading-relaxed">
-                    Esta empresa ainda não tem valores no Previsão — o documento sai com a estrutura mas a zeros.{' '}
+                    Esta empresa ainda não tem valores no Previsão — o documento sai incompleto, sem as rubricas de rendimentos e gastos.{' '}
                     {onOpenPrevisão && emp && (
                       <button type="button" onClick={() => onOpenPrevisão(emp.id)} className="font-[700] underline hover:text-amber-900">
                         Abrir o Previsão →
@@ -741,6 +747,17 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
                       {printingPkg ? <Loader2 className="w-4.5 h-4.5 animate-spin" /> : <Printer className="w-4.5 h-4.5" />}
                       {printingPkg ? 'A preparar páginas…' : 'Imprimir / Guardar PDF'}
                     </button>
+                    {!pkg && (
+                      <button
+                        type="button"
+                        onClick={handleDownloadWord}
+                        disabled={!podeExportar || !emp}
+                        className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-[12px] text-[13.5px] font-[800] text-white bg-[var(--accent)] hover:bg-[var(--accent-strong)] active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed transition-all"
+                      >
+                        <Download className="w-4.5 h-4.5" />
+                        Descarregar Word (.doc)
+                      </button>
+                    )}
                   </>
                 )}
               </div>
@@ -749,7 +766,7 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
                   ? 'Sai uma folha A4 com todos os resultados e valores finais do Previsão.'
                   : pkg
                     ? 'Edita o documento na folha e imprime ou guarda como PDF.'
-                    : 'Descarregue o que vê na folha. No diálogo, escolha «Margens: predefinição» e ative «Gráficos de fundo».'}
+                    : 'Descarregue o Word (.doc) ou imprima/guarde em PDF. No diálogo, escolha «Margens: predefinição» (as definidas no documento), desligue «Cabeçalhos e rodapés» e ative «Gráficos de fundo».'}
               </p>
             </div>
 
@@ -779,6 +796,17 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
                   >
                     {printingPkg ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />}
                     {printingPkg ? 'A preparar…' : 'Imprimir / PDF'}
+                  </button>
+                )}
+                {!isPrevisão && !pkg && (
+                  <button
+                    type="button"
+                    onClick={handleDownloadWord}
+                    disabled={!podeExportar || !emp}
+                    className="shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-[10px] text-[12.5px] font-[800] text-[var(--accent)] bg-white border border-[var(--accent)]/30 hover:bg-[var(--accent)]/[0.04] active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed transition-all"
+                  >
+                    <Download className="w-4 h-4" />
+                    Word (.doc)
                   </button>
                 )}
               </div>

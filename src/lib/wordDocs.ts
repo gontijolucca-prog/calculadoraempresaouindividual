@@ -10,7 +10,7 @@
  */
 import type { EmpresaRecord } from './empresas';
 import type { OfficeSettings } from './officeSettings';
-import type { ContabilidadeData } from '../ClientProfile';
+import type { ContabilidadeData, DrRubricas, DrContabil, DrAnoAnterior } from '../ClientProfile';
 import type { PreviSaState } from '../previSaState';
 import { defaultPreviSaState } from '../previSaState';
 import { impostoEstimado } from './previsaCalc';
@@ -93,6 +93,33 @@ function cv(cont: Partial<ContabilidadeData>, key: keyof ContabilidadeData): num
   return typeof v === 'number' && Number.isFinite(v) && v !== 0 ? v : null;
 }
 
+/**
+ * A contabilidade tem dados reais? O bloco `defaultProfile.contabilidade` é
+ * tudo a zeros com `saftImportado:false` (cliente novo por preencher) — nesse
+ * caso um 0 não é um zero real, é ausência de dados. Com SAF-T importado ou
+ * pelo menos um campo numérico ≠ 0, um 0 escrito é um ZERO REAL (conta 812/818
+ * saldadas a zero) e não pode ser trocado por estimativa nem por traço.
+ */
+function temDadosContab(cont: Partial<ContabilidadeData>): boolean {
+  if (cont.saftImportado === true) return true;
+  return Object.values(cont).some((v) => typeof v === 'number' && Number.isFinite(v) && v !== 0);
+}
+
+/** Valor real de contabilidade: distingue zero real (existe:true, valor:0) de ausente. */
+export function valorContab(
+  cont: Partial<ContabilidadeData>,
+  key: keyof ContabilidadeData,
+): { valor: number | null; existe: boolean } {
+  const v = cont[key];
+  if (typeof v !== 'number' || !Number.isFinite(v)) return { valor: null, existe: false };
+  if (!temDadosContab(cont)) return { valor: null, existe: false };
+  return { valor: v, existe: true };
+}
+
+function numOuNull(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
 const MESES_PT = ['janeiro', 'fevereiro', 'mar&ccedil;o', 'abril', 'maio', 'junho',
   'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
@@ -102,27 +129,276 @@ function hojePorExtenso(): string {
   return `${d.getDate()} de ${MESES_PT[d.getMonth()]} de ${d.getFullYear()}`;
 }
 
-/**
- * Imposto sobre o rendimento do período: o valor REAL da contabilidade (conta
- * 812 do SAF-T / perfil) quando existe; senão a ESTIMATIVA do motor Previsão
- * (IRC liquidado + tributações autónomas) calculada dos dados desta empresa.
- * Devolve também a origem, para o documento assinalar estimativas.
- */
-function impostoPeriodo(c: Ctx): { valor: number | null; estimado: boolean } {
-  const real = cv(c.cont, 'impostoRendimento');
-  if (real != null) return { valor: real, estimado: false };
-  const est = impostoEstimado(c.prev);
-  return { valor: est != null && est !== 0 ? est : null, estimado: est != null && est !== 0 };
+// ─── Demonstração de Resultados por Naturezas — modelo de valores ──────────────
+//
+// Quatro estados possíveis de um valor (nunca confundir):
+//   real      — contabilidade / SAF-T (inclui 0,00 real: conta 812/818 a zero)
+//   estimado  — motor Previsão ou derivado (RAI − imposto)
+//   ausente   — não há dado → «—» (nunca célula vazia nem 0,00 inventado)
+// O zero real NUNCA é substituído por estimativa nem por derivado.
+
+export type EstadoDR = 'real' | 'estimado' | 'ausente';
+export interface ValorDR { valor: number | null; estado: EstadoDR }
+
+const ausenteDR = (): ValorDR => ({ valor: null, estado: 'ausente' });
+const conhecidoDR = (v: number | null | undefined, estado: Exclude<EstadoDR, 'ausente'>): ValorDR =>
+  typeof v === 'number' && Number.isFinite(v) ? { valor: v, estado } : ausenteDR();
+const negDR = (v: ValorDR): ValorDR =>
+  v.valor == null ? v : { valor: -v.valor, estado: v.estado };
+
+/** Formato contabilístico: 2 casas, milhares com ponto, negativos entre parênteses. */
+function fmtContab(n: number): string {
+  return n < 0 ? `(${fmt(-n)})` : fmt(n);
 }
 
-/** Resultado líquido do período: contabilidade (818) ou RAI − imposto (estimado). */
+/** Texto de uma célula/valor: número conhecido (inclui 0,00 real) ou «—»; marca (est.) se estimado. */
+function textoValor(v: ValorDR): string {
+  if (v.valor == null) return '<span class="dash">&mdash;</span>';
+  const marca = v.estado === 'estimado' ? ' <span class="est">(est.)</span>' : '';
+  return `${fmtContab(v.valor)}${marca}`;
+}
+
+/** Previsão tem dados? Inclui o RAI manual (c701_rai) sem rai_*. */
+export function temDadosPrevisao(prev: PreviSaState): boolean {
+  const s = (prev ?? {}) as unknown as Record<string, unknown>;
+  return Object.entries(s).some(([k, v]) =>
+    (k.startsWith('rai_') || k === 'volumeNegocios' || k === 'c701_rai')
+    && typeof v === 'number' && Number.isFinite(v) && v !== 0,
+  );
+}
+
+/** Rubricas de rendimentos/gastos preenchidas no Previsão (exclui imposto diferido 8122). */
+function temRubricasPrevisao(prev: PreviSaState): boolean {
+  const s = (prev ?? {}) as unknown as Record<string, unknown>;
+  return Object.entries(s).some(([k, v]) =>
+    k.startsWith('rai_') && !k.startsWith('rai_8122') && typeof v === 'number' && Number.isFinite(v) && v !== 0,
+  );
+}
+
+/**
+ * Imposto sobre o rendimento do período: valor REAL da contabilidade (conta
+ * 812 — inclui 0,00 real) quando existe; senão a ESTIMATIVA do motor Previsão
+ * (IRC liquidado + tributações autónomas), que pode ser 0,00 (prejuízo); só
+ * fica ausente quando não há dados nenhuns.
+ */
+function impostoPeriodo(c: Ctx): { valor: number | null; estimado: boolean } {
+  const real = valorContab(c.cont, 'impostoRendimento');
+  if (real.existe) return { valor: real.valor, estimado: false };
+  const dc = c.cont.drContabil as DrContabil | undefined;
+  if (dc && numOuNull(dc.impostoRendimento) != null) {
+    return { valor: dc.impostoRendimento as number, estimado: false };
+  }
+  if (!temDadosPrevisao(c.prev)) return { valor: null, estimado: false };
+  return { valor: impostoEstimado(c.prev) ?? 0, estimado: true };
+}
+
+/** Resultado líquido do período: contabilidade (818, inclui 0,00 real) ou RAI − imposto (derivado). */
 function resultadoLiquido(c: Ctx): { valor: number | null; estimado: boolean } {
-  const real = cv(c.cont, 'resultadoLiquido');
-  if (real != null) return { valor: real, estimado: false };
+  const real = valorContab(c.cont, 'resultadoLiquido');
+  if (real.existe) return { valor: real.valor, estimado: false };
+  const dc = c.cont.drContabil as DrContabil | undefined;
+  if (dc && numOuNull(dc.resultadoLiquido) != null) {
+    return { valor: dc.resultadoLiquido as number, estimado: false };
+  }
   const { valor: imposto } = impostoPeriodo(c);
-  const rai = drLinhas(c.prev).rai;
-  if (imposto != null && Number.isFinite(rai)) return { valor: rai - imposto, estimado: true };
+  const rai = raiEfetivo(c);
+  if (imposto != null && rai != null) return { valor: rai - imposto, estimado: true };
   return { valor: null, estimado: false };
+}
+
+// ——— Componentes e totais da DR ————————————————————————————————————————————
+
+type FonteRubricas = 'drContabil' | 'saft' | 'previsao' | 'anterior' | 'nenhuma';
+
+interface ComponentesDR {
+  vendas: ValorDR; subsidios: ValorDR; variacao: ValorDR; trabProprios: ValorDR;
+  cmvCmc: ValorDR; fse: ValorDR; pessoal: ValorDR; imparidade: ValorDR; provisoes: ValorDR;
+  outrosRend: ValorDR; outrosGastos: ValorDR; deprec: ValorDR; jurosObtidos: ValorDR; jurosSuportados: ValorDR;
+}
+
+interface AnoDR {
+  fonte: FonteRubricas;
+  /** Estado das rubricas de rendimentos/gastos ('real' | 'estimado') ou null se ausentes. */
+  estado: 'real' | 'estimado' | null;
+  comp: ComponentesDR;
+  ebitda: ValorDR;
+  operacional: ValorDR;
+  raiCalc: ValorDR;
+  rai: ValorDR;
+  raiManual: boolean;
+  raiManualValor: number | null;
+  /** Há pelo menos uma rubrica de rendimentos/gastos conhecida. */
+  temRubricas: boolean;
+  /** A rubrica 73 (Variação nos inventários) foi recolhida? */
+  variacaoRecolhida: boolean;
+}
+
+const vazioDR = (): ComponentesDR => ({
+  vendas: ausenteDR(), subsidios: ausenteDR(), variacao: ausenteDR(), trabProprios: ausenteDR(),
+  cmvCmc: ausenteDR(), fse: ausenteDR(), pessoal: ausenteDR(), imparidade: ausenteDR(), provisoes: ausenteDR(),
+  outrosRend: ausenteDR(), outrosGastos: ausenteDR(), deprec: ausenteDR(), jurosObtidos: ausenteDR(), jurosSuportados: ausenteDR(),
+});
+
+/** Soma contabilística: exige todas as parcelas obrigatórias; opcionais só entram se conhecidas. */
+function somaDR(
+  partes: { v: ValorDR; sinal: 1 | -1 }[],
+  opcionais: { v: ValorDR; sinal: 1 | -1 }[] = [],
+): ValorDR {
+  if (partes.some((p) => p.v.valor == null)) return ausenteDR();
+  let total = 0;
+  let estimado = false;
+  for (const p of [...partes, ...opcionais]) {
+    if (p.v.valor == null) continue;
+    total += p.sinal * p.v.valor;
+    if (p.v.estado === 'estimado') estimado = true;
+  }
+  return { valor: Math.round(total * 100) / 100, estado: estimado ? 'estimado' : 'real' };
+}
+
+function somaSeAlgum(vals: (number | undefined)[]): number | null {
+  const nums = vals.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  return nums.length ? nums.reduce((a, b) => a + b, 0) : null;
+}
+
+/**
+ * Componentes a partir das rubricas do Previsão / snapshot N-1 (chaves rai_*).
+ * Aceita também, como alternativa, as chaves planas do snapshot contabilístico
+ * (vendas, fse, …) para snapshots N-1 guardados nesse formato.
+ */
+function componentesDeRubricas(r: DrRubricas, estado: 'real' | 'estimado'): ComponentesDR {
+  const f = r as DrRubricas & Record<string, number | undefined>;
+  const k = (v: number | undefined | null) => conhecidoDR(v, estado);
+  return {
+    vendas: k(somaSeAlgum([f.rai_711, f.rai_712, f.rai_72]) ?? numOuNull(f.vendas)),
+    subsidios: k(numOuNull(f.rai_75) ?? numOuNull(f.subsidios)),
+    variacao: k(numOuNull(f.rai_73) ?? numOuNull(f.variacaoInventarios)),
+    trabProprios: k(numOuNull(f.rai_74) ?? numOuNull(f.trabalhosProprios)),
+    cmvCmc: k(somaSeAlgum([f.rai_cmv, f.rai_cmc]) ?? somaSeAlgum([f.cmv, f.cmc])),
+    fse: k(numOuNull(f.rai_62) ?? numOuNull(f.fse)),
+    pessoal: k(numOuNull(f.rai_63) ?? numOuNull(f.pessoal)),
+    imparidade: k(numOuNull(f.rai_65) ?? numOuNull(f.imparidade)),
+    provisoes: k(numOuNull(f.rai_67) ?? numOuNull(f.provisoes)),
+    outrosRend: k(somaSeAlgum([f.rai_76, f.rai_77, f.rai_78]) ?? numOuNull(f.outrosRendimentos)),
+    outrosGastos: k(somaSeAlgum([f.rai_66, f.rai_68]) ?? numOuNull(f.outrosGastos)),
+    deprec: k(numOuNull(f.rai_64) ?? numOuNull(f.depreciacoes)),
+    jurosObtidos: k(numOuNull(f.rai_79) ?? numOuNull(f.jurosObtidos)),
+    jurosSuportados: k(numOuNull(f.rai_69) ?? numOuNull(f.jurosSuportados)),
+  };
+}
+
+/** Componentes a partir do snapshot contabilístico real (drContabil). */
+function componentesDeContabil(dc: DrContabil): ComponentesDR {
+  const k = (v: number | undefined) => conhecidoDR(v, 'real');
+  const cmvCmc = somaSeAlgum([dc.cmv, dc.cmc]);
+  return {
+    vendas: k(dc.vendas),
+    subsidios: k(dc.subsidios),
+    variacao: k(dc.variacaoInventarios),
+    trabProprios: k(dc.trabalhosProprios),
+    cmvCmc: k(cmvCmc),
+    fse: k(dc.fse),
+    pessoal: k(dc.pessoal),
+    imparidade: k(dc.imparidade),
+    provisoes: k(dc.provisoes),
+    outrosRend: k(dc.outrosRendimentos),
+    outrosGastos: k(dc.outrosGastos),
+    deprec: k(dc.depreciacoes),
+    jurosObtidos: k(dc.jurosObtidos),
+    jurosSuportados: k(dc.jurosSuportados),
+  };
+}
+
+function temAlgumComponente(comp: ComponentesDR): boolean {
+  return [
+    comp.vendas, comp.subsidios, comp.trabProprios, comp.cmvCmc, comp.fse, comp.pessoal,
+    comp.imparidade, comp.provisoes, comp.outrosRend, comp.outrosGastos, comp.deprec,
+    comp.jurosObtidos, comp.jurosSuportados,
+  ].some((v) => v.valor != null);
+}
+
+function montarAnoDR(
+  fonte: FonteRubricas,
+  comp: ComponentesDR,
+  prevManual?: { useRaiCalc?: boolean; c701_rai?: number } | null,
+): AnoDR {
+  const ebitda = somaDR(
+    [
+      { v: comp.vendas, sinal: 1 }, { v: comp.subsidios, sinal: 1 },
+      { v: comp.trabProprios, sinal: 1 }, { v: comp.outrosRend, sinal: 1 },
+      { v: comp.cmvCmc, sinal: -1 }, { v: comp.fse, sinal: -1 }, { v: comp.pessoal, sinal: -1 },
+      { v: comp.imparidade, sinal: -1 }, { v: comp.provisoes, sinal: -1 }, { v: comp.outrosGastos, sinal: -1 },
+    ],
+    [{ v: comp.variacao, sinal: 1 }],
+  );
+  const operacional = somaDR([{ v: ebitda, sinal: 1 }, { v: comp.deprec, sinal: -1 }]);
+  const raiCalc = somaDR([
+    { v: operacional, sinal: 1 }, { v: comp.jurosObtidos, sinal: 1 }, { v: comp.jurosSuportados, sinal: -1 },
+  ]);
+  const temRubricas = temAlgumComponente(comp);
+  const estados = Object.values(comp).map((v) => v.estado).filter((e) => e !== 'ausente');
+  const estado: 'real' | 'estimado' | null = estados.length
+    ? (estados.includes('estimado') ? 'estimado' : 'real')
+    : null;
+  // RAI manual do Modelo 22 (c701) só quando existe valor manual ≠ 0 e o
+  // utilizador não pediu cálculo automático. c701_rai=0 com rubricas
+  // preenchidas é o valor por omissão do estado — não é um RAI manual 0.
+  const manualValor = prevManual && !prevManual.useRaiCalc ? numOuNull(prevManual.c701_rai) : null;
+  const raiManual = manualValor != null && manualValor !== 0;
+  let rai = raiCalc;
+  if (raiManual) {
+    rai = { valor: manualValor as number, estado: raiCalc.estado === 'ausente' ? (estado ?? 'estimado') : raiCalc.estado };
+  }
+  return {
+    fonte, estado, comp, ebitda, operacional, raiCalc, rai,
+    raiManual, raiManualValor: raiManual ? (manualValor as number) : null,
+    temRubricas, variacaoRecolhida: comp.variacao.valor != null,
+  };
+}
+
+function anoAtualDR(c: Ctx): AnoDR {
+  const dc = c.cont.drContabil as DrContabil | undefined;
+  if (dc && typeof dc === 'object') {
+    const comp = componentesDeContabil(dc);
+    if (temAlgumComponente(comp)) return montarAnoDR('drContabil', comp, null);
+  }
+  if (temRubricasPrevisao(c.prev)) {
+    const carimbado = c.cont.saftImportado === true && c.prev.useRaiCalc === true;
+    const comp = componentesDeRubricas(c.prev as unknown as DrRubricas, carimbado ? 'real' : 'estimado');
+    return montarAnoDR(carimbado ? 'saft' : 'previsao', comp, c.prev);
+  }
+  // Sem rubricas: pode existir só o RAI manual do Modelo 22 (c701).
+  if (c.prev && !c.prev.useRaiCalc && numOuNull(c.prev.c701_rai) != null && c.prev.c701_rai !== 0) {
+    return montarAnoDR('previsao', vazioDR(), c.prev);
+  }
+  return montarAnoDR('nenhuma', vazioDR(), null);
+}
+
+/** RAI efetivo do ano corrente (manual ou calculado), ou null sem dados. */
+function raiEfetivo(c: Ctx): number | null {
+  const rai = anoAtualDR(c).rai.valor;
+  if (rai != null) return rai;
+  if (c.prev && !c.prev.useRaiCalc && numOuNull(c.prev.c701_rai) != null && c.prev.c701_rai !== 0) {
+    return c.prev.c701_rai;
+  }
+  return null;
+}
+
+interface AnoAnteriorDR {
+  ano: number;
+  rubricas: AnoDR;
+  imposto: ValorDR;
+  liquido: ValorDR;
+}
+
+/** Coluna N-1: fonte única é `profile.drAnoAnterior` (nunca contabilidadeAbertura). */
+function anoAnteriorDR(c: Ctx): AnoAnteriorDR | null {
+  const a = c.emp.profile?.drAnoAnterior as DrAnoAnterior | undefined;
+  if (!a || typeof a !== 'object' || !a.rubricas || typeof a.rubricas !== 'object') return null;
+  const comp = componentesDeRubricas(a.rubricas, 'real');
+  const rubricas = montarAnoDR('anterior', comp, null);
+  const imposto = conhecidoDR(numOuNull(a.impostoRendimento), 'real');
+  const liquido = conhecidoDR(numOuNull(a.resultadoLiquido), 'real');
+  return { ano: numOuNull(a.ano) ?? c.anoAnt, rubricas, imposto, liquido };
 }
 
 // ─── Demonstração de Resultados por Naturezas (a partir do Previsão) ───────────
@@ -131,6 +407,7 @@ function drLinhas(p: PreviSaState) {
   const vendas = p.rai_711 + p.rai_712 + p.rai_72;
   const subsidios = p.rai_75;
   const trabProprios = p.rai_74;
+  const variacao = ((p as unknown as { rai_73?: number }).rai_73 ?? 0);
   const cmvCmc = p.rai_cmv + p.rai_cmc;
   const fse = p.rai_62;
   const pessoal = p.rai_63;
@@ -138,7 +415,7 @@ function drLinhas(p: PreviSaState) {
   const provisoes = p.rai_67;
   const outrosRend = p.rai_76 + p.rai_77 + p.rai_78;
   const outrosGastos = p.rai_66 + p.rai_68;
-  const ebitda = vendas + subsidios + trabProprios + outrosRend
+  const ebitda = vendas + subsidios + variacao + trabProprios + outrosRend
     - cmvCmc - fse - pessoal - imparidade - provisoes - outrosGastos;
   const deprec = p.rai_64;
   const operacional = ebitda - deprec;
@@ -155,61 +432,83 @@ function drLinhas(p: PreviSaState) {
 // ─── Embrulho Word-HTML ───────────────────────────────────────────────────────
 
 const construirEstilo = () => `
-  /* A4 com as margens do preset P2 (relatório e contas): 22 / 25 / 22 / 22 mm.
-     Este @page serve o .doc Word e o ecrã; na impressão HTML o Paged.js assume
-     o @page (margens + rodapé «Página X de Y» em todas as páginas). */
-  @page { size: 21cm 29.7cm; margin: 2.2cm 2.2cm 2.5cm 2.2cm; mso-page-orientation: portrait; }
+  /* A4 retrato com margens de relatório (18/14 mm no ficheiro Word).
+     Esta regra de página serve o .doc e o ecrã; na impressão HTML o Paged.js
+     assume a página (margens + rodapé + «Página X de Y» em todas as folhas). */
+  @page { size: 21cm 29.7cm; margin: 1.8cm 1.4cm; mso-page-orientation: portrait; }
   * { box-sizing: border-box; }
   html { background: ${C.white}; }
-  body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 10.5pt; line-height: 1.4; color: ${C.dark}; margin: 0; background: ${C.white}; }
-  .hdr { display: table; width: 100%; margin-bottom: 4pt; }
+  body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 10pt; line-height: 1.32; color: ${C.dark}; margin: 0; background: ${C.white}; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .hdr { display: table; width: 100%; margin-bottom: 3pt; }
   .hdr .l { display: table-cell; text-align: left; font-weight: bold; color: ${C.dark}; font-size: 11pt; letter-spacing: .2pt; }
-  .hdr .r { display: table-cell; text-align: right; font-weight: normal; color: ${C.medium}; font-size: 8.5pt; letter-spacing: .5pt; }
-  .office-meta { color: ${C.medium}; font-size: 8.5pt; margin: 0 0 6pt; }
-  .doc-control { display: flex; justify-content: space-between; gap: 8pt; margin: 0 0 8pt; padding: 3.5pt 6pt; background: ${C.light}; border: 0.5pt solid ${C.line}; color: ${C.medium}; font-size: 8.5pt; break-inside: avoid; page-break-inside: avoid; }
-  .doc-control b { color: ${C.dark}; }
-  h1.title { font-family: Georgia, 'Times New Roman', serif; font-weight: 700; color: ${C.dark}; font-size: 18pt; line-height: 1.15; margin: 4pt 0 3pt; padding-bottom: 5pt; border-bottom: 0.8pt solid ${C.blue}; break-after: avoid; page-break-after: avoid; break-inside: avoid; }
-  .em-euros { text-align: right; color: ${C.blue}; font-size: 9pt; font-weight: bold; margin: 2pt 0 8pt; }
-  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5pt; margin: 0 0 9pt; break-inside: avoid; page-break-inside: avoid; }
-  .kpi { border-top: 1pt solid ${C.blue}; padding: 5pt 2pt 4pt; }
-  .kpi small { display: block; color: ${C.medium}; font-size: 8pt; text-transform: uppercase; letter-spacing: .4pt; }
-  .kpi strong { display: block; font-family: Georgia, 'Times New Roman', serif; color: ${C.dark}; font-size: 14pt; margin-top: 2pt; }
+  .hdr .r { display: table-cell; text-align: right; font-weight: normal; color: ${C.medium}; font-size: 8.6pt; letter-spacing: .5pt; }
+  .office-meta { color: ${C.medium}; font-size: 8.5pt; margin: 0 0 4pt; }
+  table.doc-control { width: 100%; border-collapse: collapse; margin: 0 0 6pt; background: ${C.light}; border: 0.5pt solid ${C.line}; color: ${C.medium}; font-size: 8.2pt; }
+  table.doc-control td { padding: 2.5pt 6pt; border: 0; vertical-align: middle; }
+  table.doc-control td.ctrl-ult { text-align: right; }
+  table.doc-control b { color: ${C.dark}; }
+  h1.title { font-family: Georgia, 'Times New Roman', serif; font-weight: 700; color: ${C.dark}; font-size: 15.5pt; line-height: 1.12; margin: 3pt 0 2pt; padding-bottom: 3pt; border-bottom: 0.9pt solid ${C.blue}; break-after: avoid; page-break-after: avoid; break-inside: avoid; }
+  .dr-doc h1.title { font-size: 15.5pt; border-bottom: 0; padding-bottom: 0; margin-bottom: 0; }
+  table.dr-sub { width: 100%; border-collapse: collapse; border-bottom: 0.9pt solid ${C.blue}; margin: 0 0 5pt; font-size: 8.6pt; line-height: 1.25; color: ${C.medium}; }
+  table.dr-sub td { padding: 0 0 2pt; border: 0; }
+  table.dr-sub td:last-child { text-align: right; }
+  .em-euros { text-align: right; color: ${C.blue}; font-size: 9pt; font-weight: bold; margin: 2pt 0 6pt; }
+  table.kpis { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 0 0 6pt; break-inside: avoid; page-break-inside: avoid; }
+  table.kpis td.kpi { width: 25%; border-top: 1pt solid ${C.blue}; border-bottom: 0; padding: 3pt 4pt 2pt; vertical-align: top; }
+  .kpi-label { color: ${C.medium}; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .3pt; line-height: 1.2; }
+  .kpi-val { font-family: Georgia, 'Times New Roman', serif; color: ${C.dark}; font-size: 12pt; font-weight: 700; margin-top: 1pt; line-height: 1.15; }
+  .kpi-orig { color: ${C.medium}; font-size: 8.2pt; margin-top: 1pt; line-height: 1.2; }
+  .aviso { background: #FDF6E7; border-left: 2pt solid #D97706; padding: 4pt 7pt; margin: 0 0 5pt; color: #5C3B05; font-size: 8.6pt; line-height: 1.3; break-inside: avoid; page-break-inside: avoid; }
+  .origem { border: 0.5pt solid ${C.line}; padding: 4pt 7pt; margin: 0 0 6pt; color: ${C.dark}; font-size: 8.2pt; line-height: 1.32; break-inside: avoid; page-break-inside: avoid; }
+  .origem .origem-t { font-weight: 700; text-transform: uppercase; letter-spacing: .4pt; font-size: 8.2pt; margin-bottom: 1pt; }
+  .origem div { margin: 0; }
   table { border-collapse: collapse; width: 100%; max-width: 100%; break-inside: auto; page-break-inside: auto; }
   table.dr { table-layout: fixed; }
-  table.dr td, table.dr th { padding: 3pt 4pt; font-size: 10pt; line-height: 1.3; border-bottom: 0.5pt solid ${C.line}; overflow-wrap: break-word; word-break: normal; }
+  table.dr td, table.dr th { padding: 2.2pt 4pt; font-size: 9.2pt; line-height: 1.2; border-bottom: 0.5pt solid ${C.line}; overflow-wrap: break-word; word-break: normal; }
   table.dr th { color: ${C.dark}; background: ${C.white}; border-bottom: 0.8pt solid ${C.dark}; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .4pt; }
+  table.dr td.notas { color: ${C.medium}; text-align: center; font-size: 8.2pt; }
   thead { display: table-header-group; }
   tfoot { display: table-footer-group; }
   tr { break-inside: avoid; page-break-inside: avoid; }
+  .tot { break-before: avoid; page-break-before: avoid; }
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .tot td { font-weight: bold; border-top: 0.9pt solid ${C.dark}; }
+  .tot td { font-weight: bold; border-top: 0.8pt solid ${C.dark}; }
   .sec { font-weight: bold; text-align: left; color: ${C.dark}; background: ${C.white}; border-top: 0.6pt solid ${C.line}; text-transform: uppercase; font-size: 9pt; letter-spacing: .5pt; }
-  .ind { padding-left: 10pt !important; }
-  .dash { color: ${C.medium}; letter-spacing: 1px; }
+  .ind { padding-left: 9pt !important; }
+  .dash { color: ${C.medium}; letter-spacing: 0; }
   .fill { color: ${C.medium}; letter-spacing: 1px; }
-  p { line-height: 1.45; margin: 6pt 0; text-align: justify; orphans: 3; widows: 3; }
+  .est { color: ${C.medium}; font-size: 8.5pt; white-space: nowrap; }
+  table.dr .est { font-size: 9pt; }
+  p { line-height: 1.4; margin: 6pt 0; text-align: justify; orphans: 3; widows: 3; }
   ul { margin: 4pt 0; break-inside: avoid; page-break-inside: avoid; }
   li { margin: 3pt 0; line-height: 1.4; break-inside: avoid; page-break-inside: avoid; }
-  .sigs { display: table; width: 100%; margin-top: 22pt; break-inside: avoid; page-break-inside: avoid; }
-  .sigs .c { display: table-cell; width: 50%; text-align: center; font-size: 10pt; padding-top: 24pt; }
+  .sigs { display: table; width: 100%; margin-top: 4pt; break-inside: avoid; page-break-inside: avoid; }
+  .sigs .c { display: table-cell; width: 50%; text-align: center; font-size: 9.5pt; line-height: 1.25; padding-top: 24pt; vertical-align: bottom; }
   .sigs .line { border-top: 0.75pt solid ${C.medium}; margin: 0 18pt; padding-top: 3pt; }
-  .ftr { margin-top: 6pt; padding-top: 4pt; border-top: 0.5pt solid ${C.line}; color: ${C.blue}; font-size: 8.5pt; text-align: right; }
+  .local-data { font-size: 9.5pt; line-height: 1.25; margin: 8pt 0 0; text-align: left; }
+  .margem { font-size: 8.5pt; line-height: 1.3; color: ${C.dark}; margin: 0 0 5pt; }
+  .nota-grafico { font-size: 8.5pt; line-height: 1.3; color: ${C.medium}; margin: 0 0 4pt; text-align: left; }
+  .fecho { break-inside: avoid; page-break-inside: avoid; }
+  .notas-pos { margin-top: 4pt; break-inside: avoid; page-break-inside: avoid; }
+  .notas-pos .nota { font-size: 8.2pt; line-height: 1.3; color: ${C.medium}; margin: 1.5pt 0; text-align: left; }
+  .notas-pos .nota b { color: ${C.dark}; }
+  .ftr { margin-top: 10pt; padding-top: 4pt; border-top: 0.5pt solid ${C.line}; color: ${C.blue}; font-size: 8.5pt; text-align: right; }
   .meta { color: ${C.medium}; font-size: 9pt; line-height: 1.35; }
-  .chart { display: grid; gap: 1.6pt; margin: 0 0 5pt; break-inside: avoid; page-break-inside: avoid; }
-  .chart .row { display: grid; grid-template-columns: 118pt 1fr 62pt; align-items: center; gap: 5pt; font-size: 9pt; color: ${C.medium}; }
-  .chart .bar { height: 4.2pt; background: ${C.light}; }
-  .chart .bar i { display: block; height: 100%; background: ${C.blue}; }
-  .chart .bar i.neg { background: ${C.medium}; opacity: .55; }
-  .chart .val { text-align: right; font-variant-numeric: tabular-nums; color: ${C.dark}; font-weight: 700; white-space: nowrap; }
+  table.charttbl { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 0 0 4pt; break-inside: avoid; page-break-inside: avoid; }
+  table.charttbl td { padding: 1.2pt 3pt; font-size: 8.6pt; color: ${C.medium}; vertical-align: middle; border: 0; line-height: 1.25; }
+  table.charttbl td.cl { width: 34%; }
+  table.charttbl td.cv { width: 18%; text-align: right; font-variant-numeric: tabular-nums; color: ${C.dark}; font-weight: 700; white-space: nowrap; }
+  .bar { width: 100%; height: 6pt; background: ${C.light}; }
+  .fillbar { height: 6pt; background: ${C.blue}; }
+  .fillbar.neg { background: ${C.medium}; opacity: .55; }
   .pgbreak { break-before: page; page-break-before: always; }
-  /* Tabela larga (Alterações no Capital Próprio, 12 colunas): exceção única —
-     corpo a 8 pt (mínimo legível do manual), sem letra negativa nem encolher. */
+  /* Tabela larga (Alterações no Capital Próprio, 12 colunas): corpo a 8 pt (mínimo efectivo). */
   table.compact td, table.compact th { padding: 2.5pt 2.4pt; font-size: 8pt; line-height: 1.25; }
   table.compact .num { white-space: normal; word-break: normal; overflow-wrap: anywhere; }
   table.compact .dash { letter-spacing: 0; }
-  table.compact th { font-size: 7.2pt; letter-spacing: 0; word-break: normal; overflow-wrap: normal; }
+  table.compact th { font-size: 8pt; letter-spacing: 0; word-break: normal; overflow-wrap: normal; }
   /* Ecrã: pré-visualização fluida à largura do painel (nunca corta na horizontal).
-     A paginação/medidas A4 reais vêm do @page na impressão e no Word. */
+     A paginação/medidas A4 reais vêm da regra de página na impressão e no Word. */
   @media screen {
     body.editing { padding: 1.4cm 1.2cm; max-width: 21cm; margin: 0 auto; }
     body.editing [contenteditable]:focus { outline: 2px solid rgba(6,119,255,0.35); outline-offset: 2px; border-radius: 2px; }
@@ -257,7 +556,7 @@ function cabecalho(c: Ctx, titulo: string, emEuros = true): string {
 ${identidade ? `<div class="office-meta">${identidade}</div>` : ''}
 <h1 class="title">${titulo}</h1>
 ${emEuros ? '<div class="em-euros">(em euros)</div>' : ''}
-<div class="doc-control"><span><b>Exercício</b> ${c.ano}</span><span><b>Moeda</b> EUR</span><span><b>Emissão</b> ${new Intl.DateTimeFormat('pt-PT').format(new Date())}</span><span><b>Versão</b> 1</span></div>`;
+<table class="doc-control"><tr><td><b>Exerc&iacute;cio</b> ${c.ano}</td><td><b>Moeda</b> EUR</td><td><b>Emiss&atilde;o</b> ${new Intl.DateTimeFormat('pt-PT').format(new Date())}</td><td class="ctrl-ult"><b>Vers&atilde;o</b> 1</td></tr></table>`;
 }
 
 function rodape(c: Ctx): string {
@@ -270,65 +569,275 @@ function assinaturas(): string {
   return `<div class="sigs"><div class="c"><div class="line">(Ger&ecirc;ncia)</div></div><div class="c"><div class="line">(Contabilista Certificado)</div></div></div>`;
 }
 
+/** Assinaturas da DR: nomes do gerente e do contabilista certificado + local e data. */
+function assinaturasDR(c: Ctx): string {
+  const soc = c.emp.profile?.societaria;
+  const gerente = soc?.gerenteNome?.trim() ? `Gerência — ${esc(soc.gerenteNome.trim())}` : 'Gerência';
+  const cc = c.contabilista
+    ? `${esc(c.contabilista)}${c.cedula ? `, cédula n.º ${esc(c.cedula)}` : ''}`
+    : FILL;
+  const data = `${c.localEscritorio ? esc(c.localEscritorio) + ', ' : ''}${hojePorExtenso()}`;
+  return `<p class="local-data">${data}</p>
+<div class="sigs"><div class="c"><div class="line">(${gerente})</div></div><div class="c"><div class="line">(Contabilista Certificado — ${cc})</div></div></div>`;
+}
+
 // ─── Builders ─────────────────────────────────────────────────────────────────
 
-/** Mini-gráfico de barras: uma cor, sem eixos, pensado para caber em A4. */
+/**
+ * Mini-gráfico de barras Word-safe: tabela de 3 colunas (rótulo | barra | valor),
+ * uma cor, sem eixos. Zero/ausente não ganham largura mínima artificial.
+ */
 function barras(rows: { label: string; valor: number | null }[]): string {
   const max = Math.max(1, ...rows.map((r) => Math.abs(Number(r.valor) || 0)));
-  return `<div class="chart">${rows.map((r) => {
-    const v = Number(r.valor) || 0;
-    const w = Math.max(1.5, Math.round((Math.abs(v) / max) * 100));
-    return `<div class="row"><span>${r.label}</span><span class="bar"><i class="${v < 0 ? 'neg' : ''}" style="width:${w}%"></i></span><span class="val">${v ? val(v) : DASH}</span></div>`;
-  }).join('')}</div>`;
+  return `<table class="charttbl">${rows.map((r) => {
+    const tem = typeof r.valor === 'number' && Number.isFinite(r.valor);
+    const v = tem ? (r.valor as number) : 0;
+    const w = tem ? Math.round((Math.abs(v) / max) * 100) : 0;
+    return `<tr><td class="cl">${r.label}</td><td class="cb"><div class="bar"><div class="fillbar${v < 0 ? ' neg' : ''}" style="width:${w}%"></div></div></td><td class="cv">${tem ? fmtContab(v) : '<span class="dash">&mdash;</span>'}</td></tr>`;
+  }).join('')}</table>`;
+}
+
+/** Cabeçalho próprio da DR: título oficial + data de referência + unidade + controlo. */
+function cabecalhoDR(c: Ctx): string {
+  const contacto = [c.office.email, c.office.telefone].filter(Boolean).map(esc).join(' · ');
+  const identidade = [
+    esc(nomeMarcaDocumento(c.office)),
+    c.office.nif ? `NIF ${esc(c.office.nif)}` : '',
+    c.cedula ? `Cédula ${esc(c.cedula)}` : '',
+    contacto,
+  ].filter(Boolean).join(' · ');
+  const logo = c.office.logoDataUrl?.startsWith('data:image')
+    ? `<img src="${c.office.logoDataUrl}" alt="" style="display:block;max-height:14mm;max-width:45mm;object-fit:contain;margin-bottom:3pt" />`
+    : '';
+  return `${logo}<div class="hdr"><span class="l">${esc(c.nome.toUpperCase())}</span><span class="r">NIF: ${esc(c.nif) || FILL}</span></div>
+${identidade ? `<div class="office-meta">${identidade}</div>` : ''}
+<h1 class="title">DEMONSTRA&Ccedil;&Atilde;O DOS RESULTADOS POR NATUREZAS</h1>
+<table class="dr-sub"><tr><td>EM 31 DE DEZEMBRO DE ${c.ano}</td><td>Valores em euros (EUR)</td></tr></table>
+<table class="doc-control"><tr><td><b>Exerc&iacute;cio</b> ${c.ano}</td><td><b>Moeda</b> EUR</td><td><b>Emiss&atilde;o</b> ${new Intl.DateTimeFormat('pt-PT').format(new Date())}</td><td class="ctrl-ult"><b>Vers&atilde;o</b> 1</td></tr></table>`;
 }
 
 export function buildDemonstracaoResultados(emp: EmpresaRecord, office: OfficeSettings): string {
   const c = ctx(emp, office);
-  const d = drLinhas(c.prev);
-  const { valor: imposto, estimado: impostoEst } = impostoPeriodo(c);
-  const raiNota = (d as { raiManual?: boolean }).raiManual ? ' <span class="meta">(RAI manual do Modelo 22)</span>' : '';
-  const liquido = cv(c.cont, 'resultadoLiquido') ?? (imposto != null && Number.isFinite(d.rai) ? d.rai - imposto : null);
-  const margemLiquida = d.vendas > 0 && liquido != null ? (liquido / d.vendas) * 100 : null;
-  const r = (label: string, v: number | null, opts: { tot?: boolean; ind?: boolean } = {}) =>
-    `<tr class="${opts.tot ? 'tot' : ''}"><td class="${opts.ind ? 'ind' : ''}">${label}</td><td class="num"></td><td class="num">${val(v)}</td><td class="num"></td></tr>`;
-  const body = `${cabecalho(c, `Demonstra&ccedil;&atilde;o dos resultados por naturezas em 31 de dezembro de ${c.ano}`)}
-<div class="kpis">
-  <div class="kpi"><small>Vendas e servi&ccedil;os</small><strong>${val(d.vendas) || '&mdash;'}</strong></div>
-  <div class="kpi"><small>EBITDA</small><strong>${val(d.ebitda) || '&mdash;'}</strong></div>
-  <div class="kpi"><small>Resultado antes de impostos</small><strong>${val(d.rai) || '&mdash;'}</strong>${raiNota}</div>
-  <div class="kpi"><small>Resultado l&iacute;quido</small><strong>${val(liquido) || '&mdash;'}</strong></div>
-</div>
-${barras([
-  { label: 'Vendas e servi&ccedil;os', valor: d.vendas },
-  { label: 'Gastos totais', valor: -(d.cmvCmc + d.fse + d.pessoal + d.outrosGastos + d.deprec) },
-  { label: 'Resultado l&iacute;quido', valor: liquido },
-])}
-${margemLiquida != null ? `<p class="meta" style="margin:0 0 7pt"><b>Margem l&iacute;quida:</b> ${margemLiquida.toFixed(1).replace('.', ',')}% do volume de vendas e servi&ccedil;os.</p>` : ''}
+  const ano = anoAtualDR(c);
+  const impRes = impostoPeriodo(c);
+  const rlRes = resultadoLiquido(c);
+  const imposto: ValorDR = impRes.valor == null ? ausenteDR() : { valor: impRes.valor, estado: impRes.estimado ? 'estimado' : 'real' };
+  const liquido: ValorDR = rlRes.valor == null ? ausenteDR() : { valor: rlRes.valor, estado: rlRes.estimado ? 'estimado' : 'real' };
+  const anterior = anoAnteriorDR(c);
+  const temAnterior = anterior != null;
+  const { comp } = ano;
+
+  // ── Origem dos dados (por bloco) ────────────────────────────────────────────
+  const origemCurta = ano.fonte === 'drContabil' ? 'Contabilidade (SAF-T)'
+    : ano.fonte === 'saft' ? 'SAF-T (contas 6/7)'
+    : ano.fonte === 'previsao' ? 'Estimativa Previsão'
+    : ano.fonte === 'anterior' ? 'Ano anterior'
+    : 'Sem dados';
+  const origemLonga = ano.fonte === 'drContabil' ? 'Contabilidade (SAF-T)'
+    : ano.fonte === 'saft' ? 'SAF-T (contas 6/7)'
+    : ano.fonte === 'previsao' ? 'Estimativa — Previsão (valores de planeamento, não conferidos com a contabilidade)'
+    : 'Sem dados de rendimentos e gastos';
+  const impostoLinha = imposto.estado === 'real' ? 'Contabilidade — conta 812'
+    : imposto.estado === 'estimado' ? 'Estimativa — IRC liquidado + tributações autónomas (Previsão); substituir pelo valor da conta 812 no fecho'
+    : 'Sem dados';
+  const liquidoLinha = liquido.estado === 'real' ? 'Contabilidade — conta 818'
+    : liquido.estado === 'estimado' ? (imposto.estado === 'estimado' ? 'Derivado: RAI − imposto estimado' : 'Derivado: RAI − imposto')
+    : 'Sem dados';
+  const origemBox = `<div class="origem">
+<div class="origem-t">Origem dos dados</div>
+<div><b>Rendimentos, gastos e resultado antes de impostos:</b> ${origemLonga}</div>
+<div><b>Imposto sobre o rendimento:</b> ${impostoLinha}</div>
+<div><b>Resultado líquido:</b> ${liquidoLinha}</div>
+</div>`;
+
+  // ── Situação: dados nenhuns (E) / sem rubricas mas com contabilidade (D) ───
+  const temAlgumDado = ano.temRubricas || ano.rai.valor != null || imposto.valor != null || liquido.valor != null;
+  const situacaoE = !temAlgumDado;
+  const situacaoD = !ano.temRubricas && temAlgumDado;
+  let avisoHtml = '';
+  if (situacaoE) {
+    avisoHtml = `<div class="aviso"><b>Sem dados.</b> Sem dados de rendimentos e gastos nem de contabilidade para ${c.ano}.</div>`;
+  } else if (situacaoD) {
+    const oQue = imposto.valor != null && liquido.valor != null
+      ? 'Só é apresentado o imposto (conta 812) e o resultado líquido (conta 818).'
+      : imposto.valor != null
+        ? 'Só é apresentado o imposto (conta 812).'
+        : liquido.valor != null
+          ? 'Só é apresentado o resultado líquido (conta 818).'
+          : 'Só é apresentado o resultado antes de impostos (RAI manual do Modelo 22).';
+    avisoHtml = `<div class="aviso"><b>Demonstração incompleta:</b> os rendimentos e gastos do exercício não estão preenchidos no Previsão. ${oQue}</div>`;
+  }
+
+  // ── KPIs (tabela de 4 células, Word-safe) ──────────────────────────────────
+  const kpiVal = (v: ValorDR) => v.valor == null
+    ? '&mdash;'
+    : `${fmtContab(v.valor)}${v.estado === 'estimado' ? ' <span class="est">(est.)</span>' : ''}`;
+  const kpi = (label: string, v: ValorDR, origem: string) =>
+    `<td class="kpi"><div class="kpi-label">${label}</div><div class="kpi-val">${kpiVal(v)}</div><div class="kpi-orig">${origem}</div></td>`;
+  const origemRai = ano.rai.valor == null ? 'Sem dados' : ano.raiManual ? 'Previsão — RAI manual' : origemCurta;
+  const origemRl = liquido.estado === 'real' ? 'Contabilidade (818)'
+    : liquido.estado === 'estimado' ? 'Derivado: RAI − imposto' : 'Sem dados';
+  const kpisHtml = `<table class="kpis"><tr>
+${kpi('Vendas e servi&ccedil;os', comp.vendas, comp.vendas.valor == null ? 'Sem dados' : origemCurta)}
+${kpi('EBITDA', ano.ebitda, ano.ebitda.valor == null ? 'Sem dados' : origemCurta)}
+${kpi('Resultado antes de impostos', ano.rai, origemRai)}
+${kpi('Resultado l&iacute;quido', liquido, origemRl)}
+</tr></table>`;
+
+  // ── Gráfico: só com dados de rendimentos/gastos que reconciliem ────────────
+  const rend = somaDR(
+    [
+      { v: comp.vendas, sinal: 1 }, { v: comp.subsidios, sinal: 1 }, { v: comp.trabProprios, sinal: 1 },
+      { v: comp.outrosRend, sinal: 1 }, { v: comp.jurosObtidos, sinal: 1 },
+    ],
+    [{ v: comp.variacao, sinal: 1 }],
+  );
+  const gast = somaDR([
+    { v: comp.cmvCmc, sinal: 1 }, { v: comp.fse, sinal: 1 }, { v: comp.pessoal, sinal: 1 },
+    { v: comp.imparidade, sinal: 1 }, { v: comp.provisoes, sinal: 1 }, { v: comp.outrosGastos, sinal: 1 },
+    { v: comp.deprec, sinal: 1 }, { v: comp.jurosSuportados, sinal: 1 }, { v: imposto, sinal: 1 },
+  ]);
+  const graficoOk = ano.temRubricas && rend.valor != null && gast.valor != null && liquido.valor != null
+    && Math.abs((rend.valor - gast.valor) - liquido.valor) < 0.005;
+  let graficoHtml = '';
+  if (graficoOk) {
+    const linhas: { label: string; v: ValorDR }[] = [
+      { label: 'Rendimentos totais', v: rend },
+      { label: 'Gastos totais', v: gast },
+      { label: 'Resultado l&iacute;quido', v: liquido },
+    ];
+    const maxG = Math.max(1, ...linhas.map((l) => Math.abs(l.v.valor ?? 0)));
+    graficoHtml = `<table class="charttbl">${linhas.map((l) => {
+      const n = l.v.valor ?? 0;
+      const w = Math.round((Math.abs(n) / maxG) * 100);
+      return `<tr><td class="cl">${l.label}</td><td class="cb"><div class="bar"><div class="fillbar${n < 0 ? ' neg' : ''}" style="width:${w}%"></div></div></td><td class="cv">${textoValor(l.v)}</td></tr>`;
+    }).join('')}</table>`;
+  } else if (!situacaoE) {
+    graficoHtml = '<p class="nota-grafico">Gráfico omitido: valores de origens diferentes não reconciliam.</p>';
+  }
+
+  const vendasNum = comp.vendas.valor;
+  const rlNum = liquido.valor;
+  const margemLiquida = vendasNum != null && vendasNum > 0 && rlNum != null ? (rlNum / vendasNum) * 100 : null;
+  const margemHtml = margemLiquida != null
+    ? `<p class="margem"><b>Margem l&iacute;quida:</b> ${margemLiquida.toFixed(1).replace('.', ',')}% do volume de vendas e servi&ccedil;os.</p>`
+    : '';
+
+  // ── Tabela DR (19 rubricas; coluna N-1 só se existir drAnoAnterior) ────────
+  const ant = anterior?.rubricas;
+  const antComp = ant?.comp;
+  const r = (
+    label: string,
+    v: ValorDR,
+    vAnt: ValorDR | null | undefined,
+    opts: { tot?: boolean; ind?: boolean } = {},
+  ) => {
+    const antCell = temAnterior ? `<td class="num">${textoValor(vAnt ?? ausenteDR())}</td>` : '';
+    const clsInd = opts.ind === false ? '' : 'ind';
+    return `<tr class="${opts.tot ? 'tot' : ''}"><td class="${clsInd}">${label}</td><td class="notas">&nbsp;</td><td class="num">${textoValor(v)}</td>${antCell}</tr>`;
+  };
+  const antDe = (get: (comp: ComponentesDR) => ValorDR): ValorDR | null =>
+    antComp ? get(antComp) : null;
+  const headAnt = temAnterior ? `<th class="num" style="width:19.5%">${anterior!.ano}</th>` : '';
+  const wAnoAtual = temAnterior ? '19.5%' : '39%';
+
+  let tabelaHtml: string;
+  if (situacaoD) {
+    // Sem rubricas de rendimentos/gastos: mini-tabela só com o que a contabilidade tem.
+    const linhasD: string[] = [];
+    if (ano.rai.valor != null) {
+      linhasD.push(r('Total resultado antes de impostos (manual)', ano.rai, null, { tot: true, ind: false }));
+    }
+    if (imposto.valor != null) linhasD.push(r('Imposto sobre o rendimento do per&iacute;odo', negDR(imposto), null));
+    if (liquido.valor != null) linhasD.push(r('Total resultado l&iacute;quido do per&iacute;odo', liquido, null, { tot: true, ind: false }));
+    tabelaHtml = `<p class="margem"><b>Dados dispon&iacute;veis da contabilidade</b></p>
 <table class="dr">
-<tr><th style="text-align:left;width:52%">Rendimentos e Gastos</th><th class="num" style="width:9%">Notas</th><th class="num" style="width:19.5%">${c.ano}</th><th class="num" style="width:19.5%">${c.anoAnt}</th></tr>
-${r('Vendas e servi&ccedil;os prestados', d.vendas)}
-${r('Subs&iacute;dios &agrave; explora&ccedil;&atilde;o', d.subsidios)}
-${r('Varia&ccedil;&atilde;o nos invent&aacute;rios da produ&ccedil;&atilde;o', null)}
-${r('Trabalhos para a pr&oacute;pria entidade', d.trabProprios)}
-${r('Custo das mercadorias vendidas e das mat&eacute;rias consumidas', d.cmvCmc ? -d.cmvCmc : null)}
-${r('Fornecimentos e servi&ccedil;os externos', d.fse ? -d.fse : null)}
-${r('Gastos com o pessoal', d.pessoal ? -d.pessoal : null)}
-${r('Imparidade (perdas / revers&otilde;es)', d.imparidade ? -d.imparidade : null)}
-${r('Provis&otilde;es (aumentos / redu&ccedil;&otilde;es)', d.provisoes ? -d.provisoes : null)}
-${r('Outros rendimentos', d.outrosRend)}
-${r('Outros gastos', d.outrosGastos ? -d.outrosGastos : null)}
-${r('Total resultado antes de deprecia&ccedil;&otilde;es, gastos de financiamento e impostos', d.ebitda, { tot: true })}
-${r('Gastos / revers&otilde;es de deprecia&ccedil;&atilde;o e de amortiza&ccedil;&atilde;o', d.deprec ? -d.deprec : null)}
-${r('Total resultado operacional (antes de gastos de financiamento e impostos)', d.operacional, { tot: true })}
-${r('Juros e rendimentos similares obtidos', d.jurosObtidos)}
-${r('Juros e gastos similares suportados', d.jurosSuportados ? -d.jurosSuportados : null)}
-${r(`Total resultado antes de impostos${(d as { raiManual?: boolean }).raiManual ? ' (manual)' : ''}`, d.rai, { tot: true })}
-${r('Imposto sobre o rendimento do per&iacute;odo', imposto != null ? -imposto : null)}
-${r('Total resultado l&iacute;quido do per&iacute;odo', liquido, { tot: true })}
-</table>
-${impostoEst && imposto != null ? '<p class="meta">Nota: o imposto sobre o rendimento &eacute; uma estimativa do Previsão (IRC liquidado + tributa&ccedil;&otilde;es aut&oacute;nomas) &mdash; substitua pelo valor da conta 812 ao fechar as contas.</p>' : ''}
-${assinaturas()}
-${rodape(c)}`;
+<thead><tr><th style="text-align:left;width:52%">RUBRICAS</th><th class="num" style="width:9%">NOTAS</th><th class="num" style="width:39%">${c.ano}</th></tr></thead>
+<tbody>
+${linhasD.join('\n')}
+</tbody>
+</table>`;
+  } else {
+    const rows = [
+      r('Vendas e servi&ccedil;os prestados', comp.vendas, antDe((x) => x.vendas)),
+      r('Subs&iacute;dios &agrave; explora&ccedil;&atilde;o', comp.subsidios, antDe((x) => x.subsidios)),
+      r('Varia&ccedil;&atilde;o nos invent&aacute;rios da produ&ccedil;&atilde;o', comp.variacao, antDe((x) => x.variacao)),
+      r('Trabalhos para a pr&oacute;pria entidade', comp.trabProprios, antDe((x) => x.trabProprios)),
+      r('Custo das mercadorias vendidas e das mat&eacute;rias consumidas', negDR(comp.cmvCmc), antDe((x) => negDR(x.cmvCmc))),
+      r('Fornecimentos e servi&ccedil;os externos', negDR(comp.fse), antDe((x) => negDR(x.fse))),
+      r('Gastos com o pessoal', negDR(comp.pessoal), antDe((x) => negDR(x.pessoal))),
+      r('Imparidade (perdas / revers&otilde;es)', negDR(comp.imparidade), antDe((x) => negDR(x.imparidade))),
+      r('Provis&otilde;es (aumentos / redu&ccedil;&otilde;es)', negDR(comp.provisoes), antDe((x) => negDR(x.provisoes))),
+      r('Outros rendimentos', comp.outrosRend, antDe((x) => x.outrosRend)),
+      r('Outros gastos', negDR(comp.outrosGastos), antDe((x) => negDR(x.outrosGastos))),
+      r('Total resultado antes de deprecia&ccedil;&otilde;es, gastos de financiamento e impostos', ano.ebitda, ant ? ant.ebitda : null, { tot: true, ind: false }),
+      r('Gastos / revers&otilde;es de deprecia&ccedil;&atilde;o e de amortiza&ccedil;&atilde;o', negDR(comp.deprec), antDe((x) => negDR(x.deprec))),
+      r('Total resultado operacional (antes de gastos de financiamento e impostos)', ano.operacional, ant ? ant.operacional : null, { tot: true, ind: false }),
+      r('Juros e rendimentos similares obtidos', comp.jurosObtidos, antDe((x) => x.jurosObtidos)),
+      r('Juros e gastos similares suportados', negDR(comp.jurosSuportados), antDe((x) => negDR(x.jurosSuportados))),
+      r(`Total resultado antes de impostos${ano.raiManual ? ' (manual)' : ''}`, ano.rai, ant ? ant.rai : null, { tot: true, ind: false }),
+      r('Imposto sobre o rendimento do per&iacute;odo', negDR(imposto), anterior ? negDR(anterior.imposto) : null),
+      r('Total resultado l&iacute;quido do per&iacute;odo', liquido, anterior ? anterior.liquido : null, { tot: true, ind: false }),
+    ];
+    tabelaHtml = `<table class="dr">
+<thead><tr><th style="text-align:left;width:52%">RUBRICAS</th><th class="num" style="width:9%">NOTAS</th><th class="num" style="width:${wAnoAtual}">${c.ano}</th>${headAnt}</tr></thead>
+<tbody>
+${rows.join('\n')}
+</tbody>
+</table>`;
+  }
+
+  // ── Notas após a tabela (ordem: estimativa, reconciliação, RAI manual, 73, N-1) ──
+  const notas: string[] = [];
+  const algumEstimado = ano.estado === 'estimado' || imposto.estado === 'estimado' || liquido.estado === 'estimado';
+  if (algumEstimado) {
+    const partes: string[] = [];
+    if (ano.estado === 'estimado') partes.push('<b>(est.)</b> = estimativa do Previsão (valores de planeamento, não conferidos com a contabilidade).');
+    if (imposto.estado === 'estimado' && imposto.valor != null) {
+      partes.push('o imposto sobre o rendimento é uma estimativa do Previsão (IRC liquidado + tributações autónomas) — substitua pelo valor da conta 812 ao fechar as contas.');
+    }
+    if (liquido.estado === 'estimado' && liquido.valor != null) {
+      partes.push('o resultado líquido é derivado (RAI − imposto) por não existir o valor da conta 818 na contabilidade.');
+    }
+    if (partes.length) notas.push(`<p class="nota">Nota: ${partes.join(' ')}</p>`);
+  }
+  // Reconciliação RAI − imposto vs RL real (só quando o RL é real e a diferença existe).
+  if (liquido.estado === 'real' && liquido.valor != null && ano.rai.valor != null && imposto.valor != null) {
+    const esperado = ano.rai.valor - imposto.valor;
+    const diff = liquido.valor - esperado;
+    if (Math.abs(diff) >= 0.005) {
+      notas.push(`<p class="nota"><b>Reconciliação:</b> RAI ${fmtContab(ano.rai.valor)} − imposto ${fmtContab(imposto.valor)} = ${fmtContab(esperado)}; resultado líquido contabilístico (818) ${fmtContab(liquido.valor)}; diferença ${fmtContab(diff)} não detalhada nas rubricas.</p>`);
+    }
+  }
+  // RAI manual do Modelo 22 vs RAI calculado pelas rubricas.
+  if (ano.raiManual && ano.raiManualValor != null) {
+    if (ano.raiCalc.valor != null) {
+      const ajuste = ano.raiManualValor - ano.raiCalc.valor;
+      if (Math.abs(ajuste) >= 0.005) {
+        notas.push(`<p class="nota"><b>RAI manual do Modelo 22:</b> ${fmtContab(ano.raiManualValor)}; RAI calculado pelas rubricas: ${fmtContab(ano.raiCalc.valor)}; ajustamento para o RAI do Modelo 22: ${fmtContab(ajuste)}.</p>`);
+      }
+    } else {
+      notas.push(`<p class="nota"><b>RAI manual do Modelo 22:</b> ${fmtContab(ano.raiManualValor)} (sem rubricas de rendimentos/gastos para calcular).</p>`);
+    }
+  }
+  if (!ano.variacaoRecolhida && !situacaoD && !situacaoE) {
+    notas.push('<p class="nota"><b>Rubrica 73:</b> Variação nos inventários da produção não recolhida — apresentada como «—» (nunca 0,00 inventado).</p>');
+  }
+  if (!temAnterior) {
+    notas.push(`<p class="nota"><b>Ano anterior:</b> Ano anterior (${c.anoAnt}) não disponível — não foi importado nem preenchido.</p>`);
+  }
+  const notasHtml = `<div class="notas-pos">${notas.join('\n')}</div>`;
+
+  const body = `<div class="dr-doc">${cabecalhoDR(c)}
+${avisoHtml}
+${origemBox}
+${kpisHtml}
+${graficoHtml}
+${margemHtml}
+${tabelaHtml}
+<div class="fecho">${notasHtml}
+${assinaturasDR(c)}</div>
+${rodape(c)}</div>`;
   return wordShell(`Demonstracao de Resultados ${c.ano}`, body);
 }
 
@@ -741,7 +1250,7 @@ export interface DocTypeDef {
 export const DOC_TYPES: DocTypeDef[] = [
   {
     id: 'dr', label: 'Demonstração dos Resultados por Naturezas',
-    descricao: 'Preenchida com os valores do Previsão desta empresa.',
+    descricao: 'Preenchida com os valores do Previsão e da contabilidade (SAF-T); origem dos dados assinalada.',
     fill: 'completo', precisaPrevisão: true,
     build: buildDemonstracaoResultados,
     filename: (e) => `Demonstracao_Resultados_${slug(e.nome || '')}`,
@@ -792,11 +1301,11 @@ export const DOC_TYPES: DocTypeDef[] = [
 
 // ─── Estado de preenchimento real (badge dinâmico) ────────────────────────────
 
-/** Há dados contabilísticos no Previsão desta empresa? */
+/** Há dados contabilísticos no Previsão desta empresa? Inclui o RAI manual (c701_rai). */
 export function hasPrevisãoData(emp: EmpresaRecord): boolean {
   const s = (emp.previsa ?? {}) as Record<string, unknown>;
   return Object.entries(s).some(([k, v]) =>
-    (k.startsWith('rai_') || k === 'volumeNegocios') && typeof v === 'number' && v !== 0,
+    (k.startsWith('rai_') || k === 'volumeNegocios' || k === 'c701_rai') && typeof v === 'number' && v !== 0,
   );
 }
 
@@ -832,8 +1341,21 @@ export function fillStatusFor(id: DocTypeId, emp: EmpresaRecord, office: OfficeS
   const temBalanco = (['ativoFixoTangivel', 'clientes', 'caixaDepositos', 'capitalRealizado', 'fornecedores', 'resultadoLiquido'] as (keyof ContabilidadeData)[])
     .some(kk => cv(cont, kk) !== null);
   switch (id) {
-    case 'dr':
-      return previsa ? 'completo' : 'modelo';
+    case 'dr': {
+      // completo só com rubricas REAIS (drContabil ou Previsão carimbada pelo
+      // SAF-T) e imposto + resultado líquido reais; parcial com estimativa ou
+      // só contabilidade; modelo quando não há dados nenhuns.
+      const c = ctx(emp, office);
+      const ano = anoAtualDR(c);
+      const imp = impostoPeriodo(c);
+      const rl = resultadoLiquido(c);
+      const rubricasReais = ano.fonte === 'drContabil' || ano.fonte === 'saft';
+      const impostoReal = imp.valor != null && !imp.estimado;
+      const rlReal = rl.valor != null && !rl.estimado;
+      if (rubricasReais && impostoReal && rlReal) return 'completo';
+      const temDados = ano.temRubricas || ano.rai.valor != null || imp.valor != null || rl.valor != null;
+      return temDados ? 'parcial' : 'modelo';
+    }
     case 'declaracao':
       return temCC && !!office.cedulaProfissional && temIdent ? 'completo' : (temIdent || temCC) ? 'parcial' : 'modelo';
     case 'acta':
