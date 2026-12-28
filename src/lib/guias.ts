@@ -403,7 +403,7 @@ export const GUIAS: Record<ViewKey, Guia> = {
     intro: 'Calendário mensal de tudo o que vence: tarefas e obrigações fiscais juntas. Clica num dia para ver o detalhe e criar novas tarefas.',
     acao: 'Navega no calendário e clica num dia com eventos para ver os detalhes.',
     passos: [
-      { titulo: 'Calendário mensal', corpo: 'Vês o mês inteiro (semana de segunda a domingo) com os dias que têm tarefas (âmbar) e obrigações (verde). O dia de hoje fica destacado e os dias com muito movimento mostram os primeiros itens e “+N mais”.', alvo: { sel: '[data-guia="agenda-mes"]' } },
+      { titulo: 'Calendário mensal', corpo: 'Vês o mês inteiro (semana de segunda a domingo) com os dias que têm tarefas (âmbar), obrigações (verde) e alertas (vermelho). O dia de hoje fica destacado; no computador os dias com movimento mostram os primeiros itens e “+N mais”, no telemóvel mostram a contagem de cada tipo.', alvo: { sel: '[data-guia="agenda-mes"]' } },
       { titulo: 'Detalhe do dia', corpo: 'Ao clicar num dia, vê à direita todas as tarefas, obrigações e alertas desse dia — com cliente, prioridade/tipo e estado. Sem itens, o painel convida a criar uma tarefa para esse dia.', alvo: { sel: '[data-guia="agenda-dia"]' } },
       { titulo: 'Navegação', corpo: 'Muda de mês com as setas ou volta a "Hoje" num clique. A agenda é live — outra colaboradora vê logo o que criares.', alvo: { texto: 'Hoje' } },
       { titulo: 'Legenda', corpo: 'A Legenda fecha a leitura: Tarefas, Obrigações fiscais e Alertas têm cada um a sua cor nos dias do calendário — para distinguires trabalho interno de vencimentos fiscais num olhar.', alvo: { texto: 'Legenda' } },
@@ -540,10 +540,10 @@ export const GUIAS: Record<ViewKey, Guia> = {
     intro: 'Controlo mensal de RH por cliente: salários, tickets, guia IRS, DMR-AT, DMR-SS e encargos.',
     acao: 'Escolha um cliente e marque uma entrega de RH do mês.',
     passos: [
-      { titulo: 'Nº Mapa e ano', corpo: 'O Nº Mapa e o Ano abrem a barra, com Imprimir e Exportar CSV já no topo para levares o mapa filtrado como está no ecrã.', alvo: { texto: 'Nº Mapa' } },
-      { titulo: 'Filtros', corpo: 'Trimestre, pesquisa por cliente, Gestor e Grupo reduzem a lista — com Limpar filtros para voltar ao mapa completo. A barra é recolhível, como nos outros mapas.', alvo: { texto: 'Pesquisar cliente' } },
+      { titulo: 'Nº Mapa RH e ano', corpo: 'O Nº Mapa RH e o Ano abrem a barra, com Imprimir e Exportar CSV já no topo para levares o mapa filtrado como está no ecrã.', alvo: { texto: 'Nº Mapa RH' } },
+      { titulo: 'Filtros', corpo: 'Trimestre, Pilar de RH, pesquisa por cliente, Gestor e Grupo reduzem a lista — com Limpar filtros para voltar ao mapa completo. A barra é recolhível, como nos outros mapas.', alvo: { texto: 'Pesquisar cliente' } },
       { titulo: 'Os 6 pilares de RH', corpo: 'Ao expandir um cliente, as linhas são as seis entregas de RH — Salários, Carregamento Ticket, Guia IRS, DMR-AT, DMR-SS e Pagamentos de encargos. As colunas são os meses; cada célula alterna — → ✓ → ⊘ e grava logo.', alvo: { texto: 'Gerir pilares' } },
-      { titulo: 'Estado e regime de IVA', corpo: 'Filtra por Estado (✓ Concluído, ⊘ Não se aplica) e por Regime IVA para encontrares só os clientes com entregas em falta num mês ou num regime.', alvo: { texto: 'Regime IVA' } },
+      { titulo: 'Estado e regime de IVA do cliente', corpo: 'Filtra por Estado (✓ Concluído, ⊘ Não se aplica) e pelo Regime IVA do cliente para encontrares só as empresas com entregas de RH em falta num mês ou num regime.', alvo: { texto: 'Regime IVA do cliente' } },
       { titulo: 'Pilares por empresa', corpo: 'Gerir pilares altera a lista global do mapa (com Repor dos 6 originais); Pilares por empresa escolhe o Âmbito — gabinete inteiro ou só uma empresa — e grava de imediato.', alvo: { texto: 'Pilares por empresa' } },
       { titulo: 'Exportar', corpo: 'Imprimir, Exportar CSV e Exportar PDF (no rodapé) levam o mapa como está; Expandir todos e Colapsar todos abrem ou fecham todos os clientes de uma vez.', alvo: { texto: 'Exportar CSV' } },
     ],
