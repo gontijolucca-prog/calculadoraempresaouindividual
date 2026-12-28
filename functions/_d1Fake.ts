@@ -794,7 +794,7 @@ export class FakeD1 implements D1Like {
       this.lastChanges = 1;
       return 1;
     }
-    if (ql.startsWith('insert into audit_events (id, uid, email, type, detail, empresa_id, ts, payload) values (?, ?, ?, ?, ?, ?, ?, ?) on conflict(id) do nothing')) {
+    if (ql.startsWith('insert into audit_events (id, uid, email, type, detail, empresa_id, ts, payload) values (?, ?, ?, ?, ?, ?, ?, ?)')) {
       const id = String(p[0]);
       if (this.auditEvents.has(id)) { this.lastChanges = 0; return 0; }
       this.auditEvents.set(id, {
