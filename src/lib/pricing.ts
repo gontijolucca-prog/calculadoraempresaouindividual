@@ -3,6 +3,7 @@ import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
 import { loadFromStorage, saveToStorage } from './storage';
 import { getActiveGabineteId } from './gabinetes';
+import { guardarSettingApi, lerBackend, obterSettingApi } from './dataClient';
 
 const META_DOC = 'pricing';
 const LEGACY_STORAGE_KEY = 'recofa_pricing';
@@ -119,12 +120,57 @@ export function savePricing(p: PricingConfig): void {
   try { localStorage.removeItem(LEGACY_STORAGE_KEY); } catch {}
 }
 
+// ─── Cloud (gabinetes/{gid}/settings/pricing) ─────────────────────────────────
+// Backend firestore: getDoc/setDoc em `gabinetes/{gid}/settings/pricing` (como
+// antes). Backend d1: GET/PUT `/api/gabinetes/settings?gabinete=&chave=pricing`.
+
+export interface PricingDeps {
+  lerFirestore: (gabineteId: string) => Promise<Record<string, unknown> | null>;
+  gravarFirestore: (gabineteId: string, p: PricingConfig) => Promise<void>;
+}
+
+async function lerPricingFirestorePadrao(gabineteId: string): Promise<Record<string, unknown> | null> {
+  const snap = await getDoc(doc(db, 'gabinetes', gabineteId, 'settings', META_DOC));
+  if (!snap.exists()) return null;
+  return snap.data() as Record<string, unknown>;
+}
+
+async function gravarPricingFirestorePadrao(gabineteId: string, p: PricingConfig): Promise<void> {
+  await setDoc(doc(db, 'gabinetes', gabineteId, 'settings', META_DOC), p, { merge: true });
+}
+
+function depsPricingPadrao(): PricingDeps {
+  return {
+    lerFirestore: lerPricingFirestorePadrao,
+    gravarFirestore: gravarPricingFirestorePadrao,
+  };
+}
+
+let pricingDeps: PricingDeps = depsPricingPadrao();
+
+/** Substitui dependências Firestore (testes). `null` repõe as reais. */
+export function configurarPricingDeps(parcial: Partial<PricingDeps> | null): void {
+  pricingDeps = parcial ? { ...depsPricingPadrao(), ...parcial } : depsPricingPadrao();
+}
+
+async function pricingEmD1(gabineteId: string): Promise<boolean> {
+  if (!gabineteId || gabineteId === 'shared') return false;
+  return (await lerBackend(gabineteId)) === 'd1';
+}
+
 export async function loadPricingFromFirestore(): Promise<PricingConfig | null> {
   const gabineteId = getActiveGabineteId();
   if (!gabineteId) return null;
   try {
-    const snap = await getDoc(doc(db, 'gabinetes', gabineteId, 'settings', META_DOC));
-    if (snap.exists()) return { ...defaultPricing(), ...snap.data() } as PricingConfig;
+    if (await pricingEmD1(gabineteId)) {
+      const resp = await obterSettingApi<Partial<PricingConfig> | null>(gabineteId, META_DOC);
+      if (resp.valor && typeof resp.valor === 'object' && !Array.isArray(resp.valor)) {
+        return { ...defaultPricing(), ...resp.valor } as PricingConfig;
+      }
+      return null;
+    }
+    const data = await pricingDeps.lerFirestore(gabineteId);
+    if (data) return { ...defaultPricing(), ...data } as PricingConfig;
     return null;
   } catch {
     return null;
@@ -135,7 +181,11 @@ export async function savePricingToFirestore(p: PricingConfig): Promise<boolean>
   const gabineteId = getActiveGabineteId();
   if (!gabineteId) return false;
   try {
-    await setDoc(doc(db, 'gabinetes', gabineteId, 'settings', META_DOC), p, { merge: true });
+    if (await pricingEmD1(gabineteId)) {
+      const r = await guardarSettingApi(gabineteId, META_DOC, p);
+      return r.ok;
+    }
+    await pricingDeps.gravarFirestore(gabineteId, p);
     return true;
   } catch {
     return false;

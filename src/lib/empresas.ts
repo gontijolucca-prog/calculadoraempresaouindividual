@@ -18,6 +18,8 @@ import { doc, getDoc, getDocs, setDoc, collection, onSnapshot, writeBatch } from
 import { db, auth } from './firebase';
 import { repairMojibake } from './mojibake';
 import { getActiveGabineteId } from './gabinetes';
+import { backendEmCache, guardarEmpresasApi, lerBackend, obterEmpresasApi } from './dataClient';
+import { assinarEmpresas, type EventoEmpresasSync } from './syncEngine';
 
 /** Uma simulação guardada no histórico de um cliente (torna os simuladores
  *  "não descartáveis"). `state` é o snapshot do estado do simulador (permite
@@ -448,83 +450,48 @@ export function stripSaftXmlForCloud(list: EmpresaRecord[]): EmpresaRecord[] {
   });
 }
 
-export async function saveEmpresasToFirestore(
-  _officeNif: string | undefined,
-  list: EmpresaRecord[],
-  stamp?: number,
+async function gravarOfficeSnapshotFirestore(
+  officeId: string,
+  cloudList: EmpresaRecord[],
+  updatedAt: number,
 ): Promise<void> {
-  let officeId: string;
-  try { officeId = requireUid(); } catch { return; } // silencioso se deslogado
-  try {
-    const cloudList = stripSaftXmlForCloud(list);
-    const payloadSize = JSON.stringify(cloudList).length;
-    const chunks = splitIntoChunks(cloudList, CHUNK_SIZE);
-    const updatedAt = stamp ?? getEmpresasStamp() ?? Date.now();
-    const existentes = await getDocs(chunksCollectionRef(officeId));
-    const writesNecessarios = chunks.length + Math.max(0, existentes.size - chunks.length) + 1;
-    if (writesNecessarios > 450) {
-      throw new Error(`Demasiados blocos para uma sincronização atómica (${writesNecessarios}/450).`);
-    }
-
-    // Um batch torna a atualização dos blocos + documento principal atómica.
-    // Ou o novo snapshot fica inteiro, ou o anterior permanece intacto.
-    const batch = writeBatch(db);
-    for (let i = 0; i < chunks.length; i++) {
-      batch.set(chunkDocRef(officeId, i), { list: chunks[i], updatedAt, chunk: i });
-    }
-    for (let i = chunks.length; i < existentes.size; i++) {
-      batch.delete(chunkDocRef(officeId, i));
-    }
-
-    // Compatibilidade com clientes antigos; o doc principal também faz parte
-    // do mesmo batch, por isso nunca fica à frente dos blocos.
-    if (payloadSize < 980_000 && cloudList.length < 500) {
-      batch.set(doc(db, FIRESTORE_COLLECTION, officeId), { list: cloudList, updatedAt });
-    } else {
-      batch.delete(doc(db, FIRESTORE_COLLECTION, officeId));
-    }
-
-    await batch.commit();
-    emitCloudSync(true);
-  } catch (err) {
-    console.warn('[empresas] firestore save atómico falhou:', err);
-    emitCloudSync(false, err instanceof Error ? err.message : String(err));
-    throw err;
+  const payloadSize = JSON.stringify(cloudList).length;
+  const chunks = splitIntoChunks(cloudList, CHUNK_SIZE);
+  const existentes = await getDocs(chunksCollectionRef(officeId));
+  const writesNecessarios = chunks.length + Math.max(0, existentes.size - chunks.length) + 1;
+  if (writesNecessarios > 450) {
+    throw new Error(`Demasiados blocos para uma sincronização atómica (${writesNecessarios}/450).`);
   }
-}
 
-export async function loadEmpresasFromFirestore(
-  _officeNif: string | undefined,
-): Promise<{ list: EmpresaRecord[]; updatedAt: number } | null> {
-  let officeId: string;
-  try { officeId = requireUid(); } catch { return null; }
-  try {
-    return await readOfficeSnapshot(officeId);
-  } catch (err) {
-    console.warn('[empresas] firestore load falhou:', err);
-    return null;
+  // Um batch torna a atualização dos blocos + documento principal atómica.
+  // Ou o novo snapshot fica inteiro, ou o anterior permanece intacto.
+  const batch = writeBatch(db);
+  for (let i = 0; i < chunks.length; i++) {
+    batch.set(chunkDocRef(officeId, i), { list: chunks[i], updatedAt, chunk: i });
   }
+  for (let i = chunks.length; i < existentes.size; i++) {
+    batch.delete(chunkDocRef(officeId, i));
+  }
+
+  // Compatibilidade com clientes antigos; o doc principal também faz parte
+  // do mesmo batch, por isso nunca fica à frente dos blocos.
+  if (payloadSize < 980_000 && cloudList.length < 500) {
+    batch.set(doc(db, FIRESTORE_COLLECTION, officeId), { list: cloudList, updatedAt });
+  } else {
+    batch.delete(doc(db, FIRESTORE_COLLECTION, officeId));
+  }
+
+  await batch.commit();
 }
 
 /**
- * Listener LIVE do documento partilhado (o mesmo padrão do Gabinete com
- * onSnapshot). Sem isto cada dispositivo só lia a cloud NO ARRANQUE: um
- * computador que já estivesse aberto nunca via as empresas criadas/editadas
- * noutro — só depois de recarregar a página. É exatamente isto que fazia
- * "a lista de clientes não sincronizar em todos os computadores".
- *
- * Ignora ecos próprios e escritas mais antigas (remote.updatedAt <= stamp
- * local), por isso a adoção não dispara loops nem rebenta edições locais
- * mais recentes (LWW doc-inteiro, igual ao sync de arranque).
+ * Listeners Firestore (chunks + doc legado). Mantido tal como estava para o
+ * caminho `firestore`; o backend D1 usa o feed do syncEngine (`assinarEmpresas`).
  */
-export function subscribeEmpresasLive(
-  _officeNif: string | undefined,
+function assinarEmpresasFirestore(
+  officeId: string,
   onRemote: (list: EmpresaRecord[]) => void,
 ): () => void {
-  const uid = getCurrentUid();
-  if (!uid) return () => {};
-  const officeId = empresasScopeId();
-  if (officeId === SHARED_OFFICE_ID) return () => {};
   // Escuta chunks (novo) + legado doc (compat)
   let cancelled = false;
   let lastMax = getEmpresasStamp();
@@ -584,6 +551,166 @@ export function subscribeEmpresasLive(
     }).catch(()=>{});
   }, (err) => console.warn('[empresas] onSnapshot legado falhou:', err));
   return () => { cancelled = true; unsubChunks(); unsubLegacy(); };
+}
+
+export interface EmpresasDeps {
+  /** Lê o snapshot da carteira no Firestore (chunks ou doc legado). */
+  lerFirestore: (officeId: string) => Promise<{ list: EmpresaRecord[]; updatedAt: number } | null>;
+  /** Grava a carteira (sem `saftXml`) no Firestore num batch atómico. */
+  gravarFirestore: (officeId: string, cloudList: EmpresaRecord[], updatedAt: number) => Promise<void>;
+  /** Abre os listeners Firestore (chunks + doc legado). */
+  assinarFirestore: (officeId: string, onRemote: (list: EmpresaRecord[]) => void) => () => void;
+  /** Feed de alterações da coleção `empresas` (syncEngine.assinarEmpresas). */
+  assinarEmpresasFeed: (cb: (ev: EventoEmpresasSync) => void) => () => void;
+}
+
+function depsEmpresasPadrao(): EmpresasDeps {
+  return {
+    lerFirestore: readOfficeSnapshot,
+    gravarFirestore: gravarOfficeSnapshotFirestore,
+    assinarFirestore: assinarEmpresasFirestore,
+    assinarEmpresasFeed: assinarEmpresas,
+  };
+}
+
+let empresasDeps: EmpresasDeps = depsEmpresasPadrao();
+
+/** Substitui dependências Firestore/feed (testes). `null` repõe as reais. */
+export function configurarEmpresasDeps(parcial: Partial<EmpresasDeps> | null): void {
+  empresasDeps = parcial ? { ...depsEmpresasPadrao(), ...parcial } : depsEmpresasPadrao();
+}
+
+export async function saveEmpresasToFirestore(
+  _officeNif: string | undefined,
+  list: EmpresaRecord[],
+  stamp?: number,
+): Promise<void> {
+  let officeId: string;
+  try { officeId = requireUid(); } catch { return; } // silencioso se deslogado
+  try {
+    const cloudList = stripSaftXmlForCloud(list);
+    const updatedAt = stamp ?? getEmpresasStamp() ?? Date.now();
+    if ((await lerBackend(officeId)) === 'd1') {
+      await guardarEmpresasApi(officeId, cloudList, updatedAt);
+      emitCloudSync(true);
+      return;
+    }
+    await empresasDeps.gravarFirestore(officeId, cloudList, updatedAt);
+    emitCloudSync(true);
+  } catch (err) {
+    console.warn('[empresas] firestore save atómico falhou:', err);
+    emitCloudSync(false, err instanceof Error ? err.message : String(err));
+    throw err;
+  }
+}
+
+export async function loadEmpresasFromFirestore(
+  _officeNif: string | undefined,
+): Promise<{ list: EmpresaRecord[]; updatedAt: number } | null> {
+  let officeId: string;
+  try { officeId = requireUid(); } catch { return null; }
+  try {
+    if ((await lerBackend(officeId)) === 'd1') {
+      const resp = await obterEmpresasApi<EmpresaRecord>(officeId);
+      return {
+        list: Array.isArray(resp.list) ? resp.list : [],
+        updatedAt: typeof resp.updatedAt === 'number' && Number.isFinite(resp.updatedAt) ? resp.updatedAt : 0,
+      };
+    }
+    return await empresasDeps.lerFirestore(officeId);
+  } catch (err) {
+    console.warn('[empresas] firestore load falhou:', err);
+    return null;
+  }
+}
+
+/**
+ * Cartão D1: o feed `change_log` (col `empresas`) avisa que a carteira mudou;
+ * relê `GET /api/empresas` e adota se o stamp remoto for mais recente. Tal como
+ * no caminho Firestore, ignora ecos/versões antigas e preserva o `saftXml` local.
+ */
+function assinarEmpresasD1(
+  officeId: string,
+  onRemote: (list: EmpresaRecord[]) => void,
+): () => void {
+  let cancelado = false;
+  let lastMax = getEmpresasStamp();
+  let emVoo = false;
+  let pendente = false;
+  const buscar = async () => {
+    if (cancelado) return;
+    if (emVoo) { pendente = true; return; }
+    emVoo = true;
+    try {
+      const resp = await obterEmpresasApi<EmpresaRecord>(officeId);
+      if (cancelado) return;
+      const maxUpdatedAt = typeof resp.updatedAt === 'number' && Number.isFinite(resp.updatedAt) ? resp.updatedAt : 0;
+      // Protege também edições locais ainda não empurradas (stamp local mais novo).
+      if (maxUpdatedAt <= Math.max(lastMax, getEmpresasStamp())) return;
+      lastMax = maxUpdatedAt;
+      const deduped = dedupeByNif(Array.isArray(resp.list) ? resp.list : []);
+      const localById = new Map(listEmpresas().map(e => [e.id, e]));
+      const withSaft = deduped.map(e => {
+        const loc = localById.get(e.id);
+        return !e.saftXml && loc?.saftXml ? { ...e, saftXml: loc.saftXml } : e;
+      });
+      adoptRemoteEmpresas(withSaft, maxUpdatedAt);
+      onRemote(withSaft);
+    } catch (err) {
+      console.warn('[empresas] D1 subscribe falhou:', err);
+    } finally {
+      emVoo = false;
+      if (pendente && !cancelado) { pendente = false; void buscar(); }
+    }
+  };
+  let unsubFeed: () => void = () => {};
+  try {
+    unsubFeed = empresasDeps.assinarEmpresasFeed((_ev: EventoEmpresasSync) => {
+      if (cancelado) return;
+      // O `updatedAt` do evento é o do change_log, não o stamp da carteira:
+      // relê sempre e compara com o stamp real em `buscar`.
+      void buscar();
+    });
+  } catch (err) {
+    console.warn('[empresas] assinarEmpresas falhou:', err);
+  }
+  return () => {
+    cancelado = true;
+    try { unsubFeed(); } catch { /* noop */ }
+  };
+}
+
+/**
+ * Listener LIVE do documento partilhado (o mesmo padrão do Gabinete com
+ * onSnapshot). Sem isto cada dispositivo só lia a cloud NO ARRANQUE: um
+ * computador que já estivesse aberto nunca via as empresas criadas/editadas
+ * noutro — só depois de recarregar a página. É exatamente isto que fazia
+ * "a lista de clientes não sincronizar em todos os computadores".
+ *
+ * Ignora ecos próprios e escritas mais antigas (remote.updatedAt <= stamp
+ * local), por isso a adoção não dispara loops nem rebenta edições locais
+ * mais recentes (LWW doc-inteiro, igual ao sync de arranque). Em D1 usa o
+ * feed do syncEngine (`assinarEmpresas`).
+ */
+export function subscribeEmpresasLive(
+  _officeNif: string | undefined,
+  onRemote: (list: EmpresaRecord[]) => void,
+): () => void {
+  const uid = getCurrentUid();
+  if (!uid) return () => {};
+  const officeId = empresasScopeId();
+  if (officeId === SHARED_OFFICE_ID) return () => {};
+  const iniciarFirestore = () => empresasDeps.assinarFirestore(officeId, onRemote);
+  const iniciarD1 = () => assinarEmpresasD1(officeId, onRemote);
+  const emCache = backendEmCache(officeId);
+  if (emCache === 'd1') return iniciarD1();
+  if (emCache === 'firestore') return iniciarFirestore();
+  let cancelado = false;
+  let parar: () => void = () => {};
+  void lerBackend(officeId)
+    .then((backend) => { if (!cancelado) parar = backend === 'd1' ? iniciarD1() : iniciarFirestore(); })
+    .catch(() => { if (!cancelado) parar = iniciarFirestore(); });
+  return () => { cancelado = true; try { parar(); } catch { /* noop */ } };
 }
 
 /**
@@ -682,6 +809,8 @@ async function migrateOwnedDataToGabineteIfNeeded(): Promise<void> {
   if (!uid) return;
   const targetId = empresasScopeId();
   if (!targetId || targetId === SHARED_OFFICE_ID || targetId === uid) return;
+  // Gabinete em D1: os dados já foram importados (F2); não há migração Firestore a fazer.
+  if ((await lerBackend(targetId)) === 'd1') return;
   try {
     const markerRef = doc(db, MIGRATION_COLLECTION, uid);
     const marker = await getDoc(markerRef).catch(() => null);
