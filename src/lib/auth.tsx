@@ -19,6 +19,7 @@ import {
 import { auth, db } from './firebase';
 import { collection, addDoc } from 'firebase/firestore';
 import { setActiveGabineteId } from './gabinetes';
+import { registarEventoAuthD1 } from './authEventos';
 import {
   alterarPasswordTecnica,
   claimsTecnicas,
@@ -124,8 +125,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Registo de acessos (fire-and-forget: nunca bloqueia o login se falhar).
   // Cada utilizador só cria eventos próprios; só admin@estudo360.pt os lê.
+  // Backend D1 → POST /api/eventos-auth (registarEventoAuthD1 devolve true);
+  // caminho Firestore → addDoc em `auth_events` como sempre.
   const logAuthEvent = async (u: User, type: 'signup' | 'login') => {
     try {
+      if (await registarEventoAuthD1(u, type)) return;
       await addDoc(collection(db, 'auth_events'), {
         uid: u.uid,
         email: u.email || '',

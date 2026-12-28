@@ -1,6 +1,8 @@
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import type { Colaborador, ColaboradorRole } from './gabinete';
+import { backendEmCache, DataError, lerBackend, obterPerfilTecnicoApi } from './dataClient';
+import { getActiveGabineteId } from './gabinetes';
 
 export interface EmployeeAccessProfile {
   credentialId: string;
@@ -197,37 +199,16 @@ export function claimsTecnicas(claims: Record<string, unknown> | null | undefine
   return claims as EmployeeClaims;
 }
 
-export function subscreverPerfilTecnico(
-  uid: string,
-  onData: (profile: EmployeeAccessProfile | null) => void,
-  onError?: (error: unknown) => void,
-): () => void {
-  return onSnapshot(
-    doc(db, 'employeeProfiles', uid),
-    (snapshot) => {
-      const data = snapshot.exists() ? snapshot.data() : null;
-      onData(data ? {
-        ...data,
-        credentialId: String(data.credentialId || ''),
-        gabineteId: String(data.gabineteId || ''),
-        nome: String(data.nome || ''),
-        email: String(data.email || ''),
-        role: String(data.role || ''),
-        status: data.status === 'revoked' ? 'revoked' : data.status === 'error' ? 'error' : 'active',
-        createdAt: Number(data.createdAt || 0),
-        updatedAt: Number(data.updatedAt || 0),
-      } : null);
-    },
-    (error) => onError?.(error),
-  );
-}
+// ─── Perfil técnico (employeeProfiles) ────────────────────────────────────────
+// Backend firestore: getDoc/onSnapshot em `employeeProfiles/{uid}` (como antes).
+// Backend d1: GET /api/perfil-tecnico + polling 30 s (o endpoint devolve o
+// perfil do próprio token; o uid recebido mantém-se na assinatura pública).
 
-export async function lerPerfilTecnico(uid: string): Promise<EmployeeAccessProfile | null> {
-  const snapshot = await getDoc(doc(db, 'employeeProfiles', uid));
-  if (!snapshot.exists()) return null;
-  const data = snapshot.data();
+const INTERVALO_PERFIL_TECNICO_MS = 30_000;
+
+function normalizarPerfilTecnico(data: Record<string, unknown>): EmployeeAccessProfile {
   return {
-    ...data,
+    ...(data as Partial<EmployeeAccessProfile>),
     credentialId: String(data.credentialId || ''),
     gabineteId: String(data.gabineteId || ''),
     nome: String(data.nome || ''),
@@ -237,4 +218,161 @@ export async function lerPerfilTecnico(uid: string): Promise<EmployeeAccessProfi
     createdAt: Number(data.createdAt || 0),
     updatedAt: Number(data.updatedAt || 0),
   };
+}
+
+export interface EquipaAcessoDeps {
+  lerPerfilFirestore: (uid: string) => Promise<EmployeeAccessProfile | null>;
+  subscreverPerfilFirestore: (
+    uid: string,
+    onData: (profile: EmployeeAccessProfile | null) => void,
+    onError?: (error: unknown) => void,
+  ) => () => void;
+}
+
+async function lerPerfilFirestorePadrao(uid: string): Promise<EmployeeAccessProfile | null> {
+  const snapshot = await getDoc(doc(db, 'employeeProfiles', uid));
+  if (!snapshot.exists()) return null;
+  return normalizarPerfilTecnico(snapshot.data() as Record<string, unknown>);
+}
+
+function subscreverPerfilFirestorePadrao(
+  uid: string,
+  onData: (profile: EmployeeAccessProfile | null) => void,
+  onError?: (error: unknown) => void,
+): () => void {
+  return onSnapshot(
+    doc(db, 'employeeProfiles', uid),
+    (snapshot) => {
+      const data = snapshot.exists() ? snapshot.data() : null;
+      onData(data ? normalizarPerfilTecnico(data as Record<string, unknown>) : null);
+    },
+    (error) => onError?.(error),
+  );
+}
+
+function depsEquipaAcessoPadrao(): EquipaAcessoDeps {
+  return {
+    lerPerfilFirestore: lerPerfilFirestorePadrao,
+    subscreverPerfilFirestore: subscreverPerfilFirestorePadrao,
+  };
+}
+
+let equipaAcessoDeps: EquipaAcessoDeps = depsEquipaAcessoPadrao();
+
+/** Substitui dependências Firestore do perfil técnico (testes). `null` repõe as reais. */
+export function configurarEquipaAcessoDeps(parcial: Partial<EquipaAcessoDeps> | null): void {
+  equipaAcessoDeps = parcial ? { ...depsEquipaAcessoPadrao(), ...parcial } : depsEquipaAcessoPadrao();
+}
+
+export interface OpcoesPerfilTecnicoD1 {
+  intervaloMs?: number;
+  agendar?: (fn: () => void, ms: number) => unknown;
+  cancelarAgendamento?: (id: unknown) => void;
+}
+
+function subscreverPerfilD1(
+  onData: (profile: EmployeeAccessProfile | null) => void,
+  onError?: (error: unknown) => void,
+  opts: OpcoesPerfilTecnicoD1 = {},
+): () => void {
+  const intervalo = typeof opts.intervaloMs === 'number' && opts.intervaloMs > 0
+    ? opts.intervaloMs
+    : INTERVALO_PERFIL_TECNICO_MS;
+  const agendar = opts.agendar ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
+  const cancelar = opts.cancelarAgendamento ?? ((id: unknown) => clearTimeout(id as ReturnType<typeof setTimeout>));
+  let parado = false;
+  let timer: unknown = null;
+  let ultimoJson: string | null = null;
+  let primeira = true;
+
+  const cancelarTimer = () => {
+    if (timer !== null) {
+      try { cancelar(timer); } catch { /* noop */ }
+      timer = null;
+    }
+  };
+  const parar = () => {
+    parado = true;
+    cancelarTimer();
+  };
+  const programar = () => {
+    if (parado) return;
+    cancelarTimer();
+    timer = agendar(() => { timer = null; void consultar(); }, intervalo);
+  };
+  const consultar = async (): Promise<void> => {
+    if (parado) return;
+    try {
+      const perfil = await obterPerfilTecnicoApi();
+      if (parado) return;
+      const normalizado = perfil
+        ? normalizarPerfilTecnico(perfil as unknown as Record<string, unknown>)
+        : null;
+      const json = JSON.stringify(normalizado);
+      if (primeira || json !== ultimoJson) {
+        primeira = false;
+        ultimoJson = json;
+        onData(normalizado);
+      }
+      programar();
+    } catch (erro) {
+      if (parado) return;
+      const status = erro instanceof DataError ? erro.status : 0;
+      const codigo = erro instanceof DataError ? erro.codigo : '';
+      if (status === 401 || status === 403 || codigo === 'nao_autenticado' || codigo === 'permission-denied') {
+        parar();
+        onError?.(erro);
+        return;
+      }
+      // Rede/5xx: mantém o polling (como o Firestore, que espera pela rede).
+      programar();
+    }
+  };
+  void consultar();
+  return parar;
+}
+
+function gidParaPerfilTecnico(): string | null {
+  try {
+    const gid = getActiveGabineteId();
+    return gid && gid !== 'shared' ? gid : null;
+  } catch {
+    return null;
+  }
+}
+
+export function subscreverPerfilTecnico(
+  uid: string,
+  onData: (profile: EmployeeAccessProfile | null) => void,
+  onError?: (error: unknown) => void,
+  opts?: OpcoesPerfilTecnicoD1,
+): () => void {
+  const gid = gidParaPerfilTecnico();
+  if (!gid) return equipaAcessoDeps.subscreverPerfilFirestore(uid, onData, onError);
+  const iniciarFirestore = () => equipaAcessoDeps.subscreverPerfilFirestore(uid, onData, onError);
+  const iniciarD1 = () => subscreverPerfilD1(onData, onError, opts);
+  const emCache = backendEmCache(gid);
+  if (emCache === 'd1') return iniciarD1();
+  if (emCache === 'firestore') return iniciarFirestore();
+  let cancelado = false;
+  let parar: () => void = () => {};
+  void lerBackend(gid)
+    .then((backend) => {
+      if (cancelado) return;
+      parar = backend === 'd1' ? iniciarD1() : iniciarFirestore();
+    })
+    .catch(() => { if (!cancelado) parar = iniciarFirestore(); });
+  return () => {
+    cancelado = true;
+    try { parar(); } catch { /* noop */ }
+  };
+}
+
+export async function lerPerfilTecnico(uid: string): Promise<EmployeeAccessProfile | null> {
+  const gid = gidParaPerfilTecnico();
+  if (gid && (await lerBackend(gid)) === 'd1') {
+    const perfil = await obterPerfilTecnicoApi();
+    return perfil ? normalizarPerfilTecnico(perfil as unknown as Record<string, unknown>) : null;
+  }
+  return equipaAcessoDeps.lerPerfilFirestore(uid);
 }
