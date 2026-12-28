@@ -1,0 +1,272 @@
+{
+  "base": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev",
+  "hash": "https://3f3d7c33.estudo360-cv3.pages.dev",
+  "itens": [
+    {
+      "nome": "backend sem Origin",
+      "metodo": "GET",
+      "url": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev/api/backend",
+      "origin": null,
+      "status": 200,
+      "acao": "https://estudo360.pt",
+      "allow": null,
+      "allow_methods": "GET, OPTIONS",
+      "cache_control": "no-store",
+      "vary": "Origin",
+      "corpo": {
+        "backend": "firestore"
+      }
+    },
+    {
+      "nome": "backend Origin alias preview",
+      "metodo": "GET",
+      "url": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev/api/backend",
+      "origin": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev",
+      "status": 200,
+      "acao": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev",
+      "allow": null,
+      "allow_methods": "GET, OPTIONS",
+      "cache_control": "no-store",
+      "vary": "Origin",
+      "corpo": {
+        "backend": "firestore"
+      }
+    },
+    {
+      "nome": "backend Origin hash preview",
+      "metodo": "GET",
+      "url": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev/api/backend",
+      "origin": "https://3f3d7c33.estudo360-cv3.pages.dev",
+      "status": 200,
+      "acao": "https://3f3d7c33.estudo360-cv3.pages.dev",
+      "allow": null,
+      "allow_methods": "GET, OPTIONS",
+      "cache_control": "no-store",
+      "vary": "Origin",
+      "corpo": {
+        "backend": "firestore"
+      }
+    },
+    {
+      "nome": "backend OPTIONS Origin alias",
+      "metodo": "OPTIONS",
+      "url": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev/api/backend",
+      "origin": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev",
+      "status": 204,
+      "acao": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev",
+      "allow": null,
+      "allow_methods": "GET, OPTIONS",
+      "cache_control": "no-store",
+      "vary": "Origin",
+      "corpo": ""
+    },
+    {
+      "nome": "backend Origin evil.pages.dev",
+      "metodo": "GET",
+      "url": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev/api/backend",
+      "origin": "https://evil.pages.dev",
+      "status": 403,
+      "acao": "https://estudo360.pt",
+      "allow": null,
+      "allow_methods": "GET, OPTIONS",
+      "cache_control": "no-store",
+      "vary": "Origin",
+      "corpo": {
+        "erro": "origem_nao_autorizada"
+      }
+    },
+    {
+      "nome": "backend Origin pages.dev.evil.com",
+      "metodo": "GET",
+      "url": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev/api/backend",
+      "origin": "https://estudo360-cv3.pages.dev.evil.com",
+      "status": 403,
+      "acao": "https://estudo360.pt",
+      "allow": null,
+      "allow_methods": "GET, OPTIONS",
+      "cache_control": "no-store",
+      "vary": "Origin",
+      "corpo": {
+        "erro": "origem_nao_autorizada"
+      }
+    },
+    {
+      "nome": "snapshot sem Origin sem token",
+      "metodo": "GET",
+      "url": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev/api/db/snapshot?gabinete=teste",
+      "origin": null,
+      "status": 401,
+      "acao": "https://estudo360.pt",
+      "allow": null,
+      "allow_methods": "GET, POST, OPTIONS",
+      "cache_control": "no-store",
+      "vary": "Origin",
+      "corpo": {
+        "erro": "nao_autenticado"
+      }
+    },
+    {
+      "nome": "snapshot Origin alias sem token",
+      "metodo": "GET",
+      "url": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev/api/db/snapshot?gabinete=teste",
+      "origin": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev",
+      "status": 401,
+      "acao": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev",
+      "allow": null,
+      "allow_methods": "GET, POST, OPTIONS",
+      "cache_control": "no-store",
+      "vary": "Origin",
+      "corpo": {
+        "erro": "nao_autenticado"
+      }
+    },
+    {
+      "nome": "snapshot Origin hash sem token",
+      "metodo": "GET",
+      "url": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev/api/db/snapshot?gabinete=teste",
+      "origin": "https://3f3d7c33.estudo360-cv3.pages.dev",
+      "status": 401,
+      "acao": "https://3f3d7c33.estudo360-cv3.pages.dev",
+      "allow": null,
+      "allow_methods": "GET, POST, OPTIONS",
+      "cache_control": "no-store",
+      "vary": "Origin",
+      "corpo": {
+        "erro": "nao_autenticado"
+      }
+    },
+    {
+      "nome": "snapshot Origin alias bearertoken invalido",
+      "metodo": "GET",
+      "url": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev/api/db/snapshot?gabinete=teste",
+      "origin": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev",
+      "status": 401,
+      "acao": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev",
+      "allow": null,
+      "allow_methods": "GET, POST, OPTIONS",
+      "cache_control": "no-store",
+      "vary": "Origin",
+      "corpo": {
+        "erro": "nao_autenticado"
+      }
+    },
+    {
+      "nome": "snapshot Origin evil.pages.dev",
+      "metodo": "GET",
+      "url": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev/api/db/snapshot?gabinete=teste",
+      "origin": "https://evil.pages.dev",
+      "status": 403,
+      "acao": "https://estudo360.pt",
+      "allow": null,
+      "allow_methods": "GET, POST, OPTIONS",
+      "cache_control": "no-store",
+      "vary": "Origin",
+      "corpo": {
+        "erro": "origem_nao_autorizada"
+      }
+    },
+    {
+      "nome": "snapshot OPTIONS Origin alias",
+      "metodo": "OPTIONS",
+      "url": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev/api/db/snapshot?gabinete=teste",
+      "origin": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev",
+      "status": 204,
+      "acao": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev",
+      "allow": null,
+      "allow_methods": "GET, POST, OPTIONS",
+      "cache_control": "no-store",
+      "vary": "Origin",
+      "corpo": ""
+    },
+    {
+      "nome": "snapshot DELETE Origin alias",
+      "metodo": "DELETE",
+      "url": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev/api/db/snapshot?gabinete=teste",
+      "origin": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev",
+      "status": 405,
+      "acao": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev",
+      "allow": "GET, OPTIONS",
+      "allow_methods": "GET, POST, OPTIONS",
+      "cache_control": "no-store",
+      "vary": "Origin",
+      "corpo": {
+        "erro": "metodo_nao_permitido"
+      }
+    },
+    {
+      "nome": "ops Origin alias sem token",
+      "metodo": "POST",
+      "url": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev/api/db/ops",
+      "origin": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev",
+      "status": 401,
+      "acao": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev",
+      "allow": null,
+      "allow_methods": "GET, POST, OPTIONS",
+      "cache_control": "no-store",
+      "vary": "Origin",
+      "corpo": {
+        "erro": "nao_autenticado"
+      }
+    },
+    {
+      "nome": "ops Origin evil.pages.dev",
+      "metodo": "POST",
+      "url": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev/api/db/ops",
+      "origin": "https://evil.pages.dev",
+      "status": 403,
+      "acao": "https://estudo360.pt",
+      "allow": null,
+      "allow_methods": "GET, POST, OPTIONS",
+      "cache_control": "no-store",
+      "vary": "Origin",
+      "corpo": {
+        "erro": "origem_nao_autorizada"
+      }
+    },
+    {
+      "nome": "version.json preview",
+      "metodo": "GET",
+      "url": "https://fix-d1-preview-cors.estudo360-cv3.pages.dev/version.json",
+      "origin": null,
+      "status": 200,
+      "acao": "*",
+      "allow": null,
+      "allow_methods": null,
+      "cache_control": "no-store, max-age=0",
+      "vary": null,
+      "corpo": {
+        "buildId": "2d61868",
+        "timestamp": 1798492972564
+      }
+    },
+    {
+      "nome": "producao /api/backend (404 esperado)",
+      "metodo": "GET",
+      "url": "https://estudo360.pt/api/backend",
+      "origin": null,
+      "status": 404,
+      "acao": "*",
+      "allow": null,
+      "allow_methods": null,
+      "cache_control": "no-store",
+      "vary": null,
+      "corpo": "<!doctype html>\n<html lang=\"pt-PT\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"robots\" content=\"noindex\" />\n    <title>Página não encontrada · Estudo 360</title>\n    <link rel=\"icon\" href=\"/favicon.svg\" />\n    <style>\n      :root { --accent: #0677FF; --ink: #0B1D2D; --muted: #64748B; }\n      * { box-sizing: bor"
+    },
+    {
+      "nome": "producao version.json",
+      "metodo": "GET",
+      "url": "https://estudo360.pt/version.json",
+      "origin": null,
+      "status": 200,
+      "acao": "*",
+      "allow": null,
+      "allow_methods": null,
+      "cache_control": "no-store, max-age=0",
+      "vary": null,
+      "corpo": {
+        "buildId": "51b80dc",
+        "timestamp": 1798490382456
+      }
+    }
+  ]
+}
