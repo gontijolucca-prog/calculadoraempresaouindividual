@@ -13,6 +13,11 @@ import { db, auth } from './firebase';
 import { withTimeout } from './withTimeout';
 import { loadFromStorage, saveToStorage, clearStorage } from './storage';
 import { logAudit } from './audit';
+import {
+  lerBackend, listarGabinetes, obterGabineteApi, garantirDefaultGabineteApi,
+  criarGabineteApi, atualizarCargoGabineteApi, removerMembroGabineteApi, guardarCargosGabineteApi,
+  type GabineteMetaApi,
+} from './dataClient';
 
 export type GabineteRoleBase = 'admin' | 'contabilista' | 'estagiaria';
 export type GabineteRole = GabineteRoleBase | `custom:${string}`;
@@ -121,6 +126,17 @@ function newGabineteId(): string {
 
 function normalizeEmail(e: string) { return e.trim().toLowerCase(); }
 
+/** Converte a meta da API D1 na GabineteMeta do cliente (mesma forma do Firestore). */
+function paraGabineteMeta(api: GabineteMetaApi): GabineteMeta {
+  return {
+    ...api,
+    nif: typeof api.nif === 'string' && api.nif ? api.nif : undefined,
+    memberUids: Array.isArray(api.memberUids) ? api.memberUids : [],
+    members: (api.members || {}) as GabineteMeta['members'],
+    customRoles: (api.customRoles || {}) as GabineteMeta['customRoles'],
+  };
+}
+
 async function employeeGabineteClaim(): Promise<string | null> {
   const u = auth.currentUser;
   if (!u) return null;
@@ -145,6 +161,20 @@ export async function ensureDefaultGabinete(): Promise<string | null> {
   }
   const uid = u.uid;
   const email = (u.email || '').trim();
+  // Backend do gabinete default (id = uid; a flag global '*' também se aplica).
+  if ((await lerBackend(uid)) === 'd1') {
+    const nome = u.displayName ? `Gabinete de ${u.displayName}` : email ? `Gabinete de ${email.split('@')[0]}` : 'Meu Gabinete';
+    try {
+      const resp = await garantirDefaultGabineteApi(nome);
+      const id = resp.id || (resp.gabinete && resp.gabinete.id) || '';
+      if (!id) throw new Error('Resposta sem id do gabinete');
+      guardarNomeGabineteCache(id, (resp.gabinete && resp.gabinete.nome) || nome);
+      return id;
+    } catch (e) {
+      console.warn('[gabinetes] garantir_default D1 falhou', e);
+      return null;
+    }
+  }
   // Se já existe gabinete com id = uid, nada a fazer
   const ref = doc(db, 'gabinetes', uid);
   const snap = await getDoc(ref).catch(() => null);
@@ -201,6 +231,12 @@ export async function createGabinete(nome: string, nif?: string): Promise<string
   // NIF é opcional: campo ausente, nunca `undefined` (o setDoc rebenta com undefined)
   const nifTrim = nif?.trim();
   if (nifTrim) payload.nif = nifTrim;
+  if ((await lerBackend(id)) === 'd1') {
+    const resp = await criarGabineteApi({ id, nome: payload.nome, ...(nifTrim ? { nif: nifTrim } : {}) });
+    const idFinal = resp.id || (resp.gabinete && resp.gabinete.id) || id;
+    guardarNomeGabineteCache(idFinal, (resp.gabinete && resp.gabinete.nome) || payload.nome);
+    return idFinal;
+  }
   await setDoc(doc(db, 'gabinetes', id), payload as any);
   guardarNomeGabineteCache(id, payload.nome);
   return id;
@@ -212,6 +248,23 @@ export async function listMyGabinetes(): Promise<{ meus: GabineteMeta[]; erro?: 
   const uid = u.uid;
   let meus: GabineteMeta[] = [];
   let erro = false;
+
+  const chaveBackend = getActiveGabineteId() || uid;
+  if ((await lerBackend(chaveBackend)) === 'd1') {
+    try {
+      const lista = await listarGabinetes();
+      meus = lista.map((m) => {
+        const meta = paraGabineteMeta(m);
+        guardarNomeGabineteCache(meta.id, meta.nome);
+        return meta;
+      });
+    } catch (e) {
+      erro = true;
+      console.warn('[gabinetes] list D1 falhou', e);
+    }
+    meus.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    return { meus, erro };
+  }
 
   try {
     const q1 = query(collection(db, 'gabinetes'), where('memberUids', 'array-contains', uid));
@@ -236,6 +289,17 @@ export async function removeFromGabinete(gabineteId: string, email: string, uid?
   const u = auth.currentUser;
   if (!u) throw new Error('Não autenticado');
   const emailLc = normalizeEmail(email);
+  if ((await lerBackend(gabineteId)) === 'd1') {
+    const meta = await getGabineteMeta(gabineteId, { force: true });
+    if (!meta) return;
+    if ((uid && meta.ownerUid === uid) || normalizeEmail(meta.ownerEmail || '') === emailLc) {
+      throw new Error('O dono do gabinete não pode ser removido.');
+    }
+    await removerMembroGabineteApi({ gabineteId, email: emailLc, ...(uid ? { uid } : {}) });
+    metaCache.delete(gabineteId);
+    try { logAudit('equipa_remover', emailLc, { gabineteId }, gabineteId); } catch {}
+    return;
+  }
   const ref = doc(db, 'gabinetes', gabineteId);
   const snap = await getDoc(ref);
   if (!snap.exists()) {
@@ -289,9 +353,15 @@ export async function getGabineteMeta(id: string, opts?: { force?: boolean }): P
     try { const { setCustomRolesCache } = await import('./permissions'); setCustomRolesCache(cached.meta?.customRoles || {}); } catch {}
     return cached.meta;
   }
-  const snap = await withTimeout(getDoc(doc(db, 'gabinetes', id)), 5000, 'gabinete').catch(() => null);
-  if (!snap || !snap.exists()) { metaCache.set(id, { at: Date.now(), meta: null }); return null; }
-  const meta = snap.data() as GabineteMeta;
+  let meta: GabineteMeta | null = null;
+  if ((await lerBackend(id)) === 'd1') {
+    const api = await withTimeout(obterGabineteApi(id), 5000, 'gabinete').catch(() => null);
+    if (api) meta = paraGabineteMeta(api);
+  } else {
+    const snap = await withTimeout(getDoc(doc(db, 'gabinetes', id)), 5000, 'gabinete').catch(() => null);
+    if (snap && snap.exists()) meta = snap.data() as GabineteMeta;
+  }
+  if (!meta) { metaCache.set(id, { at: Date.now(), meta: null }); return null; }
   metaCache.set(id, { at: Date.now(), meta });
   guardarNomeGabineteCache(id, meta.nome);
   // Mantém a matriz de permissões a par dos cargos personalizados deste gabinete.
@@ -308,6 +378,20 @@ export async function atualizarCargoColaborador(gabineteId: string, email: strin
   const u = auth.currentUser;
   if (!u) throw new Error('Não autenticado');
   const emailLc = normalizeEmail(email);
+  if ((await lerBackend(gabineteId)) === 'd1') {
+    const meta = await getGabineteMeta(gabineteId, { force: true });
+    if (!meta) return;
+    if ((uid && meta.ownerUid === uid) || normalizeEmail(meta.ownerEmail || '') === emailLc) {
+      throw new Error('O cargo do dono do gabinete não pode ser alterado.');
+    }
+    const temMembro = Object.entries(meta.members || {}).some(([k, v]) =>
+      membroEhDono(k, meta) === false && ((!!uid && k === uid) || normalizeEmail(v?.email || '') === emailLc));
+    if (!temMembro) return;
+    await atualizarCargoGabineteApi({ gabineteId, email: emailLc, role, ...(uid ? { uid } : {}) });
+    metaCache.delete(gabineteId);
+    try { logAudit('equipa_cargo', `${emailLc} → ${role}`, { gabineteId }, gabineteId); } catch {}
+    return;
+  }
   const ref = doc(db, 'gabinetes', gabineteId);
   const snap = await getDoc(ref);
   if (!snap.exists()) return;
@@ -391,7 +475,11 @@ export function cargosPendentesDe(gabineteId: string): CargosCustom | null {
 /** Grava o mapa completo de cargos; se falhar, guarda para repetir depois. */
 export async function guardarCargos(gabineteId: string, cargos: CargosCustom): Promise<boolean> {
   try {
-    await withTimeout(updateDoc(doc(db, 'gabinetes', gabineteId), { customRoles: cargos, updatedAt: Date.now() } as any), 6000, 'cargos');
+    if ((await lerBackend(gabineteId)) === 'd1') {
+      await withTimeout(guardarCargosGabineteApi({ gabineteId, customRoles: cargos }), 6000, 'cargos');
+    } else {
+      await withTimeout(updateDoc(doc(db, 'gabinetes', gabineteId), { customRoles: cargos, updatedAt: Date.now() } as any), 6000, 'cargos');
+    }
     const pend = lerCargosPendentes();
     delete pend[gabineteId];
     saveToStorage(CARGOS_PEND_KEY, pend);
@@ -413,7 +501,11 @@ export async function processarCargosPendentes(): Promise<number> {
   let falhas = 0;
   for (const id of ids) {
     try {
-      await withTimeout(updateDoc(doc(db, 'gabinetes', id), { customRoles: pend[id], updatedAt: Date.now() } as any), 6000, 'cargos');
+      if ((await lerBackend(id)) === 'd1') {
+        await withTimeout(guardarCargosGabineteApi({ gabineteId: id, customRoles: pend[id] }), 6000, 'cargos');
+      } else {
+        await withTimeout(updateDoc(doc(db, 'gabinetes', id), { customRoles: pend[id], updatedAt: Date.now() } as any), 6000, 'cargos');
+      }
       delete pend[id];
     } catch { falhas++; }
   }
