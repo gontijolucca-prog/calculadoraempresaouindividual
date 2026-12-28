@@ -9,12 +9,62 @@ import { resultSimulacao, destaquesSalario } from './simResults';
 import { detailSimulacao } from './simSummary';
 import { isSimReady } from './simRequired';
 import { SimulatorPrintButton, SimulatorPrintProvider } from '../SimulatorPrint';
+import {
+  SALARIO_METODO, SALARIO_PDF_SUBTITULO, SALARIO_PDF_TITULO,
+  nomeFicheiroSalario, notaSalario, rodapeSalario,
+} from './salarioRelatorio';
+import { construirRelatorioSalario } from './simSalarioPdf';
+import { slugFicheiro } from './reportPdf';
 
 const fmtEur = (n: number) => new Intl.NumberFormat('pt-PT', {
   style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: true,
 }).format(Number.isFinite(n) ? n : 0);
-const norm = (s: string) => s.replace(/\u00a0/g, ' ');
+const norm = (s: string) => s.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ');
 const valor = (linhas: { label: string; valor: string }[], label: string) => linhas.find((l) => l.label === label)?.valor;
+
+/**
+ * Extrai o texto desenhado (operadores Tj/TJ) de um PDF jsPDF sem compressão.
+ * Desescapa octais do PDF e converte WinAnsi → texto (acentos, €, —, ·).
+ */
+function textoPdf(bytes: Uint8Array): string {
+  const raw = Buffer.from(bytes).toString('latin1');
+  const utf8 = new TextDecoder('windows-1252');
+  const decodar = (literal: string): string => {
+    const out: number[] = [];
+    for (let i = 0; i < literal.length; i++) {
+      const c = literal[i];
+      if (c === '\\') {
+        const resto = literal.slice(i + 1);
+        const oct = /^[0-7]{1,3}/.exec(resto);
+        if (oct) {
+          out.push(parseInt(oct[0], 8));
+          i += oct[0].length;
+        } else {
+          const mapa: Record<string, number> = { n: 10, r: 13, t: 9, b: 8, f: 12, '(': 40, ')': 41, '\\': 92 };
+          const esc = resto[0];
+          out.push(mapa[esc] ?? esc.charCodeAt(0));
+          i += 1;
+        }
+      } else {
+        out.push(c.charCodeAt(0));
+      }
+    }
+    return utf8.decode(Uint8Array.from(out));
+  };
+  const partes: string[] = [];
+  for (const m of raw.matchAll(/\(((?:\\.|[^\\()])*)\)\s*Tj|\[((?:[^\][]|\\.)*)\]\s*TJ/g)) {
+    if (m[1] !== undefined) {
+      partes.push(decodar(m[1]));
+    } else {
+      const dentro: string[] = [];
+      for (const s of (m[2] || '').matchAll(/\(((?:\\.|[^\\()])*)\)/g)) dentro.push(decodar(s[1]));
+      partes.push(dentro.join(''));
+    }
+  }
+  return partes.join('\n');
+}
+
+const contar = (texto: string, frase: string): number => texto.split(frase).length - 1;
 
 const base = {
   salarioBruto: 2000, estadoCivil: 'solteiro', nrDependentes: 0, localizacao: 'continente',
@@ -204,5 +254,179 @@ describe('Gate ready do botão PDF (self-gate)', () => {
       }, React.createElement(SimulatorPrintButton)),
     );
     assert.equal(html, '');
+  });
+});
+
+describe('R5 — método, tabela aplicada e IRS Jovem no resultado e no PDF', () => {
+  it('SALARIO_METODO cobre tabelas I–VII e fontes oficiais 2026', () => {
+    for (const termo of [
+      'tabelas I a VII', 'Despacho SEAF de 05/01/2026', 'Despacho n.º 19/2026', 'Despacho n.º 1179/2026',
+      'art. 99.º-C', 'art. 12.º-B', 'IRS Jovem', '100%', '75%', '50%', '25%', '35 anos', '55 × IAS',
+    ]) {
+      assert.ok(SALARIO_METODO.includes(termo), `método sem "${termo}"`);
+    }
+    for (const termo of [
+      '11%', '23,75%', 'seguro de acidentes de trabalho', '10,46 €/dia', '6,15 €/dia', '233-A/2026',
+      'excesso é tributável', 'sujeito a IRS e a Segurança Social', 'duodécimos',
+      'Líquido mensal = salário bruto (+ duodécimos) − Segurança Social (11%) − retenção IRS + subsídio de alimentação',
+      'Custo para o empregador = salário bruto + Segurança Social patronal (23,75%) + seguro de acidentes de trabalho',
+      '14 remunerações', '11 meses',
+    ]) {
+      assert.ok(SALARIO_METODO.includes(termo), `método sem "${termo}"`);
+    }
+    assert.ok(!SALARIO_METODO.includes('dentro dos limites'), 'texto antigo/genérico não pode voltar');
+  });
+
+  it('resultado mostra a tabela aplicada com a fonte oficial de cada região', () => {
+    assert.equal(valor(resultSimulacao('salario', base), 'Tabela de retenção aplicada'), 'Tabela I · Despacho SEAF de 05/01/2026');
+    assert.equal(
+      valor(resultSimulacao('salario', { ...base, estadoCivil: 'casado_1titular' }), 'Tabela de retenção aplicada'),
+      'Tabela III · Despacho SEAF de 05/01/2026',
+    );
+    assert.equal(
+      valor(resultSimulacao('salario', { ...base, localizacao: 'madeira' }), 'Tabela de retenção aplicada'),
+      'Tabela I · Despacho n.º 19/2026 (AT-RAM)',
+    );
+    assert.equal(
+      valor(resultSimulacao('salario', { ...base, localizacao: 'acores' }), 'Tabela de retenção aplicada'),
+      'Tabela I · Despacho n.º 1179/2026',
+    );
+    const deficiente = resultSimulacao('salario', { ...base, salarioBruto: 8000, estadoCivil: 'casado_2titulares', nrDependentes: 3, deficiente: true });
+    assert.equal(valor(deficiente, 'Tabela de retenção aplicada'), 'Tabela VI · Despacho SEAF de 05/01/2026');
+    assert.ok(!deficiente.some((l) => l.label === 'Aviso'), 'regiões oficiais não mostram aviso de estimativa');
+  });
+
+  it('resultado explica o IRS Jovem aplicado (isenção ou motivo de não se aplicar)', () => {
+    assert.equal(valor(resultSimulacao('salario', base), 'IRS Jovem (art. 12.º-B)'), undefined, 'sem IRS Jovem não inventa linha');
+    const ano2 = resultSimulacao('salario', { ...base, salarioBruto: 2500, estadoCivil: 'casado_1titular', nrDependentes: 2, localizacao: 'madeira', irsJovem: true, idade: 28, anosAtividade: 2 });
+    assert.equal(valor(ano2, 'IRS Jovem (art. 12.º-B)'), 'Isenção de 75% — 2 anos de atividade (teto de 55 × IAS)');
+    const ano1 = valor(resultSimulacao('salario', { ...base, salarioBruto: 1500, irsJovem: true, idade: 25, anosAtividade: 0 }), 'IRS Jovem (art. 12.º-B)');
+    assert.match(ano1 || '', /Isenção de 100% — 1\.º ano de atividade/);
+    const anos8 = valor(resultSimulacao('salario', { ...base, salarioBruto: 2200, irsJovem: true, idade: 34, anosAtividade: 8 }), 'IRS Jovem (art. 12.º-B)');
+    assert.match(anos8 || '', /Isenção de 25% — 8 anos de atividade/);
+    const idade36 = valor(resultSimulacao('salario', { ...base, salarioBruto: 2200, irsJovem: true, idade: 36, anosAtividade: 0 }), 'IRS Jovem (art. 12.º-B)');
+    assert.match(idade36 || '', /Sem isenção — idade superior a 35 anos/);
+    const anos10 = valor(resultSimulacao('salario', { ...base, salarioBruto: 2200, irsJovem: true, idade: 30, anosAtividade: 10 }), 'IRS Jovem (art. 12.º-B)');
+    assert.match(anos10 || '', /Sem isenção — mais de 9 anos de atividade/);
+  });
+
+  it('nota legal única: valores de 2026, tabela/fonte, retenção mensal ≠ IRS final e limitação', () => {
+    const n = norm(notaSalario(base));
+    assert.equal(contar(n, 'Cálculos indicativos'), 1);
+    assert.ok(n.includes('valores de 2026'));
+    assert.ok(n.includes('Despacho SEAF de 05/01/2026'));
+    assert.ok(n.includes('A retenção mensal não é o IRS final — o acerto faz-se na declaração anual.'));
+    assert.ok(n.includes('não constitui proposta, garantia de resultado nem aconselhamento fiscal ou jurídico'));
+    assert.ok(!/estimada/i.test(n), 'região oficial não pode dizer retenção estimada');
+    assert.ok(norm(notaSalario({ ...base, localizacao: 'madeira' })).includes('Despacho n.º 19/2026 (AT-RAM)'));
+    assert.ok(norm(notaSalario({ ...base, localizacao: 'acores' })).includes('Despacho n.º 1179/2026'));
+  });
+
+  it('Açores/região sem tabelas oficiais: aviso de retenção estimada quando retencaoOficial é false', () => {
+    const n = norm(notaSalario({ ...base, localizacao: 'acores' }, false));
+    assert.ok(n.includes('Atenção — Açores: retenção estimada'), 'falta o aviso de estimativa');
+    assert.ok(n.includes('não existirem tabelas oficiais publicadas para 2026'));
+    assert.ok(n.includes('não substitui o recibo de vencimento'));
+    assert.ok(!n.includes('tabelas oficiais I–VII de 2026 ('));
+    assert.equal(contar(n, 'Cálculos indicativos'), 1);
+    // O motor atual tem tabelas oficiais nas 3 regiões: o Estado não força o aviso.
+    assert.ok(!norm(notaSalario({ ...base, localizacao: 'acores' })).includes('retenção estimada'));
+  });
+
+  it('rodapé curto próprio não repete a nota legal; nome do ficheiro não duplica Simulacao', () => {
+    const r = norm(rodapeSalario({ nome: 'Gabinete Exemplo & Associados' }));
+    assert.equal(r, 'Gabinete Exemplo & Associados · documento confidencial');
+    assert.ok(!r.includes('Cálculos indicativos'));
+    assert.ok(!r.includes('não constitui'));
+    assert.ok(norm(rodapeSalario(undefined)).toLowerCase().includes('documento confidencial'));
+
+    const f = slugFicheiro(nomeFicheiroSalario('Empresa Exemplo, Lda.'));
+    assert.equal(f, 'Simulacao-Salario-Liquido-Empresa-Exemplo-Lda');
+    assert.ok(!f.includes('Simulacao-Simulacao'));
+    assert.equal(slugFicheiro(nomeFicheiroSalario('')), 'Simulacao-Salario-Liquido');
+    assert.equal(slugFicheiro(nomeFicheiroSalario('   ')), 'Simulacao-Salario-Liquido');
+  });
+});
+
+describe('R5/R7 — PDF real do salário (texto extraído dos bytes)', () => {
+  const escritorio = {
+    nome: 'Gabinete Exemplo & Associados', nif: '509999999', cedulaProfissional: '12345', numeroInscricaoOCC: 'OCC-1',
+    morada: 'Avenida do Gabinete 100', codigoPostal: '2495-000', localidade: 'Fátima',
+    email: 'geral@gabinete-exemplo.pt', telefone: '249 111 222', corPrimaria: '#0677FF',
+  };
+  const perfil = {
+    nomeCliente: 'Empresa Exemplo, Lda.', nif: '501234567', tipoEntidade: 'lda', regimeContabilidade: 'organizada',
+    faturaçaoAnualPrevista: 180000, nrFuncionarios: 3, atividadePrincipal: 'servicos',
+  };
+  const gerar = (state: unknown) => {
+    const pdf = construirRelatorioSalario({
+      state, cliente: 'Empresa Exemplo, Lda.', nif: '501234567',
+      escritorio: escritorio as never, profile: perfil as never,
+    });
+    return norm(textoPdf(pdf.paraBytes()));
+  };
+
+  it('base 2000: método completo, tabela I/fonte, aviso legal único e rodapé distinto', () => {
+    const t = gerar(base);
+    // R5 — método e resultado
+    assert.ok(t.includes('COMO SE CALCULA') || t.includes('Como se calcula'));
+    for (const termo of ['tabelas I a VII', 'Despacho SEAF de 05/01/2026', 'art. 12.º-B', '23,75%', '10,46', '6,15', '233-A/2026']) {
+      assert.ok(t.includes(termo), `PDF sem "${termo}"`);
+    }
+    assert.ok(t.includes('Retenção IRS — Tabela I'));
+    assert.ok(t.includes('Tabela de retenção aplicada'));
+    assert.ok(t.includes('Tabela I · Despacho SEAF de 05/01/2026'));
+    assert.ok(t.includes('SS Trabalhador (11%)'));
+    assert.ok(t.includes('SS Patronal (23,75%)'));
+    assert.ok(t.includes('Custo Total Anual'));
+    assert.ok(t.includes('Líquido anual'));
+    // R7 — um único «Cálculos indicativos» (nota) e rodapé próprio sem repetir
+    assert.equal(contar(t, 'Cálculos indicativos'), 1, 'Cálculos indicativos duplicado ou ausente');
+    assert.ok(t.includes('não constitui proposta, garantia de resultado nem aconselhamento fiscal ou jurídico'));
+    assert.ok(t.includes('valores de 2026'));
+    assert.ok(t.includes('A retenção mensal não é o IRS final'));
+    assert.ok(t.includes('Gabinete Exemplo & Associados · documento confidencial'));
+    assert.ok(!t.includes('Cálculos indicativos — confirme com o seu Contabilista Certificado.'), 'rodapé por omissão não pode aparecer');
+  });
+
+  it('cenário completo (Madeira, IRS Jovem 28/2): tabela III, fonte 19/2026 e isenção de 75%', () => {
+    const t = gerar({
+      ...base, salarioBruto: 2500, estadoCivil: 'casado_1titular', nrDependentes: 2, localizacao: 'madeira',
+      duodecimos: true, subsidioAlimentacaoDiario: 12, irsJovem: true, anosAtividade: 2, idade: 28,
+      taxaSeguroTrabalho: 1.5, nrDependentesDeficientes: 1, conjugeDeficiente: true,
+    });
+    assert.ok(t.includes('Retenção IRS — Tabela III'));
+    assert.ok(t.includes('Tabela III · Despacho n.º 19/2026 (AT-RAM)'));
+    assert.ok(t.includes('IRS Jovem (art. 12.º-B)'));
+    assert.ok(t.includes('Isenção de 75% — 2 anos de atividade (teto de 55 × IAS)'));
+    assert.ok(t.includes('Madeira'));
+    assert.ok(t.includes('Despacho n.º 19/2026 (AT-RAM)'));
+    assert.equal(contar(t, 'Cálculos indicativos'), 1);
+  });
+
+  it('Açores 1500 (dinheiro): tabela oficial e fonte 1179/2026, sem aviso de estimativa', () => {
+    const t = gerar({ ...base, salarioBruto: 1500, localizacao: 'acores', subsidioAlimentacaoDiario: 9, tipoSubsidio: 'dinheiro' });
+    assert.ok(t.includes('Tabela I · Despacho n.º 1179/2026'));
+    assert.ok(t.includes('Açores'));
+    assert.ok(t.includes('Despacho n.º 1179/2026'));
+    assert.ok(!t.includes('retenção estimada'), 'com tabela oficial não pode dizer estimada');
+    assert.equal(contar(t, 'Cálculos indicativos'), 1);
+  });
+
+  it('metadados do documento e título do PDF de salário', () => {
+    assert.equal(SALARIO_PDF_TITULO, 'Simulação de Salário Líquido');
+    assert.equal(SALARIO_PDF_SUBTITULO, 'Relatório resumido da simulação efetuada.');
+    const bytes = construirRelatorioSalario({
+      state: base, cliente: 'Empresa Exemplo, Lda.', nif: '501234567',
+      escritorio: escritorio as never, profile: perfil as never,
+    }).paraBytes();
+    const raw = Buffer.from(bytes).toString('latin1');
+    assert.ok(raw.includes('/Title'));
+    assert.ok(raw.includes('/Author'));
+    assert.ok(raw.includes('/Subject'));
+    // título e subtítulo desenhados no documento
+    const t = norm(textoPdf(bytes));
+    assert.ok(t.includes('Simulação de Salário Líquido'));
+    assert.ok(t.includes('Relatório resumido da simulação efetuada.'));
   });
 });

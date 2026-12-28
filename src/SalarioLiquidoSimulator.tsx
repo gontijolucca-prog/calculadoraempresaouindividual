@@ -4,6 +4,7 @@ import React, { useMemo } from 'react';
 import { Banknote, User, ChevronDown, ShieldCheck, Euro } from 'lucide-react';
 import { cn } from './lib/utils';
 import { calcSalarioLiquido, salarioParamsFromState, type EstadoCivil } from './lib/salario';
+import { rotuloFonteRetencao, rotuloLocalizacao } from './lib/rotulosDocumento';
 import { useTheme } from './ThemeContext';
 import { Tip } from './Tip';
 import { FlowWizard, type FlowStep } from './FlowWizard';
@@ -340,11 +341,11 @@ export default function SalarioLiquidoSimulator({ initialState, onStateChange }:
               </div>
               {result.retencaoOficial ? (
                 <div className="text-[11px] text-[#94A3B8] leading-snug">
-                  Retenção segundo as tabelas oficiais 2026 ({s.localizacao === 'madeira' ? 'Despacho n.º 19/2026 — AT-RAM' : 'Despacho SEAF de 05/01/2026'}). O IRS final acerta-se na declaração anual — acerto estimado: {result.acertoEstimado >= 0 ? 'a pagar ' : 'a receber '}{ptEur(Math.abs(result.acertoEstimado))}.
+                  Retenção segundo as tabelas oficiais 2026 ({rotuloFonteRetencao(s.localizacao)}). O IRS final acerta-se na declaração anual — acerto estimado: {result.acertoEstimado >= 0 ? 'a pagar ' : 'a receber '}{ptEur(Math.abs(result.acertoEstimado))}.
                 </div>
               ) : (
                 <div className="text-[11px] text-amber-700 font-[600] leading-snug">
-                  ⚠ Açores: as tabelas oficiais de retenção 2026 estão em validação — o valor apresentado é uma estimativa e não substitui o recibo de vencimento.
+                  ⚠ Retenção estimada ({rotuloLocalizacao(s.localizacao)}): não existem tabelas oficiais publicadas para 2026 — o valor apresentado é uma estimativa e não substitui o recibo de vencimento.
                 </div>
               )}
             </div>
