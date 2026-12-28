@@ -1,0 +1,319 @@
+﻿{
+    "result":  {
+                   "id":  "91cdf868-89e7-4cea-8462-272602900c07",
+                   "name":  "estudo360",
+                   "subdomain":  "estudo360-cv3.pages.dev",
+                   "domains":  [
+                                   "estudo360-cv3.pages.dev",
+                                   "estudo360.pt",
+                                   "www.estudo360.pt"
+                               ],
+                   "build_config":  {
+                                        "web_analytics_tag":  null,
+                                        "web_analytics_token":  null
+                                    },
+                   "deployment_configs":  {
+                                              "preview":  {
+                                                              "env_vars":  {
+
+                                                                           },
+                                                              "d1_databases":  {
+                                                                                   "DATA_DB":  {
+                                                                                                   "id":  "555b5d17-8caa-49c1-b348-715e4e935e06"
+                                                                                               }
+                                                                               },
+                                                              "fail_open":  true,
+                                                              "always_use_latest_compatibility_date":  false,
+                                                              "compatibility_date":  "2026-05-20",
+                                                              "compatibility_flags":  [
+
+                                                                                      ],
+                                                              "build_image_major_version":  3,
+                                                              "usage_model":  "standard"
+                                                          },
+                                              "production":  {
+                                                                 "env_vars":  {
+                                                                                  "AI_ADMIN_SECRET":  {
+                                                                                                          "type":  "secret_text",
+                                                                                                          "value":  ""
+                                                                                                      },
+                                                                                  "FEEDBACK_TOKEN":  {
+                                                                                                         "type":  "secret_text",
+                                                                                                         "value":  ""
+                                                                                                     },
+                                                                                  "FEEDBACK_WEBHOOK_URL":  {
+                                                                                                               "type":  "secret_text",
+                                                                                                               "value":  ""
+                                                                                                           },
+                                                                                  "FIREBASE_SERVICE_ACCOUNT_JSON":  {
+                                                                                                                        "type":  "secret_text",
+                                                                                                                        "value":  ""
+                                                                                                                    },
+                                                                                  "OMNIROUTE_API_KEY":  {
+                                                                                                            "type":  "secret_text",
+                                                                                                            "value":  ""
+                                                                                                        },
+                                                                                  "OMNIROUTE_URL":  {
+                                                                                                        "type":  "secret_text",
+                                                                                                        "value":  ""
+                                                                                                    },
+                                                                                  "OPENCODE_GO_KEY":  {
+                                                                                                          "type":  "secret_text",
+                                                                                                          "value":  ""
+                                                                                                      },
+                                                                                  "OPENROUTER_API_KEY":  {
+                                                                                                             "type":  "secret_text",
+                                                                                                             "value":  ""
+                                                                                                         },
+                                                                                  "TICKETS_LINK_TOKEN":  {
+                                                                                                             "type":  "secret_text",
+                                                                                                             "value":  ""
+                                                                                                         }
+                                                                              },
+                                                                 "kv_namespaces":  {
+                                                                                       "TICKETS_KV":  {
+                                                                                                          "namespace_id":  "9262235963af4d66899734b20841100e"
+                                                                                                      }
+                                                                                   },
+                                                                 "d1_databases":  {
+                                                                                      "TICKETS_DB":  {
+                                                                                                         "id":  "09d0dacb-cd4f-42bc-b150-400c3ac2f82e"
+                                                                                                     }
+                                                                                  },
+                                                                 "fail_open":  true,
+                                                                 "always_use_latest_compatibility_date":  false,
+                                                                 "compatibility_date":  "2026-05-20",
+                                                                 "compatibility_flags":  [
+
+                                                                                         ],
+                                                                 "build_image_major_version":  3,
+                                                                 "usage_model":  "standard"
+                                                             }
+                                          },
+                   "latest_deployment":  {
+                                             "id":  "82193b32-73c4-4f95-8c05-d103425e3341",
+                                             "short_id":  "82193b32",
+                                             "project_id":  "91cdf868-89e7-4cea-8462-272602900c07",
+                                             "project_name":  "estudo360",
+                                             "environment":  "preview",
+                                             "url":  "https://82193b32.estudo360-cv3.pages.dev",
+                                             "created_on":  "2026-12-28T18:40:54.904921Z",
+                                             "modified_on":  "2026-12-28T18:40:59.024422Z",
+                                             "latest_stage":  {
+                                                                  "name":  "deploy",
+                                                                  "started_on":  null,
+                                                                  "ended_on":  "2026-12-28T18:40:59.024422Z",
+                                                                  "status":  "success"
+                                                              },
+                                             "deployment_trigger":  {
+                                                                        "type":  "ad_hoc",
+                                                                        "metadata":  {
+                                                                                         "branch":  "infra-d1-preview",
+                                                                                         "commit_hash":  "bb05607c6a7d738589700f49b3c6580060fdd13e",
+                                                                                         "commit_message":  "Preview D1 bb05607",
+                                                                                         "commit_dirty":  false
+                                                                                     }
+                                                                    },
+                                             "stages":  [
+                                                            {
+                                                                "name":  "queued",
+                                                                "started_on":  "2026-12-28T18:40:54.904921Z",
+                                                                "ended_on":  null,
+                                                                "status":  "active"
+                                                            },
+                                                            {
+                                                                "name":  "initialize",
+                                                                "started_on":  null,
+                                                                "ended_on":  null,
+                                                                "status":  "idle"
+                                                            },
+                                                            {
+                                                                "name":  "clone_repo",
+                                                                "started_on":  null,
+                                                                "ended_on":  null,
+                                                                "status":  "idle"
+                                                            },
+                                                            {
+                                                                "name":  "build",
+                                                                "started_on":  null,
+                                                                "ended_on":  null,
+                                                                "status":  "idle"
+                                                            },
+                                                            {
+                                                                "name":  "deploy",
+                                                                "started_on":  null,
+                                                                "ended_on":  "2026-12-28T18:40:59.024422Z",
+                                                                "status":  "success"
+                                                            }
+                                                        ],
+                                             "build_config":  {
+                                                                  "build_command":  null,
+                                                                  "destination_dir":  null,
+                                                                  "build_caching":  null,
+                                                                  "root_dir":  null,
+                                                                  "web_analytics_tag":  null,
+                                                                  "web_analytics_token":  null
+                                                              },
+                                             "env_vars":  {
+
+                                                          },
+                                             "d1_databases":  {
+                                                                  "DATA_DB":  {
+                                                                                  "id":  "555b5d17-8caa-49c1-b348-715e4e935e06"
+                                                                              }
+                                                              },
+                                             "compatibility_date":  "2026-05-20",
+                                             "compatibility_flags":  [
+
+                                                                     ],
+                                             "build_image_major_version":  3,
+                                             "usage_model":  "bundled",
+                                             "aliases":  [
+                                                             "https://infra-d1-preview.estudo360-cv3.pages.dev"
+                                                         ],
+                                             "is_skipped":  false,
+                                             "production_branch":  "main",
+                                             "uses_functions":  true
+                                         },
+                   "canonical_deployment":  {
+                                                "id":  "1a576c4e-15c6-478c-a8c9-47def072ce8a",
+                                                "short_id":  "1a576c4e",
+                                                "project_id":  "91cdf868-89e7-4cea-8462-272602900c07",
+                                                "project_name":  "estudo360",
+                                                "environment":  "production",
+                                                "url":  "https://1a576c4e.estudo360-cv3.pages.dev",
+                                                "created_on":  "2026-12-28T18:38:36.816276Z",
+                                                "modified_on":  "2026-12-28T18:38:38.943551Z",
+                                                "latest_stage":  {
+                                                                     "name":  "deploy",
+                                                                     "started_on":  null,
+                                                                     "ended_on":  "2026-12-28T18:38:38.943551Z",
+                                                                     "status":  "success"
+                                                                 },
+                                                "deployment_trigger":  {
+                                                                           "type":  "ad_hoc",
+                                                                           "metadata":  {
+                                                                                            "branch":  "main",
+                                                                                            "commit_hash":  "e40b9a1acd34d61abf887ff4b210e765525286f3",
+                                                                                            "commit_message":  "CI deploy e40b9a1acd34d61abf887ff4b210e765525286f3",
+                                                                                            "commit_dirty":  true
+                                                                                        }
+                                                                       },
+                                                "stages":  [
+                                                               {
+                                                                   "name":  "queued",
+                                                                   "started_on":  "2026-12-28T18:38:36.816276Z",
+                                                                   "ended_on":  null,
+                                                                   "status":  "active"
+                                                               },
+                                                               {
+                                                                   "name":  "initialize",
+                                                                   "started_on":  null,
+                                                                   "ended_on":  null,
+                                                                   "status":  "idle"
+                                                               },
+                                                               {
+                                                                   "name":  "clone_repo",
+                                                                   "started_on":  null,
+                                                                   "ended_on":  null,
+                                                                   "status":  "idle"
+                                                               },
+                                                               {
+                                                                   "name":  "build",
+                                                                   "started_on":  null,
+                                                                   "ended_on":  null,
+                                                                   "status":  "idle"
+                                                               },
+                                                               {
+                                                                   "name":  "deploy",
+                                                                   "started_on":  null,
+                                                                   "ended_on":  "2026-12-28T18:38:38.943551Z",
+                                                                   "status":  "success"
+                                                               }
+                                                           ],
+                                                "build_config":  {
+                                                                     "build_command":  null,
+                                                                     "destination_dir":  null,
+                                                                     "build_caching":  null,
+                                                                     "root_dir":  null,
+                                                                     "web_analytics_tag":  null,
+                                                                     "web_analytics_token":  null
+                                                                 },
+                                                "env_vars":  {
+                                                                 "AI_ADMIN_SECRET":  {
+                                                                                         "type":  "secret_text",
+                                                                                         "value":  ""
+                                                                                     },
+                                                                 "FEEDBACK_TOKEN":  {
+                                                                                        "type":  "secret_text",
+                                                                                        "value":  ""
+                                                                                    },
+                                                                 "FEEDBACK_WEBHOOK_URL":  {
+                                                                                              "type":  "secret_text",
+                                                                                              "value":  ""
+                                                                                          },
+                                                                 "FIREBASE_SERVICE_ACCOUNT_JSON":  {
+                                                                                                       "type":  "secret_text",
+                                                                                                       "value":  ""
+                                                                                                   },
+                                                                 "OMNIROUTE_API_KEY":  {
+                                                                                           "type":  "secret_text",
+                                                                                           "value":  ""
+                                                                                       },
+                                                                 "OMNIROUTE_URL":  {
+                                                                                       "type":  "secret_text",
+                                                                                       "value":  ""
+                                                                                   },
+                                                                 "OPENCODE_GO_KEY":  {
+                                                                                         "type":  "secret_text",
+                                                                                         "value":  ""
+                                                                                     },
+                                                                 "OPENROUTER_API_KEY":  {
+                                                                                            "type":  "secret_text",
+                                                                                            "value":  ""
+                                                                                        },
+                                                                 "TICKETS_LINK_TOKEN":  {
+                                                                                            "type":  "secret_text",
+                                                                                            "value":  ""
+                                                                                        }
+                                                             },
+                                                "kv_namespaces":  {
+                                                                      "TICKETS_KV":  {
+                                                                                         "namespace_id":  "9262235963af4d66899734b20841100e"
+                                                                                     }
+                                                                  },
+                                                "d1_databases":  {
+                                                                     "TICKETS_DB":  {
+                                                                                        "id":  "09d0dacb-cd4f-42bc-b150-400c3ac2f82e"
+                                                                                    }
+                                                                 },
+                                                "compatibility_date":  "2026-05-20",
+                                                "compatibility_flags":  [
+
+                                                                        ],
+                                                "build_image_major_version":  3,
+                                                "usage_model":  "bundled",
+                                                "aliases":  [
+                                                                "https://estudo360.pt",
+                                                                "https://www.estudo360.pt"
+                                                            ],
+                                                "is_skipped":  false,
+                                                "production_branch":  "main",
+                                                "uses_functions":  true
+                                            },
+                   "created_on":  "2026-05-20T00:44:25.951549Z",
+                   "production_branch":  "main",
+                   "production_script_name":  "pages-worker--13984389-production",
+                   "preview_script_name":  "pages-worker--13984389-preview",
+                   "uses_functions":  true,
+                   "framework":  "",
+                   "framework_version":  ""
+               },
+    "success":  true,
+    "errors":  [
+
+               ],
+    "messages":  [
+
+                 ]
+}

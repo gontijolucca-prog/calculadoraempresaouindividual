@@ -1,0 +1,94 @@
+﻿{
+    "timestamp":  "2026-12-28T18:42:36.8931240Z",
+    "base":  "https://infra-d1-preview.estudo360-cv3.pages.dev",
+    "tests":  [
+                  {
+                      "name":  "backend sem gabinete",
+                      "method":  "GET",
+                      "path":  "/api/backend",
+                      "status":  200,
+                      "content_type":  "application/json; charset=utf-8",
+                      "body":  "{\"backend\":\"firestore\"}"
+                  },
+                  {
+                      "name":  "backend shared",
+                      "method":  "GET",
+                      "path":  "/api/backend?gabinete=shared",
+                      "status":  200,
+                      "content_type":  "application/json; charset=utf-8",
+                      "body":  "{\"backend\":\"firestore\"}"
+                  },
+                  {
+                      "name":  "backend gabinete invalido",
+                      "method":  "GET",
+                      "path":  "/api/backend?gabinete=invalido!",
+                      "status":  400,
+                      "content_type":  "application/json; charset=utf-8",
+                      "body":  "{\"erro\":\"validacao\"}"
+                  },
+                  {
+                      "name":  "backend com Origin preview",
+                      "method":  "GET",
+                      "path":  "/api/backend?gabinete=shared",
+                      "status":  403,
+                      "content_type":  "application/json; charset=utf-8",
+                      "body":  "{\"erro\":\"origem_nao_autorizada\"}"
+                  },
+                  {
+                      "name":  "snapshot sem token",
+                      "method":  "GET",
+                      "path":  "/api/db/snapshot?gabinete=teste",
+                      "status":  401,
+                      "content_type":  "application/json; charset=utf-8",
+                      "body":  "{\"erro\":\"nao_autenticado\"}"
+                  },
+                  {
+                      "name":  "snapshot token invalido",
+                      "method":  "GET",
+                      "path":  "/api/db/snapshot?gabinete=teste",
+                      "status":  401,
+                      "content_type":  "application/json; charset=utf-8",
+                      "body":  "{\"erro\":\"nao_autenticado\"}"
+                  },
+                  {
+                      "name":  "snapshot desde=0 sem token",
+                      "method":  "GET",
+                      "path":  "/api/db/snapshot?gabinete=teste\u0026desde=0",
+                      "status":  401,
+                      "content_type":  "application/json; charset=utf-8",
+                      "body":  "{\"erro\":\"nao_autenticado\"}"
+                  },
+                  {
+                      "name":  "snapshot com Origin preview",
+                      "method":  "GET",
+                      "path":  "/api/db/snapshot?gabinete=teste",
+                      "status":  403,
+                      "content_type":  "application/json; charset=utf-8",
+                      "body":  "{\"erro\":\"origem_nao_autorizada\"}"
+                  },
+                  {
+                      "name":  "snapshot DELETE",
+                      "method":  "DELETE",
+                      "path":  "/api/db/snapshot?gabinete=teste",
+                      "status":  405,
+                      "content_type":  "application/json; charset=utf-8",
+                      "body":  "{\"erro\":\"metodo_nao_permitido\"}"
+                  },
+                  {
+                      "name":  "public-propostas slug valido (SELECT D1)",
+                      "method":  "GET",
+                      "path":  "/api/public-propostas?slug=abcdef123456",
+                      "status":  200,
+                      "content_type":  "application/json; charset=utf-8",
+                      "body":  "{\"ok\":false,\"motivo\":\"indisponivel\"}"
+                  },
+                  {
+                      "name":  "public-propostas slug invalido",
+                      "method":  "GET",
+                      "path":  "/api/public-propostas?slug=short",
+                      "status":  400,
+                      "content_type":  "application/json; charset=utf-8",
+                      "body":  "{\"erro\":\"validacao\"}"
+                  }
+              ]
+}

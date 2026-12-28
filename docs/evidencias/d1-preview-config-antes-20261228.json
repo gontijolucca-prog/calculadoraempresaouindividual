@@ -1,0 +1,341 @@
+{
+  "result": {
+    "id": "91cdf868-89e7-4cea-8462-272602900c07",
+    "name": "estudo360",
+    "subdomain": "estudo360-cv3.pages.dev",
+    "domains": [
+      "estudo360-cv3.pages.dev",
+      "estudo360.pt",
+      "www.estudo360.pt"
+    ],
+    "build_config": {
+      "web_analytics_tag": null,
+      "web_analytics_token": null
+    },
+    "deployment_configs": {
+      "preview": {
+        "env_vars": null,
+        "fail_open": true,
+        "always_use_latest_compatibility_date": false,
+        "compatibility_date": "2026-05-20",
+        "compatibility_flags": [],
+        "build_image_major_version": 3,
+        "usage_model": "standard"
+      },
+      "production": {
+        "env_vars": {
+          "AI_ADMIN_SECRET": {
+            "type": "secret_text",
+            "value": ""
+          },
+          "FEEDBACK_TOKEN": {
+            "type": "secret_text",
+            "value": ""
+          },
+          "FEEDBACK_WEBHOOK_URL": {
+            "type": "secret_text",
+            "value": ""
+          },
+          "FIREBASE_SERVICE_ACCOUNT_JSON": {
+            "type": "secret_text",
+            "value": ""
+          },
+          "OMNIROUTE_API_KEY": {
+            "type": "secret_text",
+            "value": ""
+          },
+          "OMNIROUTE_URL": {
+            "type": "secret_text",
+            "value": ""
+          },
+          "OPENCODE_GO_KEY": {
+            "type": "secret_text",
+            "value": ""
+          },
+          "OPENROUTER_API_KEY": {
+            "type": "secret_text",
+            "value": ""
+          },
+          "TICKETS_LINK_TOKEN": {
+            "type": "secret_text",
+            "value": ""
+          }
+        },
+        "kv_namespaces": {
+          "TICKETS_KV": {
+            "namespace_id": "9262235963af4d66899734b20841100e"
+          }
+        },
+        "d1_databases": {
+          "TICKETS_DB": {
+            "id": "09d0dacb-cd4f-42bc-b150-400c3ac2f82e"
+          }
+        },
+        "fail_open": true,
+        "always_use_latest_compatibility_date": false,
+        "compatibility_date": "2026-05-20",
+        "compatibility_flags": [],
+        "build_image_major_version": 3,
+        "usage_model": "standard"
+      }
+    },
+    "latest_deployment": {
+      "id": "1a8c6f2f-b0cb-418f-9440-229305bc9dab",
+      "short_id": "1a8c6f2f",
+      "project_id": "91cdf868-89e7-4cea-8462-272602900c07",
+      "project_name": "estudo360",
+      "environment": "production",
+      "url": "https://1a8c6f2f.estudo360-cv3.pages.dev",
+      "created_on": "2026-12-28T17:59:36.406714Z",
+      "modified_on": "2026-12-28T17:59:38.93796Z",
+      "latest_stage": {
+        "name": "deploy",
+        "started_on": null,
+        "ended_on": "2026-12-28T17:59:38.93796Z",
+        "status": "success"
+      },
+      "deployment_trigger": {
+        "type": "ad_hoc",
+        "metadata": {
+          "branch": "main",
+          "commit_hash": "747bc664a72e9c6cc07530a7a920cc880423e546",
+          "commit_message": "CI deploy 747bc664a72e9c6cc07530a7a920cc880423e546",
+          "commit_dirty": true
+        }
+      },
+      "stages": [
+        {
+          "name": "queued",
+          "started_on": "2026-12-28T17:59:36.406714Z",
+          "ended_on": null,
+          "status": "active"
+        },
+        {
+          "name": "initialize",
+          "started_on": null,
+          "ended_on": null,
+          "status": "idle"
+        },
+        {
+          "name": "clone_repo",
+          "started_on": null,
+          "ended_on": null,
+          "status": "idle"
+        },
+        {
+          "name": "build",
+          "started_on": null,
+          "ended_on": null,
+          "status": "idle"
+        },
+        {
+          "name": "deploy",
+          "started_on": null,
+          "ended_on": "2026-12-28T17:59:38.93796Z",
+          "status": "success"
+        }
+      ],
+      "build_config": {
+        "build_command": null,
+        "destination_dir": null,
+        "build_caching": null,
+        "root_dir": null,
+        "web_analytics_tag": null,
+        "web_analytics_token": null
+      },
+      "env_vars": {
+        "AI_ADMIN_SECRET": {
+          "type": "secret_text",
+          "value": ""
+        },
+        "FEEDBACK_TOKEN": {
+          "type": "secret_text",
+          "value": ""
+        },
+        "FEEDBACK_WEBHOOK_URL": {
+          "type": "secret_text",
+          "value": ""
+        },
+        "FIREBASE_SERVICE_ACCOUNT_JSON": {
+          "type": "secret_text",
+          "value": ""
+        },
+        "OMNIROUTE_API_KEY": {
+          "type": "secret_text",
+          "value": ""
+        },
+        "OMNIROUTE_URL": {
+          "type": "secret_text",
+          "value": ""
+        },
+        "OPENCODE_GO_KEY": {
+          "type": "secret_text",
+          "value": ""
+        },
+        "OPENROUTER_API_KEY": {
+          "type": "secret_text",
+          "value": ""
+        },
+        "TICKETS_LINK_TOKEN": {
+          "type": "secret_text",
+          "value": ""
+        }
+      },
+      "kv_namespaces": {
+        "TICKETS_KV": {
+          "namespace_id": "9262235963af4d66899734b20841100e"
+        }
+      },
+      "d1_databases": {
+        "TICKETS_DB": {
+          "id": "09d0dacb-cd4f-42bc-b150-400c3ac2f82e"
+        }
+      },
+      "compatibility_date": "2026-05-20",
+      "compatibility_flags": [],
+      "build_image_major_version": 3,
+      "usage_model": "bundled",
+      "aliases": [
+        "https://estudo360.pt",
+        "https://www.estudo360.pt"
+      ],
+      "is_skipped": false,
+      "production_branch": "main",
+      "uses_functions": true
+    },
+    "canonical_deployment": {
+      "id": "1a8c6f2f-b0cb-418f-9440-229305bc9dab",
+      "short_id": "1a8c6f2f",
+      "project_id": "91cdf868-89e7-4cea-8462-272602900c07",
+      "project_name": "estudo360",
+      "environment": "production",
+      "url": "https://1a8c6f2f.estudo360-cv3.pages.dev",
+      "created_on": "2026-12-28T17:59:36.406714Z",
+      "modified_on": "2026-12-28T17:59:38.93796Z",
+      "latest_stage": {
+        "name": "deploy",
+        "started_on": null,
+        "ended_on": "2026-12-28T17:59:38.93796Z",
+        "status": "success"
+      },
+      "deployment_trigger": {
+        "type": "ad_hoc",
+        "metadata": {
+          "branch": "main",
+          "commit_hash": "747bc664a72e9c6cc07530a7a920cc880423e546",
+          "commit_message": "CI deploy 747bc664a72e9c6cc07530a7a920cc880423e546",
+          "commit_dirty": true
+        }
+      },
+      "stages": [
+        {
+          "name": "queued",
+          "started_on": "2026-12-28T17:59:36.406714Z",
+          "ended_on": null,
+          "status": "active"
+        },
+        {
+          "name": "initialize",
+          "started_on": null,
+          "ended_on": null,
+          "status": "idle"
+        },
+        {
+          "name": "clone_repo",
+          "started_on": null,
+          "ended_on": null,
+          "status": "idle"
+        },
+        {
+          "name": "build",
+          "started_on": null,
+          "ended_on": null,
+          "status": "idle"
+        },
+        {
+          "name": "deploy",
+          "started_on": null,
+          "ended_on": "2026-12-28T17:59:38.93796Z",
+          "status": "success"
+        }
+      ],
+      "build_config": {
+        "build_command": null,
+        "destination_dir": null,
+        "build_caching": null,
+        "root_dir": null,
+        "web_analytics_tag": null,
+        "web_analytics_token": null
+      },
+      "env_vars": {
+        "AI_ADMIN_SECRET": {
+          "type": "secret_text",
+          "value": ""
+        },
+        "FEEDBACK_TOKEN": {
+          "type": "secret_text",
+          "value": ""
+        },
+        "FEEDBACK_WEBHOOK_URL": {
+          "type": "secret_text",
+          "value": ""
+        },
+        "FIREBASE_SERVICE_ACCOUNT_JSON": {
+          "type": "secret_text",
+          "value": ""
+        },
+        "OMNIROUTE_API_KEY": {
+          "type": "secret_text",
+          "value": ""
+        },
+        "OMNIROUTE_URL": {
+          "type": "secret_text",
+          "value": ""
+        },
+        "OPENCODE_GO_KEY": {
+          "type": "secret_text",
+          "value": ""
+        },
+        "OPENROUTER_API_KEY": {
+          "type": "secret_text",
+          "value": ""
+        },
+        "TICKETS_LINK_TOKEN": {
+          "type": "secret_text",
+          "value": ""
+        }
+      },
+      "kv_namespaces": {
+        "TICKETS_KV": {
+          "namespace_id": "9262235963af4d66899734b20841100e"
+        }
+      },
+      "d1_databases": {
+        "TICKETS_DB": {
+          "id": "09d0dacb-cd4f-42bc-b150-400c3ac2f82e"
+        }
+      },
+      "compatibility_date": "2026-05-20",
+      "compatibility_flags": [],
+      "build_image_major_version": 3,
+      "usage_model": "bundled",
+      "aliases": [
+        "https://estudo360.pt",
+        "https://www.estudo360.pt"
+      ],
+      "is_skipped": false,
+      "production_branch": "main",
+      "uses_functions": true
+    },
+    "created_on": "2026-05-20T00:44:25.951549Z",
+    "production_branch": "main",
+    "production_script_name": "pages-worker--13984389-production",
+    "preview_script_name": "pages-worker--13984389-preview",
+    "uses_functions": true,
+    "framework": "",
+    "framework_version": ""
+  },
+  "success": true,
+  "errors": [],
+  "messages": []
+}
