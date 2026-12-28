@@ -133,13 +133,15 @@ export function classificarResposta(status: number): ResultadoResposta {
   return 'erro-servidor';
 }
 
-export type TipoGate = 'inicial' | 'password-errada' | 'sem-permissao' | 'link-invalido';
+export type TipoGate = 'inicial' | 'password-errada' | 'sem-permissao' | 'link-invalido' | 'limite';
 
 /** Texto de apoio mostrado no ecrã de password. */
 export function mensagemGate(tipo: TipoGate | null, email?: string | null): string {
   switch (tipo) {
     case 'password-errada':
       return 'Password errada. Tente novamente.';
+    case 'limite':
+      return 'Demasiadas tentativas falhadas. Tente novamente dentro de um minuto.';
     case 'sem-permissao':
       return `A conta${email ? ` ${email}` : ''} não tem permissão de administração. Introduza a password de acesso.`;
     case 'link-invalido':

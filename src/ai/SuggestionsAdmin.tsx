@@ -127,6 +127,7 @@ export default function SuggestionsAdmin() {
   const [loading, setLoading] = useState(false);
   const [filtro, setFiltro] = useState<'todos' | 'problema' | 'sugestao'>('todos');
   const [erros, setErros] = useState<ErroRegisto[] | null>(null);
+  const [errosFalha, setErrosFalha] = useState<'nenhuma' | 'limite' | 'sem-acesso' | 'rede' | 'servidor'>('nenhuma');
   const [paraApagar, setParaApagar] = useState<Suggestion | null>(null);
   const [aApagar, setAApagar] = useState(false);
   const [erroApagar, setErroApagar] = useState<string | null>(null);
@@ -243,6 +244,21 @@ export default function SuggestionsAdmin() {
             setFalha('sem-acesso');
             return;
           }
+          // Password guardada que já não é aceite (ex.: 6.ª tentativa errada
+          // seguida apanha o rate-limit 429): apagar e voltar ao ecrã de entrada
+          // em vez de guardar uma password inválida no dispositivo.
+          if (cred.origem === 'password') {
+            apagarPassword();
+            setPasswordGuardada(null);
+            setErroAcao(null);
+            setGateTipo(cls === 'limite' ? 'limite' : 'password-errada');
+            setGate('password');
+            setItems([]);
+            setErros(null);
+            setCloudOk(false);
+            setFalha(cls === 'limite' ? 'limite' : 'sem-acesso');
+            return;
+          }
           setGate('ok');
           setCloudOk(false);
           setFalha(cls === 'limite' ? 'limite' : 'servidor');
@@ -290,8 +306,15 @@ export default function SuggestionsAdmin() {
           stack: String(x.stack ?? ''),
           resolvido: x.resolvido === true,
         })));
+        setErrosFalha('nenhuma');
       } else {
         setErros(null);
+        if (re.status === 'rejected') {
+          setErrosFalha('rede');
+        } else {
+          const clsErro = classificarResposta(re.value.status);
+          setErrosFalha(clsErro === 'sem-acesso' ? 'sem-acesso' : clsErro === 'limite' ? 'limite' : 'servidor');
+        }
       }
     } finally {
       if (pedido === pedidoRef.current) {
@@ -605,11 +628,11 @@ export default function SuggestionsAdmin() {
             </h3>
             {erros === null ? (
               <p className="text-[12px] font-[500] text-[#94A3B8] mt-1">
-                {falha === 'limite'
-                  ? 'Não foi possível ler os erros agora (limite temporário do serviço).'
-                  : falha === 'rede'
+                {errosFalha === 'limite'
+                  ? 'Leitura temporariamente limitada dos erros (limite do serviço). Tente novamente dentro de alguns minutos.'
+                  : errosFalha === 'rede'
                     ? 'Sem ligação para ler os erros agora.'
-                    : falha === 'servidor'
+                    : errosFalha === 'servidor'
                       ? 'Não foi possível ler os erros agora.'
                       : chave
                         ? 'Sem acesso à lista de erros.'

@@ -13,7 +13,7 @@ interface Props {
 
 /** Ecrã de entrada por password da página de feedback (#ai-sugestoes). */
 export default function AdminPasswordGate({ password, onChange, onSubmit, aEntrar, tipo, email }: Props) {
-  const erro = tipo === 'password-errada' || tipo === 'sem-permissao' || tipo === 'link-invalido';
+  const erro = tipo === 'password-errada' || tipo === 'sem-permissao' || tipo === 'link-invalido' || tipo === 'limite';
   return (
     <div className="flex-1 overflow-y-auto flex items-center justify-center px-4 py-10">
       <form onSubmit={onSubmit} className="w-full max-w-sm rounded-[18px] bg-white border border-slate-200 shadow-sm p-6">
