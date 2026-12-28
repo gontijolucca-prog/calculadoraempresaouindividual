@@ -276,7 +276,7 @@ export function MapaGeralView({ clientes, obrigacoes, canEdit = true }: { client
           ) : colunas.length === 0 ? (
             <div className="p-6 text-center text-sm text-zinc-500">Nenhuma obrigação escolhida — abre os Filtros e escolhe as obrigações deste mês.</div>
           ) : (
-            <table className="w-full text-[13px] border-collapse">
+            <table className="mapa-tabela w-full text-[13px] border-collapse">
               <thead className="sticky top-0 z-10">
                 <tr className="text-[10px] font-[800] uppercase tracking-[0.8px]">
                   <th className="text-left px-3 py-2 sticky left-0 z-20 bg-[#0B1D2D] text-white border-r border-[#2A3F55] min-w-[220px] w-[260px]">

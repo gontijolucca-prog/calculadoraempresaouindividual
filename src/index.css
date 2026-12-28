@@ -375,3 +375,19 @@ textarea:focus-visible,
 [class*="text-[13.5px]"] { font-size: 14.5px !important; }
 [class*="text-[14px]"] { font-size: 15px !important; }
 [class*="text-[15px]"] { font-size: 16px !important; }
+
+/* ── Mapas: polimento visual sem mudar layout, colunas nem interação ───────── */
+.mapa-tabela { font-variant-numeric: tabular-nums; }
+.mapa-tabela thead tr { background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%) !important; }
+.mapa-tabela thead th { color: #f8fafc !important; text-transform: uppercase; letter-spacing: 0.07em; font-weight: 800 !important; border-left-color: rgba(255,255,255,0.14) !important; }
+.mapa-tabela thead th.sticky { background: #0f172a !important; }
+.mapa-tabela tbody td { transition: background-color 140ms ease, color 140ms ease; }
+.mapa-tabela tbody tr:hover > td { background-color: rgba(6, 119, 255, 0.05); }
+.mapa-tabela tbody tr.bg-\[\#ECECEC\] > td { background-color: #f1f5f9 !important; }
+.mapa-tabela tbody tr.bg-\[\#ECECEC\]:hover > td { background-color: #e8eff8 !important; }
+.mapa-tabela tbody tr.bg-\[\#ECECEC\] .font-semibold { letter-spacing: -0.01em; }
+.mapa-tabela tbody td.border-l { border-left-color: #e2e8f0 !important; }
+.mapa-tabela tbody td.sticky { box-shadow: 1px 0 0 rgba(15, 23, 42, 0.08); }
+@media print {
+  .mapa-tabela thead tr, .mapa-tabela thead th, .mapa-tabela thead th.sticky { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

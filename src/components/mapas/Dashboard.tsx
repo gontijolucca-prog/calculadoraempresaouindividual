@@ -411,7 +411,7 @@ export function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit 
       {/* Tabela — sem contorno: o fundo da página já delimita o quadro */}
       <div data-print-map data-guia="dashboard-mapa" className="bg-white rounded-[10px] overflow-hidden">
         <div className="overflow-auto max-h-[62vh] print:max-h-none print:overflow-visible">
-          <table className="w-full text-[13px] border-collapse">
+          <table className="mapa-tabela w-full text-[13px] border-collapse">
             <thead className="sticky top-0 z-10">
               <tr className="bg-[#4A4A4A] text-white text-[11px] tracking-wide">
                 <th className="text-left font-semibold px-2 py-2 w-[280px] min-w-[220px] sticky left-0 bg-[#4A4A4A] z-20 border-r border-[#606060]">Cliente</th>
