@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
+import { tabGabineteVisivel } from './lib/gabineteTabs';
 import {
   ArrowLeft,
   ArrowRight,
@@ -37,8 +38,12 @@ export interface GabineteIntroDef {
   resultado: string;
 }
 
-/** Ordem e texto partilhados pela galeria, pelo header e pela navegação. */
-export const GABINET_FUNCTIONS: GabineteFunction[] = [
+/**
+ * Catálogo completo (ordem, texto, ícones) — inclui abas que podem estar
+ * ocultas na navegação. As ocultas vivem em `TABS_GABINETE_OCULTAS`
+ * (lib/gabineteTabs.ts); restaurar = tirá-las de lá.
+ */
+export const GABINET_FUNCTIONS_TODAS: GabineteFunction[] = [
   { id: 'visao-geral', label: 'Visão geral', icon: LayoutDashboard, desc: 'Ficha 360' },
   { id: 'mapa-geral', label: 'Mapa Geral', icon: LayoutGrid, desc: 'Tabela por mês: Fiscal · Contabilidade · RH' },
   { id: 'dashboard', label: 'Mapa Fiscal', icon: Calendar, desc: 'JAN-DEZ por cliente: ✓ Concluído · ⊘ Não se aplica · — Sem registo' },
@@ -46,11 +51,14 @@ export const GABINET_FUNCTIONS: GabineteFunction[] = [
   { id: 'mapa-rh', label: 'Mapa RH', icon: Users, desc: '6 colunas RH - Salários, Ticket, IRS, DMR-AT/SS, Encargos' },
   { id: 'equipa', label: 'Equipa', icon: Users, desc: 'Colaboradores' },
   { id: 'tarefas', label: 'Tarefas', icon: CheckSquare, desc: 'Lista por urgência e estado' },
-  { id: 'agenda', label: 'Agenda', icon: Clock, desc: 'Calendário mensal: tarefas, obrigações e alertas' },
+  { id: 'agenda', label: 'Agenda', icon: Clock, desc: 'Calendário mensal: tarefas, lembretes, obrigações e alertas' },
   { id: 'obrigacoes', label: 'Obrigações', icon: ListChecks, desc: 'Entregas, prazos e referências fiscais' },
   { id: 'cofre', label: 'Cofre', icon: Lock, desc: 'Acessos protegidos' },
   { id: 'lixeira', label: 'Lixeira', icon: Trash2, desc: 'Restaurar registos apagados' },
 ];
+
+/** Só as abas visíveis — galeria, header e navegação usam esta lista. */
+export const GABINET_FUNCTIONS: GabineteFunction[] = GABINET_FUNCTIONS_TODAS.filter((f) => tabGabineteVisivel(f.id));
 
 /**
  * Informação mostrada antes de entrar em cada função — o equivalente do

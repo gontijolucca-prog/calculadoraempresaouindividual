@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { grupoDaVista, nomeDaVista, TITULOS_VISTA, ETIQUETAS_GABINETE } from './contextoVista';
+import { TABS_GABINETE_OCULTAS, TABS_GABINETE_VALIDAS } from './gabineteTabs';
 
 describe('contextoVista — barra fina do topo', () => {
   it('dentro do gabinete mostra a tab ativa', () => {
@@ -9,9 +10,16 @@ describe('contextoVista — barra fina do topo', () => {
     assert.equal(nomeDaVista('gabinete', 'mapa-controlo'), 'Mapa de contabilidade');
   });
 
-  it('gabinete sem tab cai em Visão geral', () => {
-    assert.equal(nomeDaVista('gabinete'), 'Visão geral');
-    assert.equal(nomeDaVista('gabinete', 'tab-inexistente'), 'Visão geral');
+  it('gabinete sem tab cai no fallback Mapa Geral', () => {
+    assert.equal(nomeDaVista('gabinete'), 'Mapa Geral');
+    assert.equal(nomeDaVista('gabinete', 'tab-inexistente'), 'Mapa Geral');
+  });
+
+  it('abas removidas da navegação não têm etiqueta e caem em Mapa Geral', () => {
+    for (const oculta of TABS_GABINETE_OCULTAS) {
+      assert.equal(ETIQUETAS_GABINETE[oculta], undefined, oculta);
+      assert.equal(nomeDaVista('gabinete', oculta), 'Mapa Geral', oculta);
+    }
   });
 
   it('simuladores mostram o nome do simulador', () => {
@@ -32,9 +40,12 @@ describe('contextoVista — barra fina do topo', () => {
     assert.equal(grupoDaVista('proposta'), 'Pacote cliente');
   });
 
-  it('todas as tabs do gabinete têm etiqueta', () => {
-    const tabs = ['visao-geral', 'mapa-geral', 'dashboard', 'mapa-controlo', 'mapa-rh', 'equipa', 'tarefas', 'agenda', 'obrigacoes', 'cofre', 'lixeira'];
+  it('todas as tabs visíveis do gabinete têm etiqueta', () => {
+    const tabs = TABS_GABINETE_VALIDAS.filter((t) => t !== 'gallery' && !TABS_GABINETE_OCULTAS.includes(t));
+    assert.equal(tabs.length, 8);
     for (const t of tabs) assert.ok(ETIQUETAS_GABINETE[t], `sem etiqueta: ${t}`);
+    // e não sobram etiquetas de abas escondidas
+    assert.deepEqual(Object.keys(ETIQUETAS_GABINETE).sort(), [...tabs].sort());
   });
 
   it('todas as vistas com título têm nome não vazio', () => {

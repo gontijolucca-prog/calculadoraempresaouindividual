@@ -4,10 +4,12 @@
  * clássico off-by-one de vencimentos às 00:00.
  */
 import type { AlertaGabinete, GabineteCliente, Obrigacao } from './gabinete';
+import type { Tarefa } from './gabineteTipos';
 import { chaveObrigacao, chavesFechadas } from './obrigacaoIdentidade';
+import { normalizarHora } from './tarefaEdit';
 
 export type Severidade = 'atrasado' | 'hoje' | 'proximo' | 'futuro';
-export type TipoPrazo = 'obrigacao' | 'alerta' | 'saft' | 'calendario';
+export type TipoPrazo = 'obrigacao' | 'alerta' | 'saft' | 'calendario' | 'tarefa';
 
 export interface PrazoNotificavel {
   chave: string;
@@ -19,6 +21,8 @@ export interface PrazoNotificavel {
   vencimento: number;
   dias: number;
   severidade: Severidade;
+  /** Só em tarefas/lembretes com hora: HH:MM. */
+  hora?: string;
 }
 
 export function diaLocal(ms: number): number {
@@ -133,6 +137,56 @@ export function prazosNotificaveis({
   return out.sort((x, y) => x.vencimento - y.vencimento);
 }
 
+/**
+ * Momento em que a tarefa vence: data local + hora (HH:MM), se existir.
+ * Sem data → null. Sem hora (ou hora inválida) → início do dia local.
+ */
+export function dataHoraTarefa(t: Pick<Tarefa, 'dataVencimento' | 'horaVencimento'>): number | null {
+  if (typeof t.dataVencimento !== 'number' || !Number.isFinite(t.dataVencimento)) return null;
+  const d = new Date(t.dataVencimento);
+  const hora = normalizarHora(t.horaVencimento);
+  if (!hora) return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const [h, m] = hora.split(':').map(Number);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m, 0, 0).getTime();
+}
+
+/**
+ * Lembretes/tarefas com hora já vencidos e ainda não feitos.
+ *
+ * - Só tarefas/lembretes com `horaVencimento` válida: sem hora não há aviso
+ *   cronometrado (continuam como antes, sem notificação do sistema).
+ * - `origem === 'obrigacao_auto'` fica de fora: é espelho de obrigação e
+ *   duplicaria o aviso da obrigação.
+ * - A chave inclui a data+hora do vencimento: mudar a hora gera lembrete novo
+ *   e, no mesmo dia, `marcarLida` impede repetir (avaliado a cada minuto).
+ */
+export function lembretesTarefasNotificaveis(tarefas: Tarefa[], agora: number = Date.now()): PrazoNotificavel[] {
+  const out: PrazoNotificavel[] = [];
+  for (const t of tarefas) {
+    if (!t || t.deletedAt || t.arquivada) continue;
+    if (t.estado === 'done') continue;
+    if (t.origem === 'obrigacao_auto') continue;
+    const hora = normalizarHora(t.horaVencimento);
+    if (!hora) continue;
+    const quando = dataHoraTarefa(t);
+    if (quando === null || quando > agora) continue;
+    const dias = diasAte(quando, agora);
+    out.push({
+      chave: `tarefa|${t.id}|${diaChave(quando)}T${hora}`,
+      tipo: 'tarefa',
+      id: t.id,
+      titulo: tituloCurto(t.titulo),
+      clienteId: t.clienteId,
+      cliente: t.clienteNome,
+      vencimento: quando,
+      dias,
+      severidade: severidadeDe(dias),
+      hora,
+    });
+  }
+  return out.sort((a, b) => a.vencimento - b.vencimento);
+}
+
 export function resumoBadge(lista: PrazoNotificavel[]): { total: number; atrasados: number; hoje: number } {
   return {
     total: lista.length,
@@ -220,18 +274,37 @@ export function pedirPermissaoNotificacoes(): Promise<NotificationPermission | '
   return Notification.requestPermission();
 }
 
-/** Dispara notificações do sistema para prazos ainda não vistos hoje. */
-export function enviarNotificacoes(lista: PrazoNotificavel[], hoje: number = Date.now()): number {
+/** Texto do corpo da notificação do sistema (puro, testável). */
+export function corpoNotificacao(p: PrazoNotificavel): string {
+  const cliente = p.cliente ? ` · ${p.cliente}` : '';
+  if (p.tipo === 'tarefa') {
+    const hora = p.hora ? ` às ${p.hora}` : '';
+    return p.dias < 0
+      ? `Tarefa em atraso${hora}${cliente}`
+      : `Tarefa para hoje${hora}${cliente}`;
+  }
+  const quando = p.dias === 0 ? 'vence hoje' : p.dias === 1 ? 'vence amanhã' : `vence em ${p.dias} dias`;
+  return p.dias < 0
+    ? `Atrasado ${Math.abs(p.dias)} dia(s)${cliente}`
+    : `${quando}${cliente}`;
+}
+
+/**
+ * Dispara notificações do sistema para prazos/lembretes ainda não vistos hoje.
+ * `lembretes` (tarefas com hora já vencidas) entram à frente dos prazos.
+ */
+export function enviarNotificacoes(
+  lista: PrazoNotificavel[],
+  hoje: number = Date.now(),
+  lembretes: PrazoNotificavel[] = [],
+): number {
   if (!notificacoesAtivas() || permissaoNotificacoes() !== 'granted') return 0;
-  const novas = porLer(lista, lerLidas(), hoje).filter(p => p.severidade !== 'futuro');
+  const todas = lembretes.length ? [...lembretes, ...lista] : lista;
+  const novas = porLer(todas, lerLidas(), hoje).filter(p => p.severidade !== 'futuro');
   let n = 0;
   for (const p of novas.slice(0, 3)) {
     try {
-      const quando = p.dias === 0 ? 'vence hoje' : p.dias === 1 ? 'vence amanhã' : `vence em ${p.dias} dias`;
-      const corpo = p.dias < 0
-        ? `Atrasado ${Math.abs(p.dias)} dia(s)${p.cliente ? ` · ${p.cliente}` : ''}`
-        : `${quando}${p.cliente ? ` · ${p.cliente}` : ''}`;
-      new Notification(p.titulo, { body: corpo, tag: p.chave, lang: 'pt-PT' });
+      new Notification(p.titulo, { body: corpoNotificacao(p), tag: p.chave, lang: 'pt-PT' });
       marcarLida(p, hoje);
       n++;
     } catch {}

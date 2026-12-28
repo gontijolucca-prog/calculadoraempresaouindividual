@@ -79,6 +79,10 @@ import type { ViewKey } from './lib/guias';
 import { marcarGuiaDesativado } from './lib/guias';
 import { LAYOUTS } from './Layouts';
 import { can, deriveRole, tabsGabinete } from './lib/permissions';
+import {
+  TABS_GABINETE_VALIDAS, TAB_GABINETE_FALLBACK, destinoGabinete,
+  normalizarTabGabinete, tabGabineteDaRota,
+} from './lib/gabineteTabs';
 import type { GabineteRole } from './lib/gabinetes';
 import { loadFromStorage, saveToStorage, clearStorage } from './lib/storage';
 import { loadOfficeSettings, saveOfficeSettings, type OfficeSettings } from './lib/officeSettings';
@@ -120,7 +124,7 @@ const AIContabilista = lazy(() => import('./ai/AIContabilista'));
 // O URL é um espelho do estado: #/empresas, #/gabinete/mapa-controlo,
 // #/cliente/<idEmpresa>/<vista>. Sem isto, Back saía da app e era impossível
 // voltar a uma etapa anterior.
-const GAB_TABS_ROTA = new Set(['mapa-geral','dashboard','mapa-controlo','mapa-rh','visao-geral','equipa','tarefas','cofre','gallery','agenda','obrigacoes','lixeira']);
+const GAB_TABS_ROTA = new Set<string>(TABS_GABINETE_VALIDAS);
 
 function hashDaVista(view: string, tab: string, empresaId: string | null): string {
   if (view === 'gabinete') return `#/gabinete${tab ? '/' + tab : ''}`;
@@ -132,7 +136,8 @@ function hashDaVista(view: string, tab: string, empresaId: string | null): strin
 function lerHash(hash: string): { view?: string; tab?: string; empresaId?: string } {
   const partes = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (partes[0] === 'gabinete') {
-    return { view: 'gabinete', tab: GAB_TABS_ROTA.has(partes[1]) ? partes[1] : undefined };
+    // Links antigos (#/gabinete/visao-geral|tarefas|obrigacoes) caem em mapa-geral.
+    return { view: 'gabinete', tab: tabGabineteDaRota(partes[1]) };
   }
   if (partes[0] === 'cliente' && partes[1]) {
     return { empresaId: partes[1], view: partes[2] };
@@ -329,12 +334,15 @@ function AppContent() {
   // mudanças de vista sem perder o deck em edição.
   const [propostaEdit, setPropostaEdit] = useState<{ deck: DeckDoc; cliente: DeckCliente | null; autoAi: boolean } | null>(null);
   // Gabinete: tab ativa dentro do dropdown da sidebar
-  const VALID_GAB_TABS = new Set(['mapa-geral','dashboard','mapa-controlo','mapa-rh','visao-geral','equipa','tarefas','cofre','gallery','agenda','obrigacoes','lixeira']);
+  const VALID_GAB_TABS = GAB_TABS_ROTA;
   const [gabineteTab, setGabineteTab] = useState<string>(() => {
     const raw = loadFromStorage<string>('gabineteTab', 'dashboard') || 'dashboard';
-    return VALID_GAB_TABS.has(raw) ? raw : 'gallery';
+    // Oculta (ex.: 'tarefas' guardada antes) → mapa-geral; inválida → galeria.
+    return VALID_GAB_TABS.has(raw) ? normalizarTabGabinete(raw) : 'gallery';
   });
-  useEffect(() => { if (VALID_GAB_TABS.has(gabineteTab)) saveToStorage('gabineteTab', gabineteTab); else saveToStorage('gabineteTab', 'gallery'); }, [gabineteTab]);
+  useEffect(() => {
+    saveToStorage('gabineteTab', VALID_GAB_TABS.has(gabineteTab) ? normalizarTabGabinete(gabineteTab) : 'gallery');
+  }, [gabineteTab]);
 
   // Cargo no gabinete ativo — decide que tabs do Gabinete aparecem no menu.
   // Enquanto não se sabe, mostram-se só as tabs mínimas (nunca todas por omissão).
@@ -1050,7 +1058,7 @@ function AppContent() {
   const navigateClient = (empId: string, view: string, opts?: { openPackage?: boolean; toggleFlow?: boolean; skipIntro?: boolean }) => {
     if (!selectEmpresa(empId)) return;
     setMode('empresa');
-    if (view === 'gabinete') setGabineteTab('visao-geral');
+    if (view === 'gabinete') setGabineteTab(TAB_GABINETE_FALLBACK);
     if (opts?.openPackage) requestOpenPackage();
     if (opts?.toggleFlow) requestFlowToggle();
     setView(view as ViewType);
@@ -1715,10 +1723,10 @@ function AppContent() {
     setTourDisabled: (v) => marcarGuiaDesativado(v as ViewKey),
     tourActive: () => !!tourRequest,
     navigate: (v) => {
-      // Tabs do gabinete usam a mesma chave dos guias ('gab-tarefas' → tab 'tarefas').
+      // Tabs do gabinete usam a mesma chave dos guias ('gab-mapa-rh' → tab 'mapa-rh').
       if (v.startsWith('gab-')) {
         setView('gabinete');
-        setGabineteTab(v.slice(4));
+        setGabineteTab(normalizarTabGabinete(v.slice(4)));
         return;
       }
       setView(v as ViewType);
@@ -2335,7 +2343,7 @@ function AppContent() {
         onAbrirEmpresa={(id, vista) => {
           if (selectEmpresa(id)) { if (vista) navigateClient(id, vista); }
         }}
-        onAbrirGabinete={(tab) => { setView('gabinete'); setGabineteTab(tab); }}
+        onAbrirGabinete={(tab) => { setView('gabinete'); setGabineteTab(destinoGabinete(tab)); }}
         onMudarVista={(v) => setView(v as ViewType)}
       />
 

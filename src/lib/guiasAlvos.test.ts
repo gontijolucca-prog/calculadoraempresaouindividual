@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { GUIAS, type ViewKey } from './guias';
+import { TABS_GABINETE_OCULTAS } from './gabineteTabs';
 
 let fails = 0;
 function ok(label: string, cond: boolean) {
@@ -76,16 +77,22 @@ for (const v of vistas) {
   ok(`vista "${v}" tem guia`, Object.hasOwn(GUIAS, v));
 }
 
-// Tabs internas do Gabinete: cada uma tem de ter um guia próprio.
+// Tabs internas do Gabinete: cada aba VISÍVEL tem de ter um guia próprio.
+// O catálogo completo (GABINET_FUNCTIONS_TODAS) mantém as abas ocultas para
+// restauro; as ocultas (TABS_GABINETE_OCULTAS) não aparecem na navegação.
 const gabSrc = lerSrc('src/Gabinete.tsx');
 const hubSrc = lerSrc('src/GabineteHub.tsx');
-const blocoFuncoes = hubSrc.match(/GABINET_FUNCTIONS[^=]*=\s*\[([\s\S]*?)\];/)?.[1] ?? '';
-const tabs = [...blocoFuncoes.matchAll(/\{\s*id:\s*'([a-z-]+)'/g)].map((m) => m[1]);
+const blocoFuncoes = hubSrc.match(/GABINET_FUNCTIONS_TODAS[^=]*=\s*\[([\s\S]*?)\];/)?.[1] ?? '';
+const todasTabs = [...blocoFuncoes.matchAll(/\{\s*id:\s*'([a-z-]+)'/g)].map((m) => m[1]);
+const tabs = todasTabs.filter((t) => !TABS_GABINETE_OCULTAS.includes(t));
 const blocoMapa = gabSrc.match(/GAB_TAB_GUIA[^=]*=\s*\{([\s\S]*?)\};/)?.[1] ?? '';
 const mapa: Record<string, string> = {};
 for (const m of blocoMapa.matchAll(/'?([a-z-]+)'?:\s*'([a-z-]+)'/g)) mapa[m[1]] = m[2];
 
-ok(`GABINET_FUNCTIONS encontradas (${tabs.length} tabs)`, tabs.length >= 8);
+ok('GABINET_FUNCTIONS filtra pelas abas visíveis', /GABINET_FUNCTIONS\s*(?::[^=]+)?=\s*GABINET_FUNCTIONS_TODAS\.filter\(\(f\)\s*=>\s*tabGabineteVisivel\(f\.id\)\)/.test(hubSrc));
+ok(`as ${TABS_GABINETE_OCULTAS.length} abas ocultas continuam no catálogo`, TABS_GABINETE_OCULTAS.every((t) => todasTabs.includes(t)));
+ok(`GABINET_FUNCTIONS visíveis encontradas (${tabs.length} tabs)`, tabs.length >= 8);
+ok('nenhuma aba oculta tem guia mapeado como destino visível', TABS_GABINETE_OCULTAS.every((t) => !mapa[t]));
 for (const t of tabs) {
   ok(`tab "${t}" tem guia mapeado`, !!mapa[t]);
   if (mapa[t]) ok(`tab "${t}" aponta para um guia existente (${mapa[t]})`, Object.hasOwn(GUIAS, mapa[t]));

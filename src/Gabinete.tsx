@@ -11,7 +11,9 @@ import { diasNoMes, inicioSemanaSegunda, diaValidoNoMes, primeiroDiaDoMes, itens
 import { can, deriveRole } from './lib/permissions';
 import { getSyncSnapshot, subscribeSync, type SyncSnapshot } from './lib/sync';
 import { mesPermitidoNaCelula } from './lib/mapaCelulas';
-import { mesclarTarefa } from './lib/tarefaEdit';
+import { prepararTarefa, ordenarTarefasPorHora } from './lib/tarefaEdit';
+import { normalizarTabGabinete, TABS_GABINETE_VALIDAS } from './lib/gabineteTabs';
+import { TarefaFormModal } from './components/TarefaFormModal';
 import type { GabineteRole } from './lib/gabinetes';
 import { auth } from './lib/firebase';
 import {
@@ -53,31 +55,30 @@ import { GabineteGallery, GABINET_FUNCTIONS, type GabTab, type GabineteTab } fro
 import VisaoGeralView from './VisaoGeralView';
 import GabineteEquipa from './GabineteEquipa';
 
-// Guia por tab interna do Gabinete (a sugestão muda conforme a tab ativa)
+// Guia por tab interna visível do Gabinete (a sugestão muda conforme a tab ativa).
+// As abas ocultas em gabineteTabs.ts não têm destino de guia visível.
 const GAB_TAB_GUIA: Record<string, ViewKey> = {
   'mapa-geral': 'gab-mapa-geral',
   'mapa-controlo': 'gab-mapa-controlo',
   'mapa-rh': 'gab-mapa-rh',
   dashboard: 'gab-dashboard',
-  'visao-geral': 'gab-visao-geral',
   equipa: 'gab-equipa',
-  tarefas: 'gab-tarefas',
   cofre: 'gab-cofre',
   agenda: 'gab-agenda',
-  obrigacoes: 'gab-obrigacoes',
   lixeira: 'gab-lixeira',
 };
 
 // ─── Layout ─────────────────────────────────────────────────────────────────
 
-const VALID_GAB_TABS_SET = new Set<string>(['mapa-geral','dashboard','mapa-controlo','mapa-rh','visao-geral','equipa','tarefas','cofre','gallery','agenda','obrigacoes','lixeira']);
+const VALID_GAB_TABS_SET = new Set<string>(TABS_GABINETE_VALIDAS);
 export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour, activeEmpresaId, activeEmpresaNome, onGoEmpresas, onSelectEmpresa }: { tab?: GabineteTab; onTabChange?: (t: GabineteTab) => void; onStartTour?: (v: ViewKey) => void; activeEmpresaId?: string | null; activeEmpresaNome?: string | null; onGoEmpresas?: () => void; onSelectEmpresa?: (id: string) => void }) {
   const [internalTab, setInternalTab] = useState<GabTab>('dashboard');
   // Âmbito dos mapas: por omissão TODOS os clientes (o filtro do cliente ativo
   // escondia os restantes e obrigava a trocar de empresa para ver o gabinete).
   const [ambitoMapas, setAmbitoMapas] = useState<'todos' | 'ativo'>('todos');
   const rawTab: GabineteTab = controlledTab ?? internalTab;
-  const tab: GabineteTab = VALID_GAB_TABS_SET.has(rawTab) ? rawTab : 'gallery';
+  // Aba oculta (ex.: link antigo) → mapa-geral; inválida → galeria.
+  const tab: GabineteTab = (VALID_GAB_TABS_SET.has(rawTab) ? normalizarTabGabinete(rawTab) : 'gallery') as GabineteTab;
   const setTab = (onTabChange ?? setInternalTab) as (t: GabineteTab) => void;
   const activeFunction = tab === 'gallery' ? null : GABINET_FUNCTIONS.find((item) => item.id === tab);
   const clientesAll = useGabineteClientes();
@@ -379,7 +380,7 @@ export default function Gabinete({ tab: controlledTab, onTabChange, onStartTour,
             {tab === 'mapa-controlo' && <MapaControloView clientes={clientesMapas} obrigacoes={obrigacoesMapas} canEdit={can(effectiveRole, 'gerir-obrigacoes')} />}
             {tab === 'tarefas' && (!activeEmpresaId ? <EscolherCliente clientes={clientesVisiveis} onSelect={onSelectEmpresa} onGoEmpresas={onGoEmpresas} /> : <TarefasView tarefas={tarefas} clientes={clientesVisiveis} obrigacoes={obrigacoes} activeEmpresaId={activeClienteId} activeEmpresaNome={activeEmpresaNome} canDelete={can(effectiveRole, 'apagar')} canGerirObrigacoes={can(effectiveRole, 'gerir-obrigacoes')} />)}
             {tab === 'equipa' && (!rolePronto ? <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500">A verificar permissões…</div> : ((can(effectiveRole, 'gerir-equipa') || can(effectiveRole, 'gerir-acessos')) ? <GabineteEquipa role={effectiveRole} /> : <SemPermissao titulo="Equipa" />))}
-            {tab === 'agenda' && <AgendaView tarefas={tarefas} obrigacoes={obrigacoes} alertas={alertasF} clientes={clientesVisiveis} />}
+            {tab === 'agenda' && <AgendaView tarefas={tarefas} obrigacoes={obrigacoes} alertas={alertasF} clientes={clientesVisiveis} activeEmpresaId={activeClienteId} activeEmpresaNome={activeEmpresaNome} canDelete={can(effectiveRole, 'apagar')} />}
             {tab === 'obrigacoes' && <ObrigacoesView obrigacoes={obrigacoesMapas} clientes={clientesMapas} activeEmpresaId={soClienteAtivo ? activeClienteId : null} canGerirObrigacoes={can(effectiveRole, 'gerir-obrigacoes')} />}
             {tab === 'lixeira' && (!rolePronto ? <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500">A verificar permissões…</div> : (can(effectiveRole, 'restaurar') ? <LixeiraView clientesAll={clientesAll} tarefasAll={tarefasAll} obrigacoesAll={obrigacoesAll} contactosAll={contactosAll} alertasAll={alertasAll} ocorrenciasAll={ocorrenciasAll} documentosAll={documentosAll} cofreAll={cofre} canPurgar={can(effectiveRole, 'purgar')} canVerCofre={can(effectiveRole, 'ver-cofre')} canLimparOrfas={can(effectiveRole, 'editar-clientes')} /> : <SemPermissao titulo="Lixeira" />))}
             {tab === 'cofre' && (!rolePronto ? <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500">A verificar permissões…</div> : (can(effectiveRole, 'ver-cofre') ? <CofreView cofre={cofreResolvido} clientes={clientes} canDelete={can(effectiveRole, 'apagar')} canEdit={can(effectiveRole, 'editar-cofre')} /> : <SemPermissao titulo="Cofre" />))}
@@ -414,14 +415,15 @@ function Kpi({ label, value, sub, icon: Icon, tone = 'blue' }: { label:string; v
 }
 
 /** Campo de filtro com etiqueta por cima — evita textos sobrepostos nos mapas. */
-function AgendaView({ tarefas, obrigacoes, alertas, clientes }: { tarefas: Tarefa[]; obrigacoes: Obrigacao[]; alertas: AlertaGabinete[]; clientes: GabineteCliente[] }) {
+function AgendaView({ tarefas, obrigacoes, alertas, clientes, activeEmpresaId, activeEmpresaNome, canDelete = true }: { tarefas: Tarefa[]; obrigacoes: Obrigacao[]; alertas: AlertaGabinete[]; clientes: GabineteCliente[]; activeEmpresaId?: string | null; activeEmpresaNome?: string | null; canDelete?: boolean }) {
   // Agenda com padding extra no mobile para não tapar com a pill
 
   const [cur, setCur] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [sel, setSel] = useState<number | null>(() => new Date().getDate());
+  const [form, setForm] = useState<Partial<Tarefa>>({ tipo: 'tarefa', prioridade: 'media', estado: 'todo' });
+  const [formAberto, setFormAberto] = useState(false);
   const anoCur = cur.getFullYear();
   const mesCur = cur.getMonth() + 1;
-  const ym = `${anoCur}-${String(mesCur).padStart(2,'0')}`;
   const daysInMonth = diasNoMes(anoCur, mesCur);
   const startMon = inicioSemanaSegunda(anoCur, mesCur);
   // Mudar de mês mantém o dia só se ele existir; "Hoje" escolhe o dia real.
@@ -447,19 +449,55 @@ function AgendaView({ tarefas, obrigacoes, alertas, clientes }: { tarefas: Taref
     tarefas.forEach(t => { if (!t.dataVencimento) return; const d = new Date(t.dataVencimento); if (d.getFullYear()===y && d.getMonth()===m) add(d.getDate(), t); });
     obrigacoes.forEach(o => { const d = new Date(o.vencimento); if (d.getFullYear()===y && d.getMonth()===m) add(d.getDate(), undefined, o); });
     alertas.forEach(a => { if (!a.vencimento || (a.estado ?? 'aberto') !== 'aberto') return; const d = new Date(a.vencimento); if (d.getFullYear()===y && d.getMonth()===m) add(d.getDate(), undefined, undefined, a); });
+    // Tarefas do dia ordenadas pela hora (as sem hora ficam no fim).
+    Object.values(map).forEach(ev => ev.tarefas.sort(ordenarTarefasPorHora));
     return map;
   }, [tarefas, obrigacoes, alertas, cur]);
   const selEvents = sel ? (eventsByDay[sel] || { tarefas: [], obrs: [], alertas: [] }) : { tarefas: [], obrs: [], alertas: [] };
+
+  // Criar/editar/apagar tarefas e lembretes vive aqui (a tab Tarefas saiu da navegação).
+  const abrirNova = () => {
+    const base: Partial<Tarefa> = { tipo: 'tarefa', prioridade: 'media', estado: 'todo' };
+    if (sel) base.dataVencimento = new Date(anoCur, mesCur - 1, sel).getTime();
+    setForm(base);
+    setFormAberto(true);
+  };
+  const abrirEdicao = (t: Tarefa) => { setForm({ ...t }); setFormAberto(true); };
+  const fecharForm = () => { setFormAberto(false); setForm({ tipo: 'tarefa', prioridade: 'media', estado: 'todo' }); };
+  const guardar = async () => {
+    const original = form.id ? tarefas.find(t => t.id === form.id) : undefined;
+    const r = prepararTarefa(form, { clientes, activeEmpresaId, activeEmpresaNome }, original, newTarefaId);
+    if (!r.ok || !r.tarefa) { notificar(r.erro || 'Título obrigatório', 'erro'); return; }
+    try {
+      await upsertTarefa(r.tarefa);
+      fecharForm();
+      notificar('✓ Tarefa guardada');
+    } catch (e) {
+      notificar(`Não guardou: ${e instanceof Error ? e.message : String(e)}`, 'erro');
+    }
+  };
+  const apagar = async (t: Tarefa) => {
+    if (!confirm(`Apagar a tarefa “${t.titulo}”? Vai para a Lixeira e pode ser restaurada.`)) return;
+    try {
+      await deleteTarefa(t.id);
+      notificar('✓ Tarefa apagada — está na Lixeira');
+    } catch (e) {
+      notificar(`Não apagou: ${e instanceof Error ? e.message : String(e)}`, 'erro');
+    }
+  };
+
   const weekDays = ['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
   const mesLabel = cur.toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' });
+  const totalSel = selEvents.tarefas.length + selEvents.obrs.length + selEvents.alertas.length;
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 data-guia="agenda-mes" className="text-lg font-bold capitalize flex items-center gap-2"><Calendar className="w-5 h-5 text-[var(--accent)]" /> {mesLabel}</h2>
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1 items-center">
           <button onClick={() => moverMes(-1)} aria-label="Mês anterior" className="p-2 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50"><ChevronLeft className="w-4 h-4" /></button>
           <button onClick={irHoje} className="px-3 py-2 rounded-xl border border-zinc-200 bg-white text-sm hover:bg-zinc-50">Hoje</button>
           <button onClick={() => moverMes(1)} aria-label="Mês seguinte" className="p-2 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50"><ChevronRight className="w-4 h-4" /></button>
+          <button type="button" onClick={abrirNova} className="ml-1 px-4 py-2 rounded-xl bg-[var(--accent)] text-white text-sm font-medium flex items-center gap-2"><Plus className="w-4 h-4" /> Nova tarefa</button>
         </div>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -480,7 +518,7 @@ function AgendaView({ tarefas, obrigacoes, alertas, clientes }: { tarefas: Taref
                   <span className={`text-sm font-bold ${isSel ? 'text-white' : isToday ? 'text-[var(--accent)]' : 'text-zinc-900'}`}>{d}</span>
                   {count>0 && (
                     <div className="space-y-0.5">
-                      {ev.tarefas.slice(0,2).map(t=> <div key={t.id} className={`text-[10px] truncate px-1.5 py-0.5 rounded-full ${isSel ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'}`}>{t.titulo.slice(0,18)}</div>)}
+                      {ev.tarefas.slice(0,2).map(t=> <div key={t.id} className={`text-[10px] truncate px-1.5 py-0.5 rounded-full ${isSel ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'}`}>{t.horaVencimento ? `${t.horaVencimento} ` : ''}{t.titulo.slice(0,18)}</div>)}
                       {ev.obrs.slice(0,2).map(o=> <div key={o.id} className={`text-[10px] truncate px-1.5 py-0.5 rounded-full ${isSel ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'}`}>{o.tipo.toUpperCase()}</div>)}
                       {ev.alertas.slice(0,2).map(a=> <div key={a.id} className={`text-[10px] truncate px-1.5 py-0.5 rounded-full ${isSel ? 'bg-white/20 text-white' : 'bg-rose-100 text-rose-800'}`}>{a.texto.slice(0,18)}</div>)}
                       {ocultos>0 && <div className={`text-[10px] ${isSel? 'text-white/70':'text-zinc-500'}`}>+{ocultos} mais</div>}
@@ -492,13 +530,33 @@ function AgendaView({ tarefas, obrigacoes, alertas, clientes }: { tarefas: Taref
           </div>
         </div>
         <div className="bg-white rounded-2xl border border-zinc-200 p-4">
-          <h3 data-guia="agenda-dia" className="font-semibold flex items-center gap-2">{sel ? `${sel} de ${mesLabel}` : 'Seleciona um dia'} {sel && <span className="text-xs font-normal text-zinc-500">({(selEvents.tarefas.length+selEvents.obrs.length+selEvents.alertas.length)} itens)</span>}</h3>
-          {!sel ? <div className="py-12 text-center text-sm text-zinc-500">Clique num dia do calendário</div> : (selEvents.tarefas.length+selEvents.obrs.length+selEvents.alertas.length===0 ? <div className="py-12 text-center text-sm text-zinc-500 border-2 border-dashed border-zinc-200 rounded-xl mt-3">Nada para este dia. Cria uma tarefa para {sel}/{cur.getMonth()+1}</div> : (
+          <h3 data-guia="agenda-dia" className="font-semibold flex items-center gap-2">{sel ? `${sel} de ${mesLabel}` : 'Seleciona um dia'} {sel && <span className="text-xs font-normal text-zinc-500">({totalSel} itens)</span>}</h3>
+          {!sel ? <div className="py-12 text-center text-sm text-zinc-500">Clique num dia do calendário</div> : (totalSel===0 ? (
+            <div className="py-10 text-center text-sm text-zinc-500 border-2 border-dashed border-zinc-200 rounded-xl mt-3">
+              Nada para este dia.
+              <div className="mt-3">
+                <button type="button" onClick={abrirNova} className="px-3 py-1.5 rounded-lg border border-zinc-200 bg-white text-xs font-medium text-zinc-700 hover:bg-zinc-50">Nova tarefa para {sel}/{mesCur}</button>
+              </div>
+            </div>
+          ) : (
             <div className="space-y-2 mt-3">
               {selEvents.tarefas.map(t=> (
                 <div key={t.id} className="p-3 rounded-xl border border-zinc-200 hover:bg-zinc-50">
-                  <div className="text-sm font-medium">{t.titulo}</div>
-                  <div className="text-xs text-zinc-500">{t.clienteNome||'—'} • {t.prioridade} • {t.estado}</div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium flex items-center gap-2 flex-wrap">
+                        {t.horaVencimento && <span className="text-[11px] font-[800] tabular-nums px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800">{t.horaVencimento}</span>}
+                        <span className={t.estado === 'done' ? 'line-through text-zinc-400' : ''}>{t.titulo}</span>
+                      </div>
+                      {t.descricao && <div className="text-xs text-zinc-500 mt-0.5">{t.descricao}</div>}
+                      <div className="text-xs text-zinc-500 mt-0.5">{t.clienteNome||'—'} • {t.tipo} • {t.prioridade} • {t.estado}</div>
+                    </div>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      {t.estado !== 'done' && <button type="button" onClick={() => void marcarTarefaEmTodoLado(t, true)} aria-label={`Marcar “${t.titulo}” como feito`} title="Marcar como feito" className="p-1.5 rounded-lg text-emerald-700 hover:bg-emerald-50"><CheckSquare className="w-4 h-4" /></button>}
+                      <button type="button" onClick={() => abrirEdicao(t)} aria-label={`Editar “${t.titulo}”`} title="Editar tarefa" className="p-1.5 rounded-lg text-zinc-500 hover:bg-zinc-100"><Pencil className="w-4 h-4" /></button>
+                      {canDelete && <button type="button" onClick={() => void apagar(t)} aria-label={`Apagar “${t.titulo}”`} title="Apagar tarefa" className="p-1.5 rounded-lg text-zinc-500 hover:bg-rose-50 hover:text-rose-600"><Trash2 className="w-4 h-4" /></button>}
+                    </div>
+                  </div>
                 </div>
               ))}
               {selEvents.obrs.map(o=> (
@@ -521,6 +579,16 @@ function AgendaView({ tarefas, obrigacoes, alertas, clientes }: { tarefas: Taref
           </div>
         </div>
       </div>
+      {formAberto && (
+        <TarefaFormModal
+          form={form}
+          onChange={setForm}
+          onSave={() => void guardar()}
+          onClose={fecharForm}
+          clientes={clientes}
+          activeEmpresaId={activeEmpresaId}
+        />
+      )}
     </div>
   );
 }
@@ -538,18 +606,6 @@ function TarefasView({ tarefas, clientes, obrigacoes, activeEmpresaId, activeEmp
     } catch (e) {
       notificar(`Não apagou: ${e instanceof Error ? e.message : String(e)}`, 'erro');
     }
-  };
-  const dataInput = (ms?: number) => {
-    if (!ms) return '';
-    const d = new Date(ms);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  };
-  // O input date devolve "AAAA-MM-DD": interpretar como meio-dia local evita
-  // que a tarefa caia no dia anterior (UTC em Portugal é -1h no inverno).
-  const msDeInputDate = (v: string): number | undefined => {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
-    if (!m) return undefined;
-    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime();
   };
   const [q, setQ] = useState('');
   const [filtroCli, setFiltroCli] = useState<string>('todos');
@@ -611,26 +667,10 @@ function TarefasView({ tarefas, clientes, obrigacoes, activeEmpresaId, activeEmp
   }, [tarefas,q,filtroCli,filtroEstado,filtroPrioridade,obrigacoesMes]);
 
   const handleSave = async () => {
-    if (!form.titulo?.trim()) return notificar('Título obrigatório', 'erro');
-    const campos: Partial<Tarefa> = {
-      titulo: form.titulo!.trim(),
-      descricao: form.descricao?.trim(),
-      tipo: (form.tipo as Tarefa['tipo']) || 'tarefa',
-      estado: (form.estado as Tarefa['estado']) || 'todo',
-      prioridade: (form.prioridade as Tarefa['prioridade']) || 'media',
-      clienteId: (form.clienteId as string) || activeEmpresaId || undefined,
-      clienteNome: clientes.find(c=>c.id=== (form.clienteId || activeEmpresaId))?.nome || activeEmpresaNome || undefined,
-      dataVencimento: form.dataVencimento ? (typeof form.dataVencimento === 'number' ? form.dataVencimento : new Date(form.dataVencimento as unknown as string).getTime()) : undefined,
-      updatedAt: Date.now(),
-    };
     const original = form.id ? tarefas.find(t => t.id === form.id) : undefined;
-    const t: Tarefa = original
-      ? mesclarTarefa(original, campos)
-      : {
-          ...(campos as Omit<Tarefa, 'id' | 'createdAt' | 'updatedAt' | 'origem'>),
-          id: newTarefaId(), origem: 'manual', createdAt: Date.now(), updatedAt: Date.now(),
-        } as Tarefa;
-    await upsertTarefa(t);
+    const r = prepararTarefa(form, { clientes, activeEmpresaId, activeEmpresaNome }, original, newTarefaId);
+    if (!r.ok || !r.tarefa) { notificar(r.erro || 'Título obrigatório', 'erro'); return; }
+    await upsertTarefa(r.tarefa);
     setShowNew(false); setForm({ tipo:'tarefa', prioridade:'media', estado:'todo' });
   };
 
@@ -768,38 +808,14 @@ function TarefasView({ tarefas, clientes, obrigacoes, activeEmpresaId, activeEmp
       )}
 
       {showNew && (
-        <div className="fixed inset-0 z-30 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4" onClick={()=>setShowNew(false)}>
-          <div className="w-full max-w-[560px] max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white rounded-2xl p-6 border border-zinc-200 shadow-xl" onClick={e=>e.stopPropagation()}>
-            <h3 className="font-semibold">{form.id ? 'Editar tarefa' : 'Nova tarefa'}</h3>
-            <p className="text-sm text-zinc-500">Preenche os campos. Fica guardada no gabinete e aparece na lista.</p>
-            <div className="grid grid-cols-1 gap-3 mt-4">
-              <div>
-                <label className="block text-[11px] font-[700] uppercase tracking-[1px] text-zinc-500 mb-1">Título <span className="text-red-500">*</span></label>
-                <input required value={form.titulo||''} onChange={e=>setForm({...form, titulo:e.target.value})} placeholder="ex: Pedir documentos em falta" className="w-full px-3 py-2.5 rounded-xl border border-zinc-200 text-sm" />
-              </div>
-              <textarea value={form.descricao||''} onChange={e=>setForm({...form, descricao:e.target.value})} placeholder="Descrição (opcional)" rows={2} className="w-full px-3 py-2.5 rounded-xl border border-zinc-200 text-sm" />
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-[700] uppercase tracking-[1px] text-zinc-500 mb-1">Cliente</label>
-                  <select value={(form.clienteId as string) || activeEmpresaId || ''} onChange={e=>setForm({...form, clienteId:e.target.value||undefined})} className="w-full px-3 py-2.5 rounded-xl border border-zinc-200 bg-white text-sm">
-                    <option value="">Sem cliente (gabinete)</option>
-                    {clientes.map(c=> <option key={c.id} value={c.id}>{c.nome}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-[700] uppercase tracking-[1px] text-zinc-500 mb-1">Vencimento</label>
-                  <input type="date" value={dataInput(form.dataVencimento as unknown as number)} onChange={e=>setForm({...form, dataVencimento: e.target.value ? msDeInputDate(e.target.value) as unknown as typeof form.dataVencimento : undefined})} className="w-full px-3 py-2.5 rounded-xl border border-zinc-200 text-sm" />
-                </div>
-              </div>
-              <div className="grid grid-cols-3 gap-3">
-                <select value={form.tipo} onChange={e=>setForm({...form, tipo:e.target.value as never})} className="px-3 py-2.5 rounded-xl border border-zinc-200 bg-white text-sm"><option value="tarefa">Tarefa</option><option value="obrigacao">Obrigação</option><option value="lembrete">Lembrete</option></select>
-                <select value={form.prioridade} onChange={e=>setForm({...form, prioridade:e.target.value as never})} className="px-3 py-2.5 rounded-xl border border-zinc-200 bg-white text-sm"><option value="baixa">Baixa</option><option value="media">Média</option><option value="alta">Alta</option><option value="urgente">Urgente</option></select>
-                <select value={form.estado} onChange={e=>setForm({...form, estado:e.target.value as never})} className="px-3 py-2.5 rounded-xl border border-zinc-200 bg-white text-sm"><option value="todo">A fazer</option><option value="doing">Em curso</option><option value="done">Feito</option><option value="atrasada">Atrasada</option></select>
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 mt-6"><button onClick={()=>{ setShowNew(false); setForm({ tipo:'tarefa', prioridade:'media', estado:'todo' }); }} className="px-4 py-2.5 rounded-xl border border-zinc-200 text-sm">Cancelar</button><button onClick={handleSave} className="px-4 py-2.5 rounded-xl bg-[var(--accent)] text-white text-sm font-medium">Guardar tarefa</button></div>
-          </div>
-        </div>
+        <TarefaFormModal
+          form={form}
+          onChange={setForm}
+          onSave={handleSave}
+          onClose={() => { setShowNew(false); setForm({ tipo:'tarefa', prioridade:'media', estado:'todo' }); }}
+          clientes={clientes}
+          activeEmpresaId={activeEmpresaId}
+        />
       )}
     </div>
   );
