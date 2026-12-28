@@ -72,7 +72,7 @@ export default function PropostaPublica({ slug }: Props) {
   const expiraTxt = expira ? new Date(expira).toLocaleDateString('pt-PT') : null;
 
   return (
-    <div className="min-h-screen bg-[#E5E2DC]">
+    <div className="deck-public-root min-h-screen bg-[#E5E2DC]">
       <DeckPrintStyles />
 
       <header className="no-print sticky top-0 z-10 bg-white/90 backdrop-blur border-b border-[#E2E8F0]">
@@ -90,7 +90,9 @@ export default function PropostaPublica({ slug }: Props) {
         </div>
       </header>
 
-      <main className="max-w-[1120px] mx-auto px-3 md:px-6 py-4 md:py-6">
+      {/* no-print: em impressão só existe o #deck-print-root; sem isto a lista
+          escondida (visibility:hidden) continuava a ocupar páginas em branco. */}
+      <main className="no-print max-w-[1120px] mx-auto px-3 md:px-6 py-4 md:py-6">
         <DeckCards
           cards={deck.cards}
           tema={deck.tema}

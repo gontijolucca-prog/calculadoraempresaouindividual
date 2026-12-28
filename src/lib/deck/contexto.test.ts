@@ -1,7 +1,7 @@
 // Testes do contexto seguro para a IA — sem PII, com dados certos, ≤ 6000 chars.
 // Correr: node --import tsx src/lib/deck/contexto.test.ts
 import {
-  buildPropostaContexto, limitarContexto, contextoJson, contemChaveProibida,
+  buildPropostaContexto, buildContextoEditorProposta, limitarContexto, contextoJson, contemChaveProibida,
   resumoContexto, CHAVES_PROIBIDAS, CONTEXTO_MAX_CHARS, type PropostaContexto,
 } from './contexto';
 import { agregarFecho } from './fecho';
@@ -57,6 +57,26 @@ check('serviços limitados a 8', ctx.servicos.length <= 8);
 
 const semNome = buildPropostaContexto({ finalidade: 'proposta', office, honorarios: defaultHonorariosConfig, cliente, incluirNomeCliente: false });
 check('nome do cliente pode ser omitido', semNome.cliente?.nome === undefined && semNome.cliente?.ref === 'Cliente A');
+
+// ── Modo privacidade do editor: nenhum dado identificativo sai para o modelo ─
+const profileBase = ((cliente as { profile?: Record<string, unknown> }).profile ?? {});
+const clienteComCAE = {
+  ...(cliente as Record<string, unknown>),
+  profile: { ...profileBase, cae: '56111', atividadePrincipal: 'Restauração' },
+} as never;
+const editorCtx = buildContextoEditorProposta({
+  finalidade: 'proposta', office, honorarios: defaultHonorariosConfig, cliente: clienteComCAE, briefing,
+  clienteExtra: { municipio: 'Portimão', cae: '56111', territorio: 'Algarve', faturacaoAnual: 999999 },
+});
+const editorJson = JSON.stringify(editorCtx);
+check('editor: nome do cliente nunca é enviado', editorCtx.cliente?.nome === undefined && editorCtx.cliente?.ref === 'Cliente A');
+check('editor: CAE, município, território e faturação da ficha são omitidos',
+  editorCtx.cliente?.cae === undefined && editorCtx.cliente?.municipio === undefined
+  && editorCtx.cliente?.territorio === undefined && editorCtx.cliente?.faturacaoAnualMilhares === undefined);
+check('editor: faturação do briefing também é omitida', editorCtx.cliente?.briefing?.faturacao === undefined);
+check('editor: JSON não contém nome/CAE/município/faturação', !editorJson.includes('Café Central') && !editorJson.includes('56111') && !editorJson.includes('Portimão') && !editorJson.includes('Algarve') && !editorJson.includes('250 000'));
+check('editor: mantém o que é preciso para escrever (setor, objetivo, totais)', editorCtx.cliente?.setor === 'Restauração' && editorCtx.cliente?.briefing?.objetivo === 'Abrir segunda loja' && (editorCtx.totais?.linhas.length ?? 0) > 0);
+check('editor: contexto continua sem chaves proibidas', !contemChaveProibida(editorCtx));
 
 const fecho = agregarFecho({
   ano: 2026,

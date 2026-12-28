@@ -108,7 +108,8 @@ export function removeDeck(id: string): void {
   if (local?.slug) void revokeDeck(local.slug).catch(() => {});
   writeMetas(listMetas().filter((m) => m.id !== id));
   saveToStorage(DECK_KEY(id), null);
-  queueRemove(colPath(currentGabineteId()), id);
+  // Apaga no gabinete ONDE a proposta vive (não no gabinete aberto agora).
+  queueRemove(colPath(local?.gabineteId || currentGabineteId()), id);
 }
 
 /** Junta as metas locais com as que existem no Firestore (outros dispositivos). */
@@ -141,11 +142,12 @@ export async function syncMetas(): Promise<DeckMeta[]> {
 }
 
 /**
- * Snapshot público. `template`/`finalidade` são campos novos: as regras antigas
- * do Firestore têm lista fechada de chaves e rejeitam-nos. `publishDeck` tenta
- * primeiro o payload completo e, se as regras ainda não tiverem sido
- * actualizadas, repete sem esses campos (o link público continua a funcionar
- * com o fallback pelo `tema`). Ver docs/PROPOSTA-V2.md para o diff de regras.
+ * Snapshot público. `template`/`finalidade` são campos novos e opcionais.
+ * As regras do Firestore em `firestore.rules` (`isPublicDeck`) já os aceitam
+ * (validando os valores) para o link público manter o modelo escolhido.
+ * `publishDeck` mantém o fallback `legado` só para o caso de as regras ainda
+ * não terem sido publicadas no projeto: aí o link funciona na mesma, mas cai
+ * no mapeamento pelo `tema`.
  */
 export function publicPayload(
   deck: DeckDoc,

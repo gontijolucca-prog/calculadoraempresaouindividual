@@ -102,6 +102,7 @@ check('DeckPrintRoot tem #deck-print-root com uma .deck-page por card', printHtm
 check('DeckPrintRoot usa o mesmo template', (printHtml.match(/data-deck-template="riso-razao"/g) || []).length === 3);
 const styles = renderToStaticMarkup(React.createElement(DeckPrintStyles));
 check('DeckPrintStyles define @page 16:9 e break-after', styles.includes('size: 297mm 167.06mm') && styles.includes('break-after: page') && styles.includes('#deck-print-root'));
+check('DeckPrintStyles esconde a lista pública (.no-print) e zera o contentor da página pública', styles.includes('.no-print { display: none !important; }') && styles.includes('.deck-public-root { min-height: 0 !important; }'));
 check('themeColors legado continua disponível', themeColors('claro', brand).bg === '#FFFFFF');
 check('TEMPLATE_LIST tem 7 definições', TEMPLATE_LIST.length === 7);
 

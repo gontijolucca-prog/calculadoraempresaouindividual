@@ -54,16 +54,18 @@ export default function PropostaView({ office, honorarios, onOpen, onGoToOfficeS
     return () => { alive = false; };
   }, []);
 
-  // As 4 perguntas começam preenchidas com o que já existe do cliente.
+  // As 4 perguntas começam preenchidas com o que já existe do cliente ESCOLHIDO.
+  // Ao trocar de cliente (ou para "sem cliente") são recomeçadas do zero: antes
+  // os valores do cliente anterior ficavam colados ao seguinte.
   useEffect(() => {
     const emp = empresas.find((e) => e.id === clienteId);
     const p = (emp?.profile ?? {}) as Record<string, unknown>;
-    setBriefing((b) => ({
-      setor: b.setor || (typeof p.atividadePrincipal === 'string' ? p.atividadePrincipal : ''),
-      dimensao: b.dimensao || (p.nrFuncionarios ? `${p.nrFuncionarios} pessoa(s)` : ''),
-      faturacao: b.faturacao || (p['faturaçaoAnualPrevista'] ? `${Number(p['faturaçaoAnualPrevista']).toLocaleString('pt-PT')} €` : ''),
-      objetivo: b.objetivo || '',
-    }));
+    setBriefing({
+      setor: typeof p.atividadePrincipal === 'string' ? p.atividadePrincipal : '',
+      dimensao: p.nrFuncionarios ? `${p.nrFuncionarios} pessoa(s)` : '',
+      faturacao: p['faturaçaoAnualPrevista'] ? `${Number(p['faturaçaoAnualPrevista']).toLocaleString('pt-PT')} €` : '',
+      objetivo: '',
+    });
   }, [clienteId, empresas]);
 
   const clienteSelecionado = (): DeckCliente | null => {

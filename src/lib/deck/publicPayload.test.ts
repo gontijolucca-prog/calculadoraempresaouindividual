@@ -45,6 +45,21 @@ const antigo = buildPublicPayload(deckAntigo, office, { slug: 'x', expiresAt: 1,
 check('deck antigo sem template não inventa campos', !('template' in antigo) && !('finalidade' in antigo));
 check('deck antigo sem cliente não tem clienteNome', !('clienteNome' in antigo));
 
+// ── Regras Firestore: o link público tem de aceitar template/finalidade ──────
+// (sem isto o create era rejeitado por chave desconhecida e o publish caía no
+// payload legado, perdendo o modelo escolhido no link público)
+import { readFileSync } from 'node:fs';
+const rules = readFileSync(new URL('../../../firestore.rules', import.meta.url), 'utf8');
+const fnMatch = /function isPublicDeck\(d, slug\) \{([\s\S]*?)\n\}/.exec(rules);
+const fn = fnMatch?.[1] ?? '';
+check('firestore.rules: isPublicDeck existe', fn.length > 0);
+check('firestore.rules: hasOnly aceita template e finalidade', /hasOnly\(\[[^\]]*'template'[^\]]*'finalidade'[^\]]*\]\)/.test(fn));
+check('firestore.rules: mantém chaves antigas (payload legado continua válido)', ['slug', 'titulo', 'cards', 'tema', 'clienteNome', 'escritorio', 'expiresAt', 'updatedAt', 'ownerUid'].every((k) => fn.includes(`'${k}'`)));
+check('firestore.rules: template validado contra os 7 modelos', ['primeira-pagina', 'grelha-12', 'sala-conselho', 'caderno-projeto', 'a-mesa', 'horizonte', 'riso-razao'].every((t) => fn.includes(`'${t}'`)));
+check('firestore.rules: finalidade validada contra as 3 finalidades', ['proposta', 'fecho_contas', 'apresentacao'].every((f) => fn.includes(`'${f}'`)));
+check('firestore.rules: template/finalidade são opcionais (snapshots antigos)', fn.includes("!('template' in d)") && fn.includes("!('finalidade' in d)"));
+check('firestore.rules: payload novo do teste passaria a lista de chaves', Object.keys(novo).every((k) => fn.includes(`'${k}'`)));
+
 if (fails > 0) {
   console.error(`\n${fails} falha(s)`);
   process.exit(1);

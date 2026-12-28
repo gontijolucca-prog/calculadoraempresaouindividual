@@ -183,6 +183,9 @@ export function DeckPrintStyles() {
           -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
         }
         .no-print { display: none !important; }
+        /* O contentor da página pública não pode ocupar 100vh em impressão:
+           criava uma página em branco antes dos slides. */
+        .deck-public-root { min-height: 0 !important; }
       }
     `}</style>
   );

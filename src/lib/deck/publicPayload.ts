@@ -1,11 +1,11 @@
 /**
  * Snapshot público da proposta (puro — testável sem Firestore).
  *
- * `template`/`finalidade` são campos novos e opcionais. As regras Firestore
- * antigas usam lista fechada de chaves e rejeitam-nos: `publishDeck` tenta o
- * payload completo e, se apanhar `permission-denied`, republica com
- * `legado: true` (sem os campos novos) para o link nunca deixar de funcionar.
- * Diff de regras necessário em docs/PROPOSTA-V2.md.
+ * `template`/`finalidade` são campos novos e opcionais, já aceites por
+ * `isPublicDeck` em firestore.rules. `publishDeck` tenta o payload completo e,
+ * se as regras ainda não tiverem sido publicadas no projeto e apanhar
+ * `permission-denied`, republica com `legado: true` (sem os campos novos) para
+ * o link nunca deixar de funcionar.
  */
 import type { OfficeSettings } from '../officeSettings';
 import type { DeckDoc, DeckTheme } from './types';

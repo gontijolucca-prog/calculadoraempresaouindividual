@@ -103,6 +103,12 @@ export interface BuildContextoInput {
   servicosIds?: string[];
   /** false = não enviar o nome comercial do cliente (pseudónimo "Cliente A"). */
   incluirNomeCliente?: boolean;
+  /**
+   * true = modo privacidade: além do nome, omite CAE, município, território,
+   * faturação anual (da ficha e do briefing) — usado pelo editor de propostas
+   * para que nenhum dado identificativo do cliente saia para modelos externos.
+   */
+  omitirIdentificacaoCliente?: boolean;
 }
 
 const txt = (v: unknown, max = 200): string | undefined => {
@@ -133,6 +139,8 @@ export function buildPropostaContexto(input: BuildContextoInput): PropostaContex
   const { finalidade, office, honorarios, cliente } = input;
   const profile = (cliente?.profile ?? {}) as Record<string, unknown>;
   const extra = input.clienteExtra ?? {};
+  const omitir = input.omitirIdentificacaoCliente === true;
+  const ocultarNome = omitir || input.incluirNomeCliente === false;
 
   const escritorio = compact({
     nome: (txt(office.nome, 120) ?? 'Escritório'),
@@ -152,23 +160,24 @@ export function buildPropostaContexto(input: BuildContextoInput): PropostaContex
     const briefing = compact({
       setor: txt(briefingRaw.setor, 120),
       dimensao: txt(briefingRaw.dimensao, 80),
-      faturacao: txt(briefingRaw.faturacao, 80),
+      faturacao: omitir ? undefined : txt(briefingRaw.faturacao, 80),
       objetivo: txt(briefingRaw.objetivo, 300),
     });
-    const b = input.briefing ?? {};
     ctxCliente = compact({
       ref: 'Cliente A',
-      nome: input.incluirNomeCliente === false ? undefined : txt(cliente?.nome, 120),
+      nome: ocultarNome ? undefined : txt(cliente?.nome, 120),
       setor: txt(extra.setor, 120) ?? txt(profile.atividadePrincipal, 120),
-      cae: txt(extra.cae, 12) ?? txt(profile.cae, 12),
+      cae: omitir ? undefined : (txt(extra.cae, 12) ?? txt(profile.cae, 12)),
       tipoEntidade: txt(profile.tipoEntidade, 24),
       regimeIva: txt(extra.regimeIva, 40),
       regimeContabilidade: txt(profile.regimeContabilidade, 40),
       regimeIrc: txt(extra.regimeIrc, 40),
-      territorio: txt(extra.territorio, 24),
-      municipio: txt(extra.municipio, 80),
+      territorio: omitir ? undefined : txt(extra.territorio, 24),
+      municipio: omitir ? undefined : txt(extra.municipio, 80),
       anoInicio: num(extra.anoInicio),
-      faturacaoAnualMilhares: milhares(profile.faturaçaoAnualPrevista) ?? milhares(extra.faturacaoAnual),
+      faturacaoAnualMilhares: omitir
+        ? undefined
+        : (milhares(profile.faturaçaoAnualPrevista) ?? milhares(extra.faturacaoAnual)),
       nrTrabalhadores: num(profile.nrFuncionarios) ?? num(extra.nrTrabalhadores),
       avencaMensal: num(extra.avencaMensal),
       avencaPeriodicidade: txt(extra.avencaPeriodicidade, 20),
@@ -229,6 +238,18 @@ export function buildPropostaContexto(input: BuildContextoInput): PropostaContex
   };
 
   return limitarContexto(base);
+}
+
+/**
+ * Contexto usado pelo editor de propostas (`PropostaEditor`): é o ÚNICO ponto
+ * de entrada para a IA a partir da UI e força o modo privacidade — nome do
+ * cliente, CAE, município, território e faturação nunca saem para o modelo.
+ * O renderer repõe sempre o nome real do cliente a partir do deck local.
+ */
+export function buildContextoEditorProposta(
+  input: Omit<BuildContextoInput, 'incluirNomeCliente' | 'omitirIdentificacaoCliente'>,
+): PropostaContexto {
+  return buildPropostaContexto({ ...input, incluirNomeCliente: false, omitirIdentificacaoCliente: true });
 }
 
 /**
