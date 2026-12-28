@@ -1,9 +1,8 @@
 /**
- * Editor da proposta — lista de cards, canvas 16:9 e inspetor.
- *
- * Autosave local+Firestore (debounce 800 ms), geração AI por card e publicação
- * de link só-leitura. O PDF é uma síntese executiva de todos os blocos numa
- * única folha A4; a apresentação visual integral permanece no editor e no link.
+ * Editor da proposta — lista de cards, canvas 16:9 com o template escolhido e
+ * inspetor. Autosave local+Firestore (debounce 800 ms), IA por card ou deck
+ * inteiro via `/api/proposta-ia` (com fallback determinístico), PDF visual
+ * (uma página 16:9 por slide) e link público só-leitura.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -13,15 +12,19 @@ import {
 import type { OfficeSettings } from './lib/officeSettings';
 import { nomeMarcaDocumento } from './lib/marcaDocumento';
 import type { HonorariosConfig } from './lib/honorarios';
-import type { DeckCard, DeckDoc, DeckTheme, CardKind } from './lib/deck/types';
-import { DECK_THEMES, newCardId, cleanText } from './lib/deck/types';
-import { buildBrief, type DeckCliente } from './lib/deck/build';
-import { chooseDeck, prepareAiCard } from './lib/deck/plan';
-import { requestAiCards } from './lib/deck/ai';
+import type { DeckCard, DeckDoc, CardKind } from './lib/deck/types';
+import { newCardId, cleanText } from './lib/deck/types';
+import { buildTemplateCards, type DeckCliente } from './lib/deck/build';
+import { buildCardsFinalidade } from './lib/deck/buildPorFinalidade';
+import { prepareAiCard, prepareAiFinalidade } from './lib/deck/plan';
+import { requestPropostaIA } from './lib/deck/aiProposta';
+import { buildPropostaContexto, type PropostaContexto } from './lib/deck/contexto';
+import { carregarFechoLocal } from './lib/deck/fechoLocal';
+import { FINALIDADES, resolveFinalidade, type Finalidade } from './lib/deck/finalidades';
+import { TEMPLATE_LIST, resolveTemplateId, type DeckTemplateId } from './lib/deck/templates';
 import { publicUrl, SHARE_DAYS } from './lib/deck/share';
 import { publishDeck, revokeDeck, saveDeck } from './lib/deck/store';
-import { DeckCardView } from './components/deck/DeckRenderer';
-import GamaCopyButton from './components/GamaCopyButton';
+import { DeckCardView, DeckPrintRoot, DeckPrintStyles } from './components/deck/DeckRenderer';
 
 interface Props {
   deck: DeckDoc;
@@ -52,11 +55,14 @@ const KIND_SEED: Record<CardKind, Partial<DeckCard>> = {
   contact: { title: 'Próximo passo', subtitle: 'Falamos em breve.', items: [{ label: 'Email', value: '' }] },
 };
 
+type AiTone = 'info' | 'ok' | 'warn';
+
 export default function PropostaEditor({ deck: initial, office, honorarios, cliente, autoAi, onBack }: Props) {
   const [deck, setDeck] = useState<DeckDoc>(initial);
   const [active, setActive] = useState(0);
   const [busyAi, setBusyAi] = useState(false);
   const [aiNote, setAiNote] = useState<string | null>(null);
+  const [aiTone, setAiTone] = useState<AiTone>('info');
   const [saved, setSaved] = useState(true);
   const [pubOpen, setPubOpen] = useState(false);
   const [pubBusy, setPubBusy] = useState(false);
@@ -67,14 +73,18 @@ export default function PropostaEditor({ deck: initial, office, honorarios, clie
   const autoAiDone = useRef(false);
 
   const card = deck.cards[active] ?? deck.cards[0];
+  const finalidade: Finalidade = resolveFinalidade(deck.finalidade);
+  const templateId: DeckTemplateId = resolveTemplateId(deck.template, deck.tema);
+  const clienteNome = cliente?.nome || deck.clienteNome;
   const brand = useMemo(
     () => ({
       nome: nomeMarcaDocumento(office),
-      corPrimaria: office.corPrimaria || 'var(--accent)',
-      logoDataUrl: office.logoDataUrl,
-      email: office.email,
-      telefone: office.telefone,
-      website: office.website,
+      corPrimaria: office.corPrimaria || '',
+      logoDataUrl: office.logoDataUrl || undefined,
+      email: office.email || undefined,
+      telefone: office.telefone || undefined,
+      website: office.website || undefined,
+      localidade: office.localidade || undefined,
     }),
     [office],
   );
@@ -137,49 +147,93 @@ export default function PropostaEditor({ deck: initial, office, honorarios, clie
     setActive((a) => Math.max(0, a - 1));
   }, []);
 
-  const brief = useMemo(() => buildBrief({ office, honorarios, cliente }), [office, honorarios, cliente]);
+  // ── IA (`/api/proposta-ia`, com fallback determinístico) ──────────────────
+  const montarContexto = useCallback((): PropostaContexto => {
+    const fecho = finalidade === 'fecho_contas' && deck.clienteId
+      ? carregarFechoLocal(deck.clienteId).fecho
+      : null;
+    return buildPropostaContexto({
+      finalidade,
+      office,
+      honorarios,
+      cliente,
+      briefing: deck.respostas ?? null,
+      fecho,
+    });
+  }, [finalidade, deck.clienteId, deck.respostas, office, honorarios, cliente]);
 
-  // ── geração AI ────────────────────────────────────────────────────────────
-  const runFullAi = useCallback(async () => {
+  const rewriteCard = useCallback(async () => {
+    if (!card || busyAi) return;
     setBusyAi(true);
-    setAiNote('A escrever com AI…');
-    const raw = await requestAiCards({ mode: 'plan', brief });
-    const result = chooseDeck(raw, { office, honorarios, cliente });
-    setDeck((d) => ({ ...d, cards: result.cards, updatedAt: Date.now() }));
-    setActive(0);
-    setAiNote(result.source === 'ai' ? 'Texto gerado por AI — revê e ajusta.' : 'AI indisponível: ficou a versão base, editável.');
+    setAiTone('info');
+    setAiNote(`A reescrever “${KIND_LABEL[card.kind]}” com IA…`);
+    const res = await requestPropostaIA({
+      papel: 'reescrever_card',
+      finalidade,
+      template: templateId,
+      contexto: montarContexto(),
+      card,
+      instrucao: 'mais concreto, sem clichês, mantém o tamanho e o tipo de card',
+    });
+    const raw = res?.cards?.[0];
+    if (raw) {
+      const next = prepareAiCard([raw], { office, honorarios, cliente }, card);
+      setDeck((d) => ({ ...d, cards: d.cards.map((c) => (c.id === card.id ? next : c)), updatedAt: Date.now() }));
+      setAiTone('ok');
+      setAiNote(`Card reescrito com IA${res?.meta?.modelo ? ` (${res.meta.modelo})` : ''} — revê e ajusta à mão.`);
+    } else {
+      setAiTone('warn');
+      setAiNote('IA indisponível agora — o card ficou como estava. Podes editar à mão ou tentar outra vez.');
+    }
     setBusyAi(false);
-  }, [brief, office, honorarios, cliente]);
+  }, [card, busyAi, finalidade, templateId, montarContexto, office, honorarios, cliente]);
+
+  const gerarTudoComIA = useCallback(async () => {
+    if (busyAi) return;
+    setBusyAi(true);
+    setAiTone('info');
+    setAiNote('A gerar a proposta com IA…');
+    const fecho = finalidade === 'fecho_contas' && deck.clienteId ? carregarFechoLocal(deck.clienteId).fecho : null;
+    const res = await requestPropostaIA({
+      papel: 'gerar',
+      finalidade,
+      template: templateId,
+      contexto: montarContexto(),
+    });
+    const input = { office, honorarios, cliente, briefing: deck.respostas ?? null, fecho };
+    let cards: DeckCard[] | null = null;
+    if (res?.cards) cards = prepareAiFinalidade(res.cards, finalidade, input);
+    if (cards) {
+      setDeck((d) => ({ ...d, cards: cards as DeckCard[], template: templateId, finalidade, updatedAt: Date.now() }));
+      setActive(0);
+      setAiTone('ok');
+      setAiNote(`Proposta gerada com IA${res?.meta?.modelo ? ` (${res.meta.modelo})` : ''} — preço sempre da tabela de honorários. Revê e ajusta.`);
+    } else {
+      let base: DeckCard[];
+      try { base = buildCardsFinalidade(finalidade, input); } catch { base = buildTemplateCards(input); }
+      setDeck((d) => ({ ...d, cards: base, updatedAt: Date.now() }));
+      setActive(0);
+      setAiTone('warn');
+      setAiNote('IA indisponível: ficou a versão base editável (textos determinísticos, preço real).');
+    }
+    setBusyAi(false);
+  }, [busyAi, finalidade, deck.clienteId, deck.respostas, templateId, montarContexto, office, honorarios, cliente]);
 
   useEffect(() => {
     if (!autoAi || autoAiDone.current) return;
     autoAiDone.current = true;
-    void runFullAi();
-  }, [autoAi, runFullAi]);
-
-  const rewriteCard = useCallback(async () => {
-    if (!card) return;
-    setBusyAi(true);
-    setAiNote(`A reescrever “${KIND_LABEL[card.kind]}”…`);
-    const raw = await requestAiCards({ mode: 'rewrite', brief, card, instruction: 'mais concreto, sem clichés, mantém o tamanho' });
-    if (raw) {
-      const next = prepareAiCard(raw, { office, honorarios, cliente }, card);
-      setDeck((d) => ({ ...d, cards: d.cards.map((c) => (c.id === card.id ? next : c)), updatedAt: Date.now() }));
-      setAiNote('Card reescrito. Podes continuar a editar à mão.');
-    } else {
-      setAiNote('Não consegui reescrever agora — o card ficou como estava.');
-    }
-    setBusyAi(false);
-  }, [card, brief, office, honorarios, cliente]);
+    void gerarTudoComIA();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoAi]);
 
   // ── publicar ──────────────────────────────────────────────────────────────
   const publish = useCallback(async () => {
     setPubBusy(true);
     setPubError(null);
     try {
-      const saved = saveDeck(deck);
-      const res = await publishDeck(saved, office);
-      const next = { ...saved, slug: res.slug, expiresAt: res.expiresAt };
+      const savedDeck = saveDeck(deck);
+      const res = await publishDeck(savedDeck, office);
+      const next = { ...savedDeck, slug: res.slug, expiresAt: res.expiresAt };
       setDeck(next);
       saveDeck(next);
       setPubOpen(true);
@@ -215,46 +269,22 @@ export default function PropostaEditor({ deck: initial, office, honorarios, clie
     } catch { /* clipboard bloqueado — o link fica visível para copiar à mão */ }
   }, [deck.slug]);
 
-  const exportPdf = useCallback(async () => {
-    const resumoCard = (c: DeckCard) => {
-      const itens = (c.items || []).map((item) => [
-        item.label,
-        item.value,
-        item.note,
-      ].filter(Boolean).join(' - ')).join(' | ');
-      return [c.subtitle, c.body, itens].filter(Boolean).join(' ');
-    };
-    const { RelatorioPdf } = await import('./lib/reportPdf');
-    const pdf = new RelatorioPdf({
-      titulo: deck.titulo || 'Proposta de Serviços',
-      subtitulo: `${deck.cards.length} blocos da proposta numa única folha A4`,
-      cliente: cliente?.nome || deck.clienteNome || 'Proposta geral',
-      nif: cliente?.nif || '—',
-      escritorio: {
-        nome: office.nome,
-        corPrimaria: office.corPrimaria,
-        logoDataUrl: office.logoDataUrl,
-      },
-      nomeFicheiro: `Proposta-${cliente?.nome || deck.clienteNome || 'Cliente'}`,
-    });
-    pdf.seccao('Proposta em síntese').tabela(
-      deck.cards.map((c, index) => ({
-        label: `${index + 1}. ${c.title || KIND_LABEL[c.kind]}`,
-        valor: resumoCard(c).slice(0, 420) || 'Sem conteúdo.',
-      })),
-    );
-    pdf.seccao('Próximo passo').paragrafo(
-      [office.email, office.telefone, office.website].filter(Boolean).join(' · ')
-      || 'Contacte o gabinete para confirmar o âmbito e iniciar os serviços.',
-    );
-    pdf.nota('Resumo completo da proposta comercial. O link público mantém todos os blocos e a apresentação visual integral.');
-    pdf.save();
-  }, [cliente, deck, office]);
+  /** PDF visual: uma página 16:9 por slide, com o template escolhido. */
+  const exportPdf = useCallback(() => {
+    window.print();
+  }, []);
 
   const items = card?.items ?? [];
+  const noteCls = aiTone === 'warn'
+    ? 'bg-amber-50 border-amber-200 text-amber-800'
+    : aiTone === 'ok'
+      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+      : 'bg-[#EFF6FF] border-[#DBEAFE] text-[#1D4ED8]';
 
   return (
     <div className="h-full flex flex-col bg-[#F5F7FA]">
+      <DeckPrintStyles />
+
       {/* Barra superior */}
       <div className="no-print shrink-0 bg-white border-b border-[#E2E8F0] px-4 py-2.5 flex items-center gap-3 flex-wrap">
         <button onClick={onBack} className="inline-flex items-center gap-1.5 text-[13px] font-[700] text-[#64748B] hover:text-[#0F172A]">
@@ -263,27 +293,37 @@ export default function PropostaEditor({ deck: initial, office, honorarios, clie
         <input
           value={deck.titulo}
           onChange={(e) => patch({ titulo: e.target.value.slice(0, 90) })}
-          className="flex-1 min-w-[180px] max-w-[420px] px-3 py-1.5 rounded-lg border border-[#E2E8F0] text-[14px] font-[700] text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30"
+          className="flex-1 min-w-[160px] max-w-[340px] px-3 py-1.5 rounded-lg border border-[#E2E8F0] text-[14px] font-[700] text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30"
           aria-label="Título da proposta"
         />
-        <select
-          value={deck.tema}
-          onChange={(e) => patch({ tema: e.target.value as DeckTheme })}
-          className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] text-[12px] font-[700] text-[#334155] bg-white"
-          aria-label="Tema"
-        >
-          {DECK_THEMES.map((t) => <option key={t} value={t}>{t === 'claro' ? 'Claro' : t === 'escuro' ? 'Escuro' : 'Marca'}</option>)}
-        </select>
+        <label className="inline-flex items-center gap-1.5 text-[11px] font-[700] text-[#64748B]">
+          <span className="hidden sm:inline">Modelo</span>
+          <select
+            value={templateId}
+            onChange={(e) => patch({ template: e.target.value as DeckTemplateId })}
+            className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] text-[12px] font-[700] text-[#0F172A] bg-white max-w-[200px]"
+            aria-label="Template da proposta"
+          >
+            {TEMPLATE_LIST.map((t) => (
+              <option key={t.id} value={t.id}>{t.numero} · {t.nome}</option>
+            ))}
+          </select>
+        </label>
+        <span className="hidden md:inline-flex items-center px-2 py-1 rounded-md bg-[#F1F5F9] text-[10.5px] font-[700] text-[#64748B]" title={FINALIDADES[finalidade].descricao}>
+          {FINALIDADES[finalidade].label}
+        </span>
         <span className="text-[11px] font-[600] text-[#94A3B8] inline-flex items-center gap-1">
           {saved ? <><Check className="w-3.5 h-3.5" /> Guardado</> : <><Loader2 className="w-3.5 h-3.5 animate-spin" /> A guardar…</>}
         </span>
-        <div className="ml-auto flex items-center gap-2">
-          <button onClick={rewriteCard} disabled={busyAi || !card} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-[12px] font-[700] text-[#334155] hover:border-[var(--accent)] disabled:opacity-50">
-            {busyAi ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />} Regerar card
+        <div className="ml-auto flex items-center gap-2 flex-wrap">
+          <button onClick={rewriteCard} disabled={busyAi || !card} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-[12px] font-[700] text-[#334155] hover:border-[var(--accent)] disabled:opacity-50" title="Reescreve só este card com IA">
+            {busyAi ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />} Reescrever card
           </button>
-          <GamaCopyButton office={office} honorarios={honorarios} cliente={cliente} briefing={deck.respostas} />
-          <button onClick={exportPdf} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-[12px] font-[700] text-[#334155] hover:border-[var(--accent)]">
-            <Printer className="w-4 h-4" /> PDF · 1 página
+          <button onClick={gerarTudoComIA} disabled={busyAi} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-[12px] font-[700] text-[#334155] hover:border-[var(--accent)] disabled:opacity-50" title="Gera a proposta toda com IA (preço sempre real)">
+            {busyAi ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />} Gerar com IA
+          </button>
+          <button onClick={exportPdf} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-[12px] font-[700] text-[#334155] hover:border-[var(--accent)]" title="Exporta as páginas visuais do deck (uma por slide)">
+            <Printer className="w-4 h-4" /> PDF do deck
           </button>
           <button onClick={publish} disabled={pubBusy} className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--accent)] text-white text-[12px] font-[700] hover:bg-[#0059c9] disabled:opacity-60">
             {pubBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Link2 className="w-4 h-4" />} {deck.slug ? 'Atualizar link' : 'Publicar'}
@@ -292,10 +332,14 @@ export default function PropostaEditor({ deck: initial, office, honorarios, clie
       </div>
 
       {aiNote && (
-        <div className="no-print px-4 py-1.5 bg-[#EFF6FF] border-b border-[#DBEAFE] text-[12px] font-[600] text-[#1D4ED8] flex items-center gap-2">
+        <div className={`no-print px-4 py-1.5 border-b text-[12px] font-[600] flex items-center gap-2 ${noteCls}`}>
           {busyAi && <Loader2 className="w-3.5 h-3.5 animate-spin" />} {aiNote}
-          {!busyAi && <button onClick={() => setAiNote(null)} className="ml-auto text-[#1D4ED8]/70 hover:text-[#1D4ED8]"><X className="w-3.5 h-3.5" /></button>}
+          {!busyAi && <button onClick={() => setAiNote(null)} className="ml-auto opacity-70 hover:opacity-100" aria-label="Fechar aviso"><X className="w-3.5 h-3.5" /></button>}
         </div>
+      )}
+
+      {pubError && (
+        <div className="no-print px-4 py-1.5 bg-red-50 border-b border-red-200 text-[12px] font-[600] text-red-700">{pubError}</div>
       )}
 
       <div className="no-print flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden">
@@ -347,9 +391,23 @@ export default function PropostaEditor({ deck: initial, office, honorarios, clie
         </aside>
 
         {/* Canvas */}
-        <main className="order-1 lg:order-2 flex-1 min-w-0 p-2.5 md:p-6 flex items-start justify-center lg:overflow-auto">
-          <div className="w-full max-w-[1120px] shadow-[0_10px_40px_rgba(15,23,42,0.14)] rounded-[10px] overflow-hidden">
-            {card && <DeckCardView card={card} tema={deck.tema} brand={brand} index={active} total={deck.cards.length} />}
+        <main className="order-1 lg:order-2 flex-1 min-w-0 p-2.5 md:p-6 flex flex-col items-center lg:overflow-auto gap-3">
+          <div className="w-full max-w-[1080px] shadow-[0_10px_40px_rgba(15,23,42,0.14)] rounded-[10px] overflow-hidden bg-white">
+            {card && (
+              <DeckCardView
+                card={card}
+                tema={deck.tema}
+                brand={brand}
+                template={templateId}
+                index={active}
+                total={deck.cards.length}
+                clienteNome={clienteNome}
+              />
+            )}
+          </div>
+          <div className="no-print text-[11px] font-[600] text-[#64748B] text-center max-w-[640px]">
+            Slide {active + 1} de {deck.cards.length} · Modelo {TEMPLATE_LIST.find((t) => t.id === templateId)?.nome}
+            {' '}· o PDF e o link público usam exactamente este visual.
           </div>
         </main>
 
@@ -429,7 +487,8 @@ export default function PropostaEditor({ deck: initial, office, honorarios, clie
               </div>
 
               <p className="text-[10px] font-[500] text-[#94A3B8] pt-1">
-                O preço do card “Preço” é sempre o calculado pelos honorários — a AI não o altera.
+                O preço do card “Preço” é sempre o calculado pelos honorários — a IA não o altera.
+                A IA recebe só o contexto seguro do cliente (sem NIF, contactos nem SAF-T).
               </p>
             </>
           )}
@@ -466,6 +525,15 @@ export default function PropostaEditor({ deck: initial, office, honorarios, clie
           </div>
         </div>
       )}
+
+      {/* Impressão: uma página 16:9 por slide, com o template escolhido */}
+      <DeckPrintRoot
+        cards={deck.cards}
+        tema={deck.tema}
+        brand={brand}
+        template={templateId}
+        clienteNome={clienteNome}
+      />
     </div>
   );
 }

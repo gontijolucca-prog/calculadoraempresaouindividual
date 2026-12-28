@@ -2,12 +2,14 @@
  * Página pública da proposta (`/p/<slug>`) — sem login.
  *
  * Lê o snapshot em `publicPropostas/<slug>`; se expirou ou foi revogado mostra
- * apenas o aviso, nunca o conteúdo.
+ * apenas o aviso, nunca o conteúdo. Renderiza o template guardado (ou, em
+ * snapshots antigos sem `template`, o fallback pelo `tema`).
  */
 import React, { useEffect, useState } from 'react';
 import { Loader2, Printer, Clock } from 'lucide-react';
-import { DeckCards, DeckPrintStyles } from './components/deck/DeckRenderer';
+import { DeckCards, DeckPrintRoot, DeckPrintStyles } from './components/deck/DeckRenderer';
 import { loadPublicDeck, type PublicDeck } from './lib/deck/store';
+import { resolveTemplateId } from './lib/deck/templates';
 import { toMillis } from './lib/deck/share';
 
 interface Props {
@@ -34,7 +36,7 @@ export default function PropostaPublica({ slug }: Props) {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F5F7FA] text-[#64748B]">
+      <div className="min-h-screen flex items-center justify-center bg-[#E5E2DC] text-[#64748B]">
         <Loader2 className="w-6 h-6 animate-spin" />
       </div>
     );
@@ -42,7 +44,7 @@ export default function PropostaPublica({ slug }: Props) {
 
   if (!deck) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F5F7FA] px-4">
+      <div className="min-h-screen flex items-center justify-center bg-[#E5E2DC] px-4">
         <div className="bg-white rounded-2xl border border-[#E2E8F0] p-8 max-w-[440px] text-center">
           <Clock className="w-8 h-8 text-[#94A3B8] mx-auto" />
           <h1 className="mt-3 text-[18px] font-[800] text-[#0F172A]">
@@ -63,13 +65,14 @@ export default function PropostaPublica({ slug }: Props) {
     email: deck.escritorio?.email,
     telefone: deck.escritorio?.telefone,
     website: deck.escritorio?.website,
+    localidade: deck.escritorio?.localidade,
   };
-
+  const template = resolveTemplateId(deck.template, deck.tema);
   const expira = toMillis(deck.expiresAt);
   const expiraTxt = expira ? new Date(expira).toLocaleDateString('pt-PT') : null;
 
   return (
-    <div className="min-h-screen bg-[#EEF2F7]">
+    <div className="min-h-screen bg-[#E5E2DC]">
       <DeckPrintStyles />
 
       <header className="no-print sticky top-0 z-10 bg-white/90 backdrop-blur border-b border-[#E2E8F0]">
@@ -88,23 +91,28 @@ export default function PropostaPublica({ slug }: Props) {
       </header>
 
       <main className="max-w-[1120px] mx-auto px-3 md:px-6 py-4 md:py-6">
-        <DeckCards cards={deck.cards} tema={deck.tema} brand={brand} />
+        <DeckCards
+          cards={deck.cards}
+          tema={deck.tema}
+          brand={brand}
+          template={template}
+          clienteNome={deck.clienteNome}
+          className="gap-6"
+        />
       </main>
 
-      <footer className="no-print text-center pb-8 text-[11px] font-[600] text-[#94A3B8]">
+      <footer className="no-print text-center pb-8 text-[11px] font-[600] text-[#64748B]">
         {brand.nome}{expiraTxt ? ` · link válido até ${expiraTxt}` : ''}
       </footer>
 
-      {/* Impressão: um card por página */}
-      <div id="deck-print-root" style={{ display: 'none' }}>
-        {deck.cards.map((c, i) => (
-          <div key={c.id} className="deck-page">
-            <div style={{ width: '100%', height: '100%' }}>
-              <DeckCards cards={[c]} tema={deck.tema} brand={brand} />
-            </div>
-          </div>
-        ))}
-      </div>
+      {/* Impressão: um slide por página (16:9), com o mesmo template */}
+      <DeckPrintRoot
+        cards={deck.cards}
+        tema={deck.tema}
+        brand={brand}
+        template={template}
+        clienteNome={deck.clienteNome}
+      />
     </div>
   );
 }
