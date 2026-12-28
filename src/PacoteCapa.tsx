@@ -40,13 +40,8 @@ export default function PacoteCapa({
         .pc-list b { font-weight:700; }
         .pc-list span { color:${C.medium}; }
         .pc-foot { position:absolute; left:30mm; right:22mm; bottom:20mm; display:flex; justify-content:space-between; font-size:8.4pt; color:${C.medium}; border-top:0.4pt solid ${C.line}; padding-top:4mm; }
-        @media print {
-          html, body { height:auto !important; overflow:visible !important; }
-          body * { visibility:hidden; }
-          #pacote-capa-root, #pacote-capa-root * { visibility:visible; }
-          #pacote-capa-root { position:absolute; top:0; left:0; }
-          @page { size:A4; margin:0; }
-        }
+        /* Sem @media print: a capa é impressa isolada via printSinglePage
+           (iframe próprio, A4 sem margens, uma só folha). */
       `}</style>
       <div className="pc-spine" aria-hidden="true" />
       {office.logoDataUrl && (

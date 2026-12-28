@@ -4,6 +4,7 @@ import type { OfficeSettings } from './lib/officeSettings';
 import { type HonorariosConfig, type PropostaResultado, calcularProposta } from './lib/honorarios';
 import { PDF_COLORS, paletaPdf, type PaletaPdf } from './lib/pdfTheme';
 import { nomeMarcaDocumento } from './lib/marcaDocumento';
+import { printViaPaged, PDF_MARGINS } from './lib/printPaged';
 
 // Paleta do documento — definida no render a partir do accent do escritório.
 let C: PaletaPdf = PDF_COLORS;
@@ -67,6 +68,22 @@ export default function MinutaContrato({
 
   const cor = C.blue;
 
+  // Impressão (botão do formulário mobile): contrato em fluxo contínuo num
+  // iframe isolado via Paged.js — A4, margens do preset jurídico, rodapé em
+  // todas as páginas com «Página X de Y» e cabeçalho compacto desde a página 2.
+  const imprimirContrato = () => {
+    const el = document.getElementById(printRootId);
+    if (!el) return;
+    printViaPaged(el, {
+      title: 'Contrato de Prestação de Serviços',
+      footerLeft: nomeEscritorio,
+      headerLeft: nomeEscritorio,
+      headerRight: `Contrato de Prestação de Serviços${profile.nomeCliente ? ` · ${profile.nomeCliente}` : ''}`,
+      margins: PDF_MARGINS.juridico,
+      color: office.corPrimaria,
+    });
+  };
+
   // Identificação do contabilista responsável (cláusula 1.ª nº 3).
   const ccResponsavel = escritorioSociedade ? (office.contabilistaResponsavel || office.nome) : office.nome;
   const ccCedula = office.cedulaProfissional;
@@ -85,7 +102,9 @@ export default function MinutaContrato({
     <div id={printRootId} className="bg-white" style={{ color: C.dark }}>
       <style>{`
         #${printRootId} { font-family: Georgia, 'Times New Roman', Times, serif; }
-        #${printRootId} .mc-page { width: 210mm; min-height: 297mm; box-sizing: border-box; padding: 22mm 24mm; margin: 0 auto; background: white; box-shadow: 0 4px 24px rgba(0,0,0,0.08); }
+        /* Ecrã: uma folha A4 contínua (sem páginas fixas). Na impressão o
+           Paged.js pagina este fluxo com as margens do @page (preset jurídico). */
+        #${printRootId} .mc-flow { width: 210mm; min-height: 297mm; box-sizing: border-box; padding: 22mm 24mm; margin: 0 auto; background: white; box-shadow: 0 4px 24px rgba(0,0,0,0.08); }
         #${printRootId} .mc-kicker { text-align: center; font-family: Arial, Helvetica, sans-serif; font-size: 8pt; font-weight: 800; letter-spacing: 2.5px; text-transform: uppercase; color: ${cor}; margin: 4px 0 6px 0; }
         #${printRootId} h1 { font-size: 19pt; text-align: center; letter-spacing: 0.3px; margin: 0 auto 8px auto; color: ${C.dark}; font-weight: 700; line-height: 1.2; }
         #${printRootId} .mc-rule { width: 52px; height: 2.5px; background: ${cor}; border-radius: 2px; margin: 0 auto 12px auto; }
@@ -96,31 +115,14 @@ export default function MinutaContrato({
         #${printRootId} ol { padding-left: 22px; }
         #${printRootId} ol li { font-size: 11pt; line-height: 1.55; text-align: justify; margin: 5px 0; }
         #${printRootId} .mc-band { height: 4px; background: ${cor}; margin: -22mm -24mm 12mm -24mm; }
-        @media print {
-          /* height:auto evita a página em branco extra: com o body escondido por
-             visibility, a altura original do ecrã continuava a contar para a paginação. */
-          html, body { height: auto !important; overflow: visible !important; }
-          body * { visibility: hidden; }
-          #${printRootId}, #${printRootId} * { visibility: visible; }
-          #${printRootId} { position: absolute; top: 0; left: 0; width: 100%; }
-          #${printRootId} .mc-page { box-shadow: none; margin: 0; page-break-after: always; zoom: 1 !important; }
-          #${printRootId} .mc-page:last-child { page-break-after: auto; }
-          #${printRootId} [contenteditable] { outline: none !important; }
-          /* Campos por preencher: sem destaque amarelo na impressão (só no ecrã). */
-          #${printRootId} .mc-fill { background: transparent !important; color: inherit !important; padding: 0 !important; font-weight: inherit !important; }
-          /* Quebrar entre cláusulas/parágrafos — nunca a meio; títulos ficam com o
-             texto seguinte e o bloco de assinaturas não se parte. */
-          #${printRootId} p, #${printRootId} ol li, #${printRootId} .mc-keep { break-inside: avoid; page-break-inside: avoid; }
-          #${printRootId} h1, #${printRootId} h2 { break-after: avoid; page-break-after: avoid; }
-          @page { size: A4; margin: 0; }
-        }
-        /* Em ecrãs estreitos a folha A4 não cabe — mostra vista de formulário */
+        /* Em ecrãs estreitos a folha A4 não cabe — mostra vista de formulário.
+           (As regras de impressão vivem no iframe isolado: printViaPaged.) */
         @media screen and (max-width: 820px) {
-          #${printRootId} .mc-page { zoom: 0.46; }
+          #${printRootId} .mc-flow { zoom: 0.46; }
           #${printRootId} .mc-mobile-form { display: block; }
         }
         @media screen and (max-width: 480px) {
-          #${printRootId} .mc-page { display: none; }
+          #${printRootId} .mc-flow { display: none; }
           #${printRootId} .mc-mobile-form { display: block; }
         }
       `}</style>
@@ -141,12 +143,12 @@ export default function MinutaContrato({
           <p style={{ marginBottom: 12 }}><strong>Retribuição:</strong> {eur(proposta.mensalSemIVA)}/mês + IVA</p>
           <p style={{ marginBottom: 12 }}><strong>Duração:</strong> 12 meses, renovável.</p>
           <div style={{ textAlign: 'center', marginTop: 16 }}>
-            <button onClick={() => window.print()} style={{ background: C.blue, color: C.white, border: 'none', borderRadius: 8, padding: '10px 24px', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>Imprimir contrato</button>
+            <button onClick={imprimirContrato} style={{ background: C.blue, color: C.white, border: 'none', borderRadius: 8, padding: '10px 24px', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>Imprimir contrato</button>
           </div>
         </div>
       </div>
 
-      <div className="mc-page" contentEditable suppressContentEditableWarning>
+      <div className="mc-flow" contentEditable suppressContentEditableWarning>
         <div className="mc-band" />
 
         {office.logoDataUrl && (
@@ -243,11 +245,6 @@ export default function MinutaContrato({
           <li>Não pode ser imposta qualquer sanção contratual ao Primeiro Outorgante, nem é havida como incumprimento, a não realização pontual das obrigações contratuais a que se vincula pelo presente Contrato, que resulte de caso de força maior, entendendo-se como tal, quer as circunstâncias previstas nos termos do justo impedimento (artigos 12.º-A e 12.º-B do EOCC), quer as circunstâncias que se subsumam a tremores de terra, inundações, incêndios, epidemias, greves, atos de guerra ou terrorismo, determinações governamentais ou administrativas injuntivas.</li>
           <li>O Primeiro Outorgante não poderá subcontratar outra sociedade de contabilidade ou contabilista certificado para prestar os serviços objeto do presente Contrato, sem que para tal seja previamente autorizado pelo Segundo Outorgante.</li>
         </ol>
-      </div>
-
-      {/* ─── PÁGINA 2 ─── */}
-      <div className="mc-page" contentEditable suppressContentEditableWarning>
-        <div className="mc-band" />
 
         <h2>Cláusula Terceira</h2>
         <p className="mc-sub">(Duração)</p>
@@ -286,11 +283,6 @@ export default function MinutaContrato({
         <p>O dever de confidencialidade abrange a reprodução da informação em qualquer suporte informático, ou outro meio de registo de dados.</p>
         <p>A obrigação de sigilo profissional não está limitada no tempo, mantendo-se mesmo após a cessação do presente Contrato.</p>
         <p>Cessa a obrigação de sigilo profissional quando (i) o Primeiro Outorgante tenha sido de tal dispensado pelo Segundo Outorgante ou este tenha tornado manifestamente públicos os dados/informações em questão, (ii) por decisão judicial ou (iii) mediante autorização prévia concedida pela Ordem dos Contabilistas Certificados, em casos devidamente justificados.</p>
-      </div>
-
-      {/* ─── PÁGINA 3 ─── */}
-      <div className="mc-page" contentEditable suppressContentEditableWarning>
-        <div className="mc-band" />
 
         <h2>Cláusula Sexta</h2>
         <p className="mc-sub">(Dados Pessoais)</p>

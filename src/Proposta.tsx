@@ -2,9 +2,9 @@ import React, { useMemo, useState } from 'react';
 import type { ClientProfile } from './ClientProfile';
 import type { OfficeSettings } from './lib/officeSettings';
 import { calcularProposta, PRAZO_PROPOSTA_DIAS, type HonorariosConfig } from './lib/honorarios';
-import { imprimirUmaFolha } from './lib/printElement';
 import { paletaPdf, PDF_COLORS, type PaletaPdf } from './lib/pdfTheme';
 import { nomeMarcaDocumento } from './lib/marcaDocumento';
+import { printViaPaged, PDF_MARGINS } from './lib/printPaged';
 
 // Paleta do documento — definida no render a partir do accent do escritório.
 let C: PaletaPdf = PDF_COLORS;
@@ -92,6 +92,21 @@ export default function Proposta({ profile, office, honorarios, servicosIds, onS
 
   const cor = C.blue;
   const nomeEscritorio = nomeMarcaDocumento(office);
+  // Impressão (botão do formulário mobile): proposta em iframe isolado via
+  // Paged.js — A4, preset P3, rodapé com a marca + «Página X de Y» em todas as
+  // páginas e cabeçalho compacto desde a página 2.
+  const imprimirProposta = () => {
+    const el = document.getElementById(printRootId);
+    if (!el) return;
+    printViaPaged(el, {
+      title: 'Proposta de Honorários',
+      footerLeft: nomeEscritorio,
+      headerLeft: nomeEscritorio,
+      headerRight: `Proposta de Honorários${profile.nomeCliente ? ` · ${profile.nomeCliente}` : ''}`,
+      margins: PDF_MARGINS.proposta,
+      color: office.corPrimaria,
+    });
+  };
   const valInput: React.CSSProperties = {
     width: 96, textAlign: 'right', fontWeight: 600, fontSize: '11pt',
     border: `1px solid ${C.line}`, borderRadius: 6, padding: '3px 6px',
@@ -107,25 +122,9 @@ export default function Proposta({ profile, office, honorarios, servicosIds, onS
         #${printRootId} table { border-collapse: collapse; width: 100%; }
         #${printRootId} th, #${printRootId} td { padding: 7px 10px; border-bottom: 1px solid ${C.line}; text-align: left; font-size: 10.5pt; }
         #${printRootId} th { font-size: 9pt; text-transform: uppercase; letter-spacing: 1px; color: ${C.dark}; background: ${C.light}; border-bottom: 2px solid ${cor}; }
-        @media print {
-          /* height:auto evita a página em branco extra: com o body escondido por
-             visibility, a altura original do ecrã continuava a contar para a paginação. */
-          html, body { height: auto !important; overflow: visible !important; }
-          body * { visibility: hidden; }
-          #${printRootId}, #${printRootId} * { visibility: visible; }
-          #${printRootId} { position: absolute; top: 0; left: 0; width: 100%; }
-          #${printRootId} .pp-page { box-shadow: none; margin: 0; zoom: 1 !important; min-height: 0; }
-          #${printRootId} [contenteditable] { outline: none !important; }
-          /* Inputs editáveis imprimem como texto limpo (sem caixa nem setas). */
-          #${printRootId} input { border: none !important; padding: 0 !important; background: transparent !important; -webkit-appearance: none; appearance: none; text-align: right; }
-          #${printRootId} input::-webkit-outer-spin-button,
-          #${printRootId} input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-          /* Quebrar a página entre blocos — nunca a meio da tabela, de uma linha,
-             de uma secção ou do bloco de assinaturas. */
-          #${printRootId} table, #${printRootId} tr, #${printRootId} .pp-keep { break-inside: avoid; page-break-inside: avoid; }
-          @page { size: A4; margin: 0; }
-        }
-        /* Em ecrãs estreitos a folha A4 não cabe — mostra vista de formulário */
+        /* Em ecrãs estreitos a folha A4 não cabe — mostra vista de formulário.
+           A impressão vive no iframe isolado (printViaPaged): A4, margens do
+           preset P3, rodapé com a marca + «Página X de Y» e quebras sãs. */
         @media screen and (max-width: 820px) {
           #${printRootId} .pp-page { zoom: 0.46; }
           #${printRootId} .pp-mobile-form { display: block; }
@@ -158,7 +157,7 @@ export default function Proposta({ profile, office, honorarios, servicosIds, onS
             <span style={{ fontSize: 16, fontWeight: 900, color: C.blue }}>{eur(mensalComIVA)}</span>
           </div>
           <div style={{ textAlign: 'center', marginTop: 12 }}>
-            <button onClick={() => imprimirUmaFolha(printRootId, { piso: 0.62 })} style={{ background: C.blue, color: C.white, border: 'none', borderRadius: 8, padding: '10px 24px', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>Imprimir proposta</button>
+            <button onClick={imprimirProposta} style={{ background: C.blue, color: C.white, border: 'none', borderRadius: 8, padding: '10px 24px', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>Imprimir proposta</button>
           </div>
         </div>
       </div>

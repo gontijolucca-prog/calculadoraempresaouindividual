@@ -19,8 +19,7 @@ import MinutaContrato from './MinutaContrato';
 import PacoteCapa from './PacoteCapa';
 import { defaultProfile } from './lib/profileDefaults';
 import type { ClientProfile } from './ClientProfile';
-import { printViaPaged, printHtmlUmaFolha } from './lib/printPaged';
-import { imprimirUmaFolha } from './lib/printElement';
+import { printViaPaged, printHtmlViaPaged, printSinglePage, PDF_MARGINS } from './lib/printPaged';
 import { defaultPreviSaState, type PreviSaState } from './previSaState';
 import { calculate } from './lib/previsaCalc';
 
@@ -420,87 +419,86 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
     }
   };
 
-  // Imprime os documentos da contabilista (HTML "Word") via paged.js: margens em
-  // TODAS as páginas, rodapé repetido e numeração "Página X de Y" — coisas que o
-  // window.print() do Chrome não faz (não suporta margin-boxes do @page).
-  const handlePrintWord = () => {
-    if (!emp || pkg || printingPkg) return;
-    const doc = iframeRef.current?.contentDocument;
-    const html = doc ? serializeEditedDoc(doc) : docHtml;
-    if (!html || !html.trim()) {
-      // Folha ainda a renderizar — cai para o print nativo do iframe.
-      iframeRef.current?.contentWindow?.focus();
-      iframeRef.current?.contentWindow?.print();
-      return;
-    }
-    setPrintingPkg(true);
-    // Uma só folha A4: mede e encolhe em vez de paginar (paged.js faria 2–8).
-    printHtmlUmaFolha(html, {
-      title: docLabel,
-      // O pacote completo junta 7 demonstrações: precisa de encolher mais.
-      piso: docId === 'df' ? 0.42 : 0.45,
-      onSettled: () => setPrintingPkg(false),
-    });
-  };
-
   const docLabel = pkg
     ? (PACKAGE_DOCS.find(d => d.id === docId)?.label ?? '')
     : isPrevisão
       ? 'Previsão — Modelo 22 (PDF)'
       : def.label;
 
-  // Imprime o documento do pacote via paged.js: margens em todas as páginas,
-  // rodapé repetido e numeração "Página X de Y". Cai para window.print() se o
-  // root ainda não estiver montado. Mostra "a preparar" enquanto pagina (~1-2s).
+  // Imprime os documentos da contabilista (HTML "Word") via Paged.js, num
+  // iframe isolado: A4, margens do manual em TODAS as páginas, rodapé com a
+  // marca + «Página X de Y» e cabeçalho compacto a partir da página 2. Nunca
+  // imprime a aplicação (nem cai para window.print() da janela principal).
+  const handlePrintWord = () => {
+    if (!emp || pkg || printingPkg || isPrevisão) return;
+    const doc = iframeRef.current?.contentDocument;
+    const html = doc ? serializeEditedDoc(doc) : docHtml;
+    if (!html || !html.trim()) {
+      toast('O documento ainda está a carregar — tenta de novo dentro de instantes.', 'erro');
+      return;
+    }
+    const marca = nomeMarcaDocumento(office);
+    const cliente = emp.nome || emp.profile?.nomeCliente || '';
+    setPrintingPkg(true);
+    printHtmlViaPaged(html, {
+      title: docLabel,
+      footerLeft: marca,
+      headerLeft: marca,
+      headerRight: cliente ? `${docLabel} · ${cliente}` : docLabel,
+      margins: PDF_MARGINS.relatorio,
+      color: office.corPrimaria,
+      onSettled: () => setPrintingPkg(false),
+    });
+  };
+
+  // Imprime o documento do pacote num iframe isolado (sem zoom da pré-visualização,
+  // sem sidebar nem contentores com overflow):
+  //   - capa: folha A4 única com o desenho próprio (printSinglePage);
+  //   - proposta: Paged.js, preset P3, marca no rodapé + «Página X de Y»;
+  //   - minuta: Paged.js, preset P1 jurídico, fluxo contínuo com as mesmas margens.
+  // Se o root ainda não estiver montado avisa — nunca imprime a app.
   // Guard com tempo: se um print anterior ficou "preso", não bloqueia o próximo
   // documento para sempre (aconteceu com Proposta → Minuta).
   const ultimoPrintRef = useRef(0);
   const handlePrintPkg = () => {
+    if (!isPkg(docId)) return;
     const agora = Date.now();
-    if (!isPkg(docId) || (printingPkg && agora - ultimoPrintRef.current < 2500)) return;
-    ultimoPrintRef.current = agora;
+    if (printingPkg && agora - ultimoPrintRef.current < 2500) return;
     const root = pkgWrapRef.current?.querySelector(`#${PKG_ROOT_ID[docId]}`) as HTMLElement | null;
-    if (!root) { window.print(); return; }
-
-    // Capa do pacote: folha única, sem paginação do paged.js.
-    if (docId === 'capa') {
-      setPrintingPkg(true);
-      window.addEventListener('afterprint', () => setPrintingPkg(false), { once: true });
-      setTimeout(() => window.print(), 60);
-      setTimeout(() => setPrintingPkg(false), 60000);
+    if (!root) {
+      toast('O documento ainda está a carregar — tenta de novo dentro de instantes.', 'erro');
       return;
     }
-
-    // Contrato: imprime integralmente o que está no preview (2–3 páginas).
-    // O componente já tem CSS de impressão que isola a folha e respeita as
-    // quebras entre cláusulas.
-    if (docId === 'minuta') {
-      setPrintingPkg(true);
-      window.addEventListener('afterprint', () => setPrintingPkg(false), { once: true });
-      setTimeout(() => window.print(), 60);
-      setTimeout(() => setPrintingPkg(false), 60000);
-      return;
-    }
-
-    // Proposta: uma folha A4 (zoom medido), sem paginação do paged.js.
-    if (docId === 'proposta') {
-      setPrintingPkg(true);
-      const fechar = () => setPrintingPkg(false);
-      window.addEventListener('afterprint', fechar, { once: true });
-      try {
-        imprimirUmaFolha(PKG_ROOT_ID[docId], { piso: 0.62 });
-      } finally {
-        setTimeout(fechar, 800);
-      }
-      return;
-    }
-
+    ultimoPrintRef.current = agora;
+    const marca = nomeMarcaDocumento(office);
+    const cliente = emp?.nome || emp?.profile?.nomeCliente || profile?.nomeCliente || '';
+    const onSettled = () => setPrintingPkg(false);
     setPrintingPkg(true);
+
+    if (docId === 'capa') {
+      printSinglePage(root, { title: docLabel, onSettled });
+      return;
+    }
+    if (docId === 'minuta') {
+      printViaPaged(root, {
+        title: docLabel,
+        footerLeft: marca,
+        headerLeft: marca,
+        headerRight: cliente ? `${docLabel} · ${cliente}` : docLabel,
+        margins: PDF_MARGINS.juridico,
+        color: office.corPrimaria,
+        onSettled,
+      });
+      return;
+    }
     printViaPaged(root, {
       title: docLabel,
-      footerLeft: nomeMarcaDocumento(office),
-      footerRight: '',
-      onSettled: () => setPrintingPkg(false),
+      footerLeft: marca,
+      headerLeft: marca,
+      headerRight: cliente ? `${docLabel} · ${cliente}` : docLabel,
+      margins: PDF_MARGINS.proposta,
+      color: office.corPrimaria,
+      onSettled,
     });
   };
 

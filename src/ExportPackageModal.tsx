@@ -5,10 +5,11 @@ import type { ClientProfile } from './ClientProfile';
 import type { OfficeSettings } from './lib/officeSettings';
 import type { HonorariosConfig } from './lib/honorarios';
 import { officeSettingsAreComplete } from './lib/officeSettings';
-import PDFPreviewEditor from './PDFPreviewEditor';
+import PDFPreviewEditor, { imprimirSimulacaoFiscal } from './PDFPreviewEditor';
 import Proposta from './Proposta';
 import MinutaContrato from './MinutaContrato';
-import { imprimirUmaFolha } from './lib/printElement';
+import { printViaPaged, PDF_MARGINS } from './lib/printPaged';
+import { nomeMarcaDocumento } from './lib/marcaDocumento';
 
 // Local mirrors — alinhados ao que o PDFPreviewEditor (consumidor real) espera.
 interface TaxSimulatorState {
@@ -77,12 +78,35 @@ export default function ExportPackageModal({
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  // Impressão do separador ativo num iframe isolado (nunca a app/modal):
+  //  - Simulação Fiscal: folhas A4 próprias (printFixedSheets);
+  //  - Proposta: Paged.js, preset P3;  - Contrato: Paged.js, preset jurídico.
+  // Ambos com a marca no rodapé + «Página X de Y» em todas as páginas.
   const printActive = () => {
-    // O contrato sai integral, tal como no preview (2–3 páginas). O próprio
-    // componente isola-se na impressão e respeita as quebras entre cláusulas.
-    if (active === 'minuta') { window.print(); return; }
-    if (active === 'proposta') { imprimirUmaFolha('proposta-print-root', { piso: 0.62 }); return; }
-    window.print();
+    if (active === 'simulacao') { imprimirSimulacaoFiscal(); return; }
+    const root = document.getElementById(active === 'proposta' ? 'proposta-print-root' : 'minuta-print-root');
+    if (!root) return;
+    const marca = nomeMarcaDocumento(office);
+    const cliente = profile.nomeCliente || '';
+    if (active === 'proposta') {
+      printViaPaged(root, {
+        title: 'Proposta de Honorários',
+        footerLeft: marca,
+        headerLeft: marca,
+        headerRight: `Proposta de Honorários${cliente ? ` · ${cliente}` : ''}`,
+        margins: PDF_MARGINS.proposta,
+        color: office.corPrimaria,
+      });
+    } else {
+      printViaPaged(root, {
+        title: 'Contrato de Prestação de Serviços',
+        footerLeft: marca,
+        headerLeft: marca,
+        headerRight: `Contrato de Prestação de Serviços${cliente ? ` · ${cliente}` : ''}`,
+        margins: PDF_MARGINS.juridico,
+        color: office.corPrimaria,
+      });
+    }
   };
 
   // Hidden tabs still need to be rendered (so contenteditable state survives
