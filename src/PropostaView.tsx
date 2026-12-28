@@ -16,7 +16,13 @@ import { type BriefingCliente } from './lib/deck/tailoring';
 import { buildGamaPrompt } from './lib/gamaPrompt';
 import { type DeckDoc } from './lib/deck/types';
 import { publicUrl } from './lib/deck/share';
-import { listMetas, removeDeck, syncMetas, type DeckMeta } from './lib/deck/store';
+import { listMetas, removeDeck, saveDeck, syncMetas, type DeckMeta } from './lib/deck/store';
+import { FINALIDADE_LIST, FINALIDADES, type Finalidade } from './lib/deck/finalidades';
+import { TEMPLATE_LIST, resolveTemplateId, type DeckTemplateId } from './lib/deck/templates';
+import { buildPropostaInicial, newDeckId } from './lib/deck/buildPorFinalidade';
+import { carregarFechoLocal } from './lib/deck/fechoLocal';
+import { auth } from './lib/firebase';
+import { getGabineteOfficeId } from './lib/gabinete';
 
 interface Props {
   office: OfficeSettings;
@@ -28,6 +34,10 @@ interface Props {
 export default function PropostaView({ office, honorarios, onOpen, onGoToOfficeSettings }: Props) {
   const [metas, setMetas] = useState<DeckMeta[]>(() => listMetas());
   const [creating, setCreating] = useState(false);
+  const [passo, setPasso] = useState<1 | 2 | 3>(1);
+  const [finalidade, setFinalidade] = useState<Finalidade | null>(null);
+  const [template, setTemplate] = useState<DeckTemplateId | null>(null);
+  const [gerarIA, setGerarIA] = useState(false);
 
   const [briefing, setBriefing] = useState<BriefingCliente>({});
   const [gammaTxt, setGammaTxt] = useState<string | null>(null);
@@ -70,6 +80,49 @@ export default function PropostaView({ office, honorarios, onOpen, onGoToOfficeS
     setGammaTxt(buildGamaPrompt(office, honorarios, cliente, { briefing }));
   };
 
+  const abrirNova = () => {
+    setCreating(true);
+    setPasso(1);
+    setFinalidade(null);
+    setTemplate(null);
+    setGerarIA(false);
+    setGammaTxt(null);
+    setError(null);
+  };
+
+  /** Caminho interno: finalidade → template → cliente/dados → proposta editável. */
+  const criarProposta = () => {
+    if (!finalidade || !template) return;
+    const cliente = clienteSelecionado();
+    if (FINALIDADES[finalidade].precisaCliente && !cliente) {
+      setError('Esta finalidade precisa de um cliente existente. Escolhe um cliente.');
+      return;
+    }
+    const fecho = cliente ? carregarFechoLocal(cliente.id).fecho : null;
+    try {
+      const deck = buildPropostaInicial({
+        id: newDeckId(),
+        finalidade,
+        template,
+        ownerUid: auth.currentUser?.uid || '',
+        gabineteId: getGabineteOfficeId(),
+        cliente,
+        office,
+        honorarios,
+        briefing,
+        fecho,
+      });
+      saveDeck(deck);
+      setMetas(listMetas());
+      setCreating(false);
+      onOpen(deck, cliente, gerarIA);
+    } catch (e) {
+      setError(e instanceof Error && e.name === 'FechoSemDadosError'
+        ? 'Este cliente ainda não tem dados reais suficientes para o fecho de contas (Previsão, obrigações ou faturação).'
+        : 'Não consegui criar a proposta. Tenta outra vez.');
+    }
+  };
+
   const copiarGamma = async () => {
     if (!gammaTxt) return;
     try { await navigator.clipboard.writeText(gammaTxt); } catch { /* sem clipboard */ }
@@ -103,7 +156,7 @@ export default function PropostaView({ office, honorarios, onOpen, onGoToOfficeS
           </p>
         </div>
         <button
-          onClick={() => { setCreating(true); setGammaTxt(null); }}
+          onClick={abrirNova}
           className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[var(--accent)] text-white text-[13px] font-[700] hover:bg-[#0059c9] transition-colors"
         >
           <Plus className="w-4 h-4" /> Nova proposta
@@ -124,23 +177,79 @@ export default function PropostaView({ office, honorarios, onOpen, onGoToOfficeS
         <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[12.5px] font-[600] text-red-700">{error}</div>
       )}
 
-      {/* Nova proposta — passo 1: escolher caminho (obrigatório) */}
+      {/* Nova proposta — 3 passos obrigatórios: Finalidade → Template → Cliente e dados */}
       {creating && (
         <div className="mt-5 bg-white rounded-2xl border border-[#E2E8F0] p-5">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3">
             <h2 className="text-[15px] font-[800] text-[#0F172A]">
               Nova proposta
             </h2>
+            <div className="flex items-center gap-1.5 text-[11px] font-[700] text-[#64748B]">
+              {(['Finalidade', 'Template', 'Cliente'] as const).map((t, i) => (
+                <span key={t} className={`px-2 py-1 rounded-md ${passo === i + 1 ? 'bg-[#0F172A] text-white' : 'bg-[#F1F5F9]'}`}>{i + 1}. {t}</span>
+              ))}
+            </div>
             <button onClick={() => { setCreating(false); setGammaTxt(null); }} className="p-1 text-[#94A3B8] hover:text-[#0F172A]" aria-label="Fechar"><X className="w-4 h-4" /></button>
           </div>
 
-          {(
+          {error && <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[12.5px] font-[600] text-red-700">{error}</div>}
+
+          {passo === 1 && (
+            <div className="mt-4">
+              <p className="text-[13px] font-[700] text-[#334155]">Qual é o propósito desta proposta?</p>
+              <div className="mt-3 grid gap-3 md:grid-cols-3">
+                {FINALIDADE_LIST.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => { setFinalidade(f.id); setTemplate(f.templateDefault); setError(null); setPasso(2); }}
+                    className={`text-left rounded-xl border p-4 transition-colors ${finalidade === f.id ? 'border-[var(--accent)] bg-[#EFF6FF]' : 'border-[#E2E8F0] hover:border-[#93C5FD]'}`}
+                  >
+                    <span className="block text-[13.5px] font-[800] text-[#0F172A]">{f.label}</span>
+                    <span className="block mt-1 text-[12px] font-[500] text-[#64748B]">{f.descricao}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {passo === 2 && (
+            <div className="mt-4">
+              <p className="text-[13px] font-[700] text-[#334155]">Escolhe o modelo visual <span className="font-[500] text-[#64748B]">(dá para mudar depois no editor)</span></p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {TEMPLATE_LIST.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => { setTemplate(t.id); setError(null); setPasso(3); }}
+                    className={`text-left rounded-xl border overflow-hidden transition-colors ${template === t.id ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/20' : 'border-[#E2E8F0] hover:border-[#93C5FD]'}`}
+                  >
+                    <span className="block h-16 border-b border-black/5" style={{ background: t.previewBg }}>
+                      <span className="block h-full w-1.5" style={{ background: t.fallbackBrand }} />
+                    </span>
+                    <span className="block p-3">
+                      <span className="block text-[10.5px] font-[800] tracking-wide text-[#94A3B8]">{t.numero}</span>
+                      <span className="block text-[13px] font-[800] text-[#0F172A]">{t.nome}</span>
+                      <span className="block mt-1 text-[11.5px] font-[500] text-[#64748B]">{t.conceito}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="mt-3 flex gap-2">
+                <button type="button" onClick={() => setPasso(1)} className="px-3 py-1.5 rounded-lg border border-[#E2E8F0] text-[12px] font-[700] text-[#334155]">Voltar</button>
+              </div>
+            </div>
+          )}
+
+          {passo === 3 && (
             <>
               <div className="mt-3 grid gap-4">
                 <label className="block">
-                  <span className="block text-[11px] font-[800] uppercase tracking-wide text-[#64748B] mb-1.5">Cliente</span>
+                  <span className="block text-[11px] font-[800] uppercase tracking-wide text-[#64748B] mb-1.5">
+                    Cliente {FINALIDADES[finalidade || 'proposta'].precisaCliente ? '(obrigatório para esta finalidade)' : '(opcional)'}
+                  </span>
                   <select value={clienteId} onChange={(e) => setClienteId(e.target.value)} className="w-full px-3 py-2.5 rounded-xl border border-[#E2E8F0] text-[13px] font-[600] text-[#0F172A] bg-white">
-                    <option value="">Versão geral do escritório (sem cliente)</option>
+                    <option value="">{FINALIDADES[finalidade || 'proposta'].precisaCliente ? 'Escolhe um cliente…' : 'Versão geral do escritório (sem cliente)'}</option>
                     {empresas.map((e) => <option key={e.id} value={e.id}>{e.nome}{e.nif ? ` · ${e.nif}` : ''}</option>)}
                   </select>
                 </label>
@@ -169,23 +278,32 @@ export default function PropostaView({ office, honorarios, onOpen, onGoToOfficeS
               </div>
 
               <div className="mt-4 flex flex-wrap items-center gap-2">
-                <button onClick={criarNoGamma} className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0F172A] text-white text-[13px] font-[700] hover:bg-black">
-                  <Presentation className="w-4 h-4" /> Gerar texto
+                <button type="button" onClick={() => setPasso(2)} className="px-3 py-2.5 rounded-xl border border-[#E2E8F0] text-[12px] font-[700] text-[#334155]">Voltar</button>
+                <button type="button" onClick={criarProposta} className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[var(--accent)] text-white text-[13px] font-[700] hover:bg-[#0059c9]">
+                  <Presentation className="w-4 h-4" /> Criar proposta
                 </button>
-                {gammaTxt && (
-                  <button onClick={copiarGamma} className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[var(--accent)] text-white text-[13px] font-[700] hover:bg-[#0059c9]">
-                    <Copy className="w-4 h-4" /> Copiar + abrir Gamma
-                  </button>
-                )}
-                <span className="text-[11px] text-[#94A3B8] font-[500]">Preço sempre da tabela de honorários.</span>
+                <label className="inline-flex items-center gap-1.5 text-[12px] font-[600] text-[#334155]">
+                  <input type="checkbox" checked={gerarIA} onChange={(e) => setGerarIA(e.target.checked)} /> Gerar o texto com IA (opcional)
+                </label>
+                <span className="text-[11px] text-[#94A3B8] font-[500]">Preço sempre da tabela de honorários. Finalidade: {FINALIDADES[finalidade || 'proposta'].label} · Modelo: {TEMPLATE_LIST.find((t) => t.id === (template || resolveTemplateId(null)))?.nome}</span>
               </div>
 
-              {gammaTxt && (
-                <details className="mt-3" open>
-                  <summary className="cursor-pointer text-[11.5px] font-[700] text-[#64748B]">Texto para o Gamma ({gammaTxt.length} caracteres)</summary>
-                  <pre className="mt-1.5 max-h-[240px] overflow-auto whitespace-pre-wrap rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-[11px] leading-snug text-[#334155]">{gammaTxt}</pre>
-                </details>
-              )}
+              <details className="mt-4 border-t border-[#E2E8F0] pt-3">
+                <summary className="cursor-pointer text-[11.5px] font-[700] text-[#64748B]">Outro caminho: gerar texto para colar no Gamma</summary>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <button type="button" onClick={criarNoGamma} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0F172A] text-white text-[12px] font-[700] hover:bg-black">
+                    <Presentation className="w-4 h-4" /> Gerar texto
+                  </button>
+                  {gammaTxt && (
+                    <button type="button" onClick={copiarGamma} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--accent)] text-white text-[12px] font-[700] hover:bg-[#0059c9]">
+                      <Copy className="w-4 h-4" /> Copiar + abrir Gamma
+                    </button>
+                  )}
+                </div>
+                {gammaTxt && (
+                  <pre className="mt-2 max-h-[240px] overflow-auto whitespace-pre-wrap rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-[11px] leading-snug text-[#334155]">{gammaTxt}</pre>
+                )}
+              </details>
             </>
           )}
         </div>
