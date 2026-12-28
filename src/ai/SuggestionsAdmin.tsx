@@ -1,42 +1,33 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { X, RefreshCw, Inbox, Eye, CheckCircle2, Cloud, HardDrive, Bug, Trash2, AlertTriangle, Loader2 } from 'lucide-react';
-
-// Cache local da última lista carregada com sucesso: se o Firestore estiver
-// temporariamente limitado (429), a página mostra a última lista em vez de um
-// ecrã vazio (os tickets não "desaparecem").
-const CACHE_KEY = 'estudo360:ai-sugestoes:cache:v1';
-
-function lerCache(): { items: Suggestion[]; savedAt: number } | null {
-  try {
-    const raw = localStorage.getItem(CACHE_KEY);
-    if (!raw) return null;
-    const j = JSON.parse(raw) as { items?: Suggestion[]; savedAt?: number };
-    if (!Array.isArray(j.items)) return null;
-    return { items: j.items, savedAt: Number(j.savedAt) || 0 };
-  } catch {
-    return null;
-  }
-}
-
-function guardarCache(items: Suggestion[]) {
-  try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ items: items.slice(0, 100), savedAt: Date.now() }));
-  } catch {
-    /* quota do browser ou modo privado — ignora */
-  }
-}
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { X, RefreshCw, Inbox, Eye, CheckCircle2, Cloud, HardDrive, Bug, Trash2, AlertTriangle, Loader2, LogOut } from 'lucide-react';
+import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '../lib/firebase';
 import type { Suggestion } from './suggestions';
+import AdminPasswordGate from './AdminPasswordGate';
+import {
+  apagarPassword,
+  cabecalhoAdmin,
+  classificarResposta,
+  esquecerAcessoLocal,
+  guardarPassword,
+  lerPasswordGuardada,
+  type TipoGate,
+} from './adminAuth';
+import { guardarCache, lerCache, limparCache, sufixoHoraCache } from './adminCache';
+
+// Cache local da última lista carregada com sucesso: se o serviço estiver
+// temporariamente limitado (429) ou sem rede, a página mostra a última lista em
+// vez de um ecrã vazio (os tickets não "desaparecem"). Só é usada depois de
+// haver credencial válida; em 401/403 ou ao sair é apagada e nunca mostrada.
 
 // Vista de administração ESCONDIDA das sugestões do AI Contabilista.
 // Acede-se via #ai-sugestoes no URL (ex.: estudo360.pt/#ai-sugestoes). Não está
 // na navegação — é para a equipa de dev / um contabilista verem o que o bot recolheu.
 //
-// Link público (qualquer pessoa com o link, ex. no telemóvel):
-//   estudo360.pt/#ai-sugestoes?k=<chave>
-// Com a chave (?k=) a página fala com /api/ai-tickets e /api/erros pela
-// TICKETS_LINK_TOKEN do servidor — sem exigir conta de administração.
-// Sem chave, usa o Firebase ID token de uma conta de administração (se houver sessão).
+// Formas de entrar:
+//  - link público com chave:  estudo360.pt/#ai-sugestoes?k=<chave>
+//  - password de acesso (pedida uma vez, guardada no dispositivo)
+//  - sessão Firebase de uma conta de administração
 
 const HASH_PREFIX = '#ai-sugestoes';
 
@@ -80,31 +71,22 @@ function ticketParaSuggestion(t: TicketApi): Suggestion {
   };
 }
 
-async function cabecalhoAdmin(chave: string | null): Promise<Record<string, string>> {
-  if (chave) return { 'x-admin-secret': chave };
-  try {
-    const token = await auth.currentUser?.getIdToken();
-    if (token) return { Authorization: `Bearer ${token}` };
-  } catch { /* sessão inválida/expirada */ }
-  return {};
-}
-
-async function apiTickets(chave: string | null, method: string, path = '', body?: Record<string, unknown>): Promise<Response> {
+async function apiTickets(headers: Record<string, string>, method: string, path = '', body?: Record<string, unknown>): Promise<Response> {
   return fetch(`/api/ai-tickets${path}`, {
     method,
     headers: {
-      ...(await cabecalhoAdmin(chave)),
+      ...headers,
       ...(body ? { 'Content-Type': 'application/json' } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
   });
 }
 
-async function apiErros(chave: string | null, method: string, body?: Record<string, unknown>): Promise<Response> {
+async function apiErros(headers: Record<string, string>, method: string, body?: Record<string, unknown>): Promise<Response> {
   return fetch('/api/erros', {
     method,
     headers: {
-      ...(await cabecalhoAdmin(chave)),
+      ...headers,
       ...(body ? { 'Content-Type': 'application/json' } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
@@ -119,6 +101,9 @@ function fmtDate(ts: number): string {
 
 interface ErroRegisto { id: string; msg: string; url: string; build: string; createdAt: number; stack: string; resolvido?: boolean; }
 
+type Falha = 'nenhuma' | 'sem-acesso' | 'limite' | 'rede' | 'servidor';
+type Gate = 'a-verificar' | 'password' | 'ok';
+
 const STATUS_META: Record<Suggestion['status'], { label: string; cls: string }> = {
   novo: { label: 'Novo', cls: 'bg-[var(--accent)]/10 text-[var(--accent)]' },
   visto: { label: 'Visto', cls: 'bg-amber-100 text-amber-700' },
@@ -128,6 +113,15 @@ const STATUS_META: Record<Suggestion['status'], { label: string; cls: string }> 
 export default function SuggestionsAdmin() {
   const [active, setActive] = useState(() => lerLink().ativo);
   const [chave, setChave] = useState<string | null>(() => lerLink().chave);
+  const [linkInvalido, setLinkInvalido] = useState(false);
+  const [passwordGuardada, setPasswordGuardada] = useState<string | null>(() => lerPasswordGuardada());
+  const [passwordInput, setPasswordInput] = useState('');
+  const [aEntrar, setAEntrar] = useState(false);
+  const [authPronto, setAuthPronto] = useState(false);
+  const [utilizador, setUtilizador] = useState<{ uid: string; email: string | null } | null>(null);
+  const [gate, setGate] = useState<Gate>('a-verificar');
+  const [gateTipo, setGateTipo] = useState<TipoGate | null>(null);
+  const [falha, setFalha] = useState<Falha>('nenhuma');
   const [items, setItems] = useState<Suggestion[]>([]);
   const [cloudOk, setCloudOk] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -137,46 +131,155 @@ export default function SuggestionsAdmin() {
   const [aApagar, setAApagar] = useState(false);
   const [erroApagar, setErroApagar] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [erroAcao, setErroAcao] = useState<string | null>(null);
+
+  const headersRef = useRef<Record<string, string>>({});
+  const pedidoRef = useRef(0);
+
+  // Espera que o Firebase restaure a sessão e reage a login/logout.
+  useEffect(() => {
+    let ativo = true;
+    let dessub: (() => void) | undefined;
+    try {
+      dessub = onAuthStateChanged(auth, (u) => {
+        if (!ativo) return;
+        setUtilizador(u ? { uid: u.uid, email: u.email ?? null } : null);
+        setAuthPronto(true);
+      });
+    } catch {
+      setAuthPronto(true);
+    }
+    // Rede de segurança: se o SDK não responder, não prender a página.
+    const timer = setTimeout(() => { if (ativo) setAuthPronto(true); }, 4000);
+    try {
+      auth.authStateReady?.()
+        .then(() => { if (ativo) setAuthPronto(true); })
+        .catch(() => { if (ativo) setAuthPronto(true); });
+    } catch {
+      if (ativo) setAuthPronto(true);
+    }
+    return () => {
+      ativo = false;
+      clearTimeout(timer);
+      try { dessub?.(); } catch { /* ignora */ }
+    };
+  }, []);
 
   const refresh = useCallback(async () => {
-    const { chave: chaveLink } = lerLink();
+    const link = lerLink();
+    const chaveLink = link.chave;
     setChave(chaveLink);
+    const pedido = ++pedidoRef.current;
     setLoading(true);
-    // A lista vem sempre da API: com a chave do link (x-admin-secret) ou, sem
-    // chave, com o Firebase ID token de uma conta de administração.
+
+    // Credencial: ?k= do link > password guardada > Firebase ID token (só
+    // depois de a sessão estar restaurada). Sem nenhuma -> ecrã de password.
+    // Se a chave do link já foi recusada, passa a tentar-se a password.
+    const chaveEfetiva = chaveLink && !linkInvalido ? chaveLink : null;
+    const cred = await cabecalhoAdmin(chaveEfetiva, { auth, passwordGuardada });
+    if (pedido !== pedidoRef.current) return;
+    if (cred.origem === 'nenhuma') {
+      // Sem credencial: nunca mostrar tickets guardados em cache.
+      headersRef.current = {};
+      limparCache();
+      setGate('password');
+      setGateTipo((prev) => (prev ? prev : chaveLink ? 'link-invalido' : 'inicial'));
+      setItems([]);
+      setErros(null);
+      setAviso(null);
+      setErroAcao(null);
+      setCloudOk(false);
+      setFalha('sem-acesso');
+      setLoading(false);
+      setAEntrar(false);
+      return;
+    }
+    headersRef.current = cred.headers;
+
     try {
       const [rt, re] = await Promise.allSettled([
-        apiTickets(chaveLink, 'GET'),
-        apiErros(chaveLink, 'GET'),
+        apiTickets(cred.headers, 'GET'),
+        apiErros(cred.headers, 'GET'),
       ]);
-      if (rt.status === 'fulfilled' && rt.value.ok) {
-        const j = await rt.value.json().catch(() => ({}));
-        const tickets = Array.isArray(j?.tickets) ? j.tickets : [];
-        const mapped = tickets.map(ticketParaSuggestion);
-        setItems(mapped);
-        setCloudOk(true);
-        setAviso(null);
-        guardarCache(mapped);
+      if (pedido !== pedidoRef.current) return;
+
+      if (rt.status === 'fulfilled') {
+        const resp = rt.value;
+        if (resp.ok) {
+          const j = await resp.json().catch(() => ({}));
+          const tickets = Array.isArray(j?.tickets) ? j.tickets : [];
+          const mapped = tickets.map(ticketParaSuggestion);
+          if (pedido !== pedidoRef.current) return;
+          setItems(mapped);
+          setCloudOk(true);
+          setFalha('nenhuma');
+          setAviso(null);
+          setGate('ok');
+          setGateTipo(null);
+          setErroAcao(null);
+          guardarCache(mapped);
+        } else {
+          const cls = classificarResposta(resp.status);
+          if (cls === 'sem-acesso') {
+            // 401/403: password errada, conta sem permissão ou chave inválida.
+            // Limpa a cache para não revelar tickets a quem não está autorizado.
+            limparCache();
+            setErroAcao(null);
+            if (cred.origem === 'password') {
+              apagarPassword();
+              setPasswordGuardada(null);
+              setGateTipo('password-errada');
+            } else if (cred.origem === 'firebase') {
+              setGateTipo('sem-permissao');
+            } else {
+              setLinkInvalido(true);
+              setGateTipo('link-invalido');
+            }
+            setGate('password');
+            setItems([]);
+            setErros(null);
+            setAviso(null);
+            setCloudOk(false);
+            setFalha('sem-acesso');
+            return;
+          }
+          setGate('ok');
+          setCloudOk(false);
+          setFalha(cls === 'limite' ? 'limite' : 'servidor');
+          const cache = lerCache();
+          if (cache && cache.items.length > 0) {
+            const hora = sufixoHoraCache(cache.savedAt);
+            setItems(cache.items);
+            setAviso(cls === 'limite'
+              ? `Leitura temporariamente limitada. A mostrar a última lista guardada neste dispositivo${hora} — os tickets não desapareceram.`
+              : `Não foi possível atualizar agora. A mostrar a última lista guardada neste dispositivo${hora}.`);
+          } else {
+            setItems([]);
+            setAviso(cls === 'limite'
+              ? 'Leitura temporariamente limitada do serviço de tickets. Tente novamente dentro de alguns minutos.'
+              : 'O serviço não conseguiu responder agora. Tente novamente dentro de momentos.');
+          }
+        }
       } else {
-        const status = rt.status === 'fulfilled' ? rt.value.status : 0;
-        const corpo = rt.status === 'fulfilled' ? await rt.value.text().catch(() => '') : '';
-        const limite = status === 429 || /limite_temporario|RESOURCE_EXHAUSTED|429/i.test(corpo);
-        const cache = lerCache();
+        // Falha de rede (fetch rejeitado): sem ligação, não é falta de acesso.
+        if (pedido !== pedidoRef.current) return;
+        setGate('ok');
         setCloudOk(false);
+        setFalha('rede');
+        const cache = lerCache();
         if (cache && cache.items.length > 0) {
           setItems(cache.items);
-          setAviso(limite
-            ? 'Leitura temporariamente limitada. A mostrar a última lista guardada neste dispositivo — os tickets não desapareceram.'
-            : 'Não foi possível atualizar agora. A mostrar a última lista guardada neste dispositivo.');
+          setAviso(`Sem ligação ao serviço. A mostrar a última lista guardada neste dispositivo${sufixoHoraCache(cache.savedAt)}.`);
         } else {
           setItems([]);
-          setAviso(limite
-            ? 'Leitura temporariamente limitada do serviço de tickets. Tente novamente dentro de alguns minutos.'
-            : null);
+          setAviso('Sem ligação ao serviço neste momento. Verifique a ligação à internet e tente novamente.');
         }
       }
+
+      if (pedido !== pedidoRef.current) return;
       if (re.status === 'fulfilled' && re.value.ok) {
         const j = await re.value.json().catch(() => ({}));
+        if (pedido !== pedidoRef.current) return;
         const lista = Array.isArray(j?.erros) ? j.erros : [];
         setErros(lista.slice(0, 20).map((x: Record<string, unknown>) => ({
           id: String(x.id ?? ''),
@@ -191,21 +294,30 @@ export default function SuggestionsAdmin() {
         setErros(null);
       }
     } finally {
-      setLoading(false);
+      if (pedido === pedidoRef.current) {
+        setLoading(false);
+        setAEntrar(false);
+      }
     }
-  }, []);
+  }, [passwordGuardada, linkInvalido]);
 
   useEffect(() => {
     const onHash = () => {
       const link = lerLink();
       setActive(link.ativo);
       setChave(link.chave);
-      if (link.ativo) refresh();
+      setLinkInvalido(false);
     };
     window.addEventListener('hashchange', onHash);
-    if (lerLink().ativo) refresh();
+    onHash();
     return () => window.removeEventListener('hashchange', onHash);
-  }, [refresh]);
+  }, []);
+
+  // Carrega quando a vista abre, quando o hash/sessão/password mudam.
+  useEffect(() => {
+    if (!active || !authPronto) return;
+    void refresh();
+  }, [active, authPronto, utilizador?.uid, chave, refresh]);
 
   useEffect(() => {
     if (!paraApagar) return;
@@ -215,6 +327,34 @@ export default function SuggestionsAdmin() {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [paraApagar, aApagar]);
+
+  const submeterPassword = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!passwordInput || aEntrar) return;
+    guardarPassword(passwordInput);
+    setGateTipo(null);
+    setGate('a-verificar');
+    setAEntrar(true);
+    setPasswordGuardada(passwordInput);
+    setPasswordInput('');
+  };
+
+  const sair = () => {
+    esquecerAcessoLocal();
+    pedidoRef.current += 1;
+    headersRef.current = {};
+    setPasswordGuardada(null);
+    setPasswordInput('');
+    setItems([]);
+    setErros(null);
+    setAviso(null);
+    setErroAcao(null);
+    setFalha('nenhuma');
+    setLoading(false);
+    setAEntrar(false);
+    setGate('password');
+    setGateTipo('inicial');
+  };
 
   if (!active) return null;
 
@@ -231,10 +371,15 @@ export default function SuggestionsAdmin() {
     setItems((prev) => prev.map((x) => (x.id === s.id ? { ...x, status: next } : x)));
     let ok = false;
     try {
-      const r = await apiTickets(lerLink().chave, 'PATCH', '', { id: s.id, status: next });
+      const r = await apiTickets(headersRef.current, 'PATCH', '', { id: s.id, status: next });
       ok = r.ok;
     } catch { ok = false; }
-    if (!ok) setItems((prev) => prev.map((x) => (x.id === s.id ? { ...x, status: s.status } : x)));
+    if (ok) {
+      setErroAcao(null);
+    } else {
+      setErroAcao('Não foi possível guardar o novo estado do ticket. Verifique a ligação e tente novamente.');
+      setItems((prev) => prev.map((x) => (x.id === s.id ? { ...x, status: s.status } : x)));
+    }
   };
 
   const confirmarApagar = async () => {
@@ -244,14 +389,15 @@ export default function SuggestionsAdmin() {
     setErroApagar(null);
     let ok = false;
     try {
-      const r = await apiTickets(lerLink().chave, 'DELETE', `?id=${encodeURIComponent(alvo.id)}`);
+      const r = await apiTickets(headersRef.current, 'DELETE', `?id=${encodeURIComponent(alvo.id)}`);
       ok = r.ok;
     } catch { ok = false; }
     if (ok) {
       setItems((prev) => prev.filter((x) => x.id !== alvo.id));
+      setErroAcao(null);
       setParaApagar(null);
     } else {
-      setErroApagar('Não foi possível apagar o ticket. Verifique o link ou a sessão de administração e tente novamente.');
+      setErroApagar('Não foi possível apagar o ticket. Verifique a ligação e a sessão de administração e tente novamente.');
     }
     setAApagar(false);
   };
@@ -262,9 +408,15 @@ export default function SuggestionsAdmin() {
     setErros((prev) => (prev ? prev.map((x) => (x.id === e.id ? { ...x, resolvido: next } : x)) : prev));
     const reverter = () => setErros((prev) => (prev ? prev.map((x) => (x.id === e.id ? { ...x, resolvido: !next } : x)) : prev));
     try {
-      const r = await apiErros(lerLink().chave, 'PATCH', { id: e.id, resolvido: next });
-      if (!r.ok) reverter();
+      const r = await apiErros(headersRef.current, 'PATCH', { id: e.id, resolvido: next });
+      if (r.ok) {
+        setErroAcao(null);
+      } else {
+        setErroAcao('Não foi possível guardar o estado do erro. Verifique a ligação e tente novamente.');
+        reverter();
+      }
     } catch {
+      setErroAcao('Não foi possível guardar o estado do erro. Verifique a ligação e tente novamente.');
       reverter();
     }
   };
@@ -276,6 +428,14 @@ export default function SuggestionsAdmin() {
   const nSugestoes = items.length - nProblemas;
   const visiveis = filtro === 'todos' ? items : items.filter((i) => (i.tipo ?? 'sugestao') === filtro);
 
+  const subtitulo = gate !== 'ok'
+    ? (gate === 'a-verificar' ? 'A verificar sessão…' : 'Área reservada')
+    : (!cloudOk && items.length === 0
+      ? (falha === 'rede' ? 'Sem ligação ao serviço neste momento'
+        : falha === 'limite' ? 'Leitura temporariamente limitada'
+          : 'Serviço indisponível neste momento')
+      : `${items.length} no total · ${novos} por ver · ${nProblemas} problema(s) · ${nSugestoes} sugestão(ões)`);
+
   return (
     <div className="no-print fixed inset-0 z-[200] bg-[#F5F7FA] flex flex-col">
       {/* Header */}
@@ -284,25 +444,52 @@ export default function SuggestionsAdmin() {
         <Inbox className="w-6 h-6" strokeWidth={2.2} />
         <div className="flex-1 min-w-0">
           <div className="text-[17px] font-[800] leading-tight">Feedback da app</div>
-          <div className="text-[12px] font-[600] text-white/70">
-            {!cloudOk && items.length === 0
-              ? 'Sem ligação ao serviço neste momento'
-              : `${items.length} no total · ${novos} por ver · ${nProblemas} problema(s) · ${nSugestoes} sugestão(ões)`}
-          </div>
+          <div className="text-[12px] font-[600] text-white/70">{subtitulo}</div>
         </div>
-        <button type="button" onClick={refresh} aria-label="Atualizar"
-          className="w-9 h-9 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 transition-colors">
-          <RefreshCw className={`w-4.5 h-4.5 ${loading ? 'animate-spin' : ''}`} strokeWidth={2.3} style={{ width: 18, height: 18 }} />
-        </button>
+        {passwordGuardada && (
+          <button type="button" onClick={sair} aria-label="Sair e apagar a password guardada" title="Sair (apagar a password deste dispositivo)"
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full text-[12px] font-[700] text-white/85 hover:text-white hover:bg-white/10 transition-colors">
+            <LogOut className="w-4 h-4" strokeWidth={2.3} />
+            Sair
+          </button>
+        )}
+        {gate === 'ok' && (
+          <button type="button" onClick={refresh} aria-label="Atualizar"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 transition-colors">
+            <RefreshCw className={`w-4.5 h-4.5 ${loading ? 'animate-spin' : ''}`} strokeWidth={2.3} style={{ width: 18, height: 18 }} />
+          </button>
+        )}
         <button type="button" onClick={close} aria-label="Fechar"
           className="w-9 h-9 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 transition-colors">
           <X className="w-5 h-5" strokeWidth={2.4} />
         </button>
       </div>
 
-      {/* Lista */}
+      {gate === 'a-verificar' ? (
+        <div className="flex-1 flex items-center justify-center text-[#64748B]">
+          <Loader2 className="w-6 h-6 animate-spin" />
+          <span className="ml-2 text-[13px] font-[600]">A verificar sessão…</span>
+        </div>
+      ) : gate === 'password' ? (
+        <AdminPasswordGate
+          password={passwordInput}
+          onChange={setPasswordInput}
+          onSubmit={submeterPassword}
+          aEntrar={aEntrar}
+          tipo={gateTipo}
+          email={utilizador?.email ?? null}
+        />
+      ) : (
+      /* Lista */
       <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5">
         <div className="max-w-3xl mx-auto space-y-3">
+          {erroAcao && (
+            <div role="alert" className="flex items-start gap-2 rounded-[12px] border border-red-200 bg-red-50 px-3.5 py-2.5 text-[12.5px] font-[600] text-red-700">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span className="flex-1">{erroAcao}</span>
+              <button type="button" onClick={() => setErroAcao(null)} aria-label="Fechar aviso" className="text-red-500 hover:text-red-700">×</button>
+            </div>
+          )}
           {aviso && items.length > 0 && (
             <div className="flex items-start gap-2 rounded-[12px] border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12.5px] font-[600] text-amber-800">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -330,21 +517,13 @@ export default function SuggestionsAdmin() {
                     Quando alguém pedir uma melhoria ao bot, aparece aqui.
                   </p>
                 </>
-              ) : aviso ? (
-                <>
-                  <Inbox className="w-12 h-12 text-amber-400 mx-auto mb-3" strokeWidth={1.5} />
-                  <p className="text-[15px] font-[700] text-[#475569]">Não foi possível carregar agora.</p>
-                  <p className="text-[13px] font-[500] text-[#94A3B8] mt-1 max-w-md mx-auto leading-relaxed">{aviso}</p>
-                </>
               ) : (
                 <>
-                  <Inbox className="w-12 h-12 text-amber-400 mx-auto mb-3" strokeWidth={1.5} />
-                  <p className="text-[15px] font-[700] text-[#475569]">Sem acesso à lista de sugestões.</p>
-                  <p className="text-[13px] font-[500] text-[#94A3B8] mt-1 max-w-md mx-auto leading-relaxed">
-                    {chave
-                      ? 'A chave do link não foi aceite. Abra o link completo (com ?k=…) ou entre com uma conta de administração.'
-                      : 'O feedback é gravado, mas as regras de segurança só deixam lê-lo às contas de administração do serviço. Esta conta não tem essa permissão. Também pode abrir a página com o link público (?k=…) em qualquer dispositivo.'}
+                  <Inbox className={`w-12 h-12 mx-auto mb-3 ${falha === 'rede' ? 'text-[#CBD5E1]' : 'text-amber-400'}`} strokeWidth={1.5} />
+                  <p className="text-[15px] font-[700] text-[#475569]">
+                    {falha === 'rede' ? 'Sem ligação ao serviço neste momento.' : falha === 'limite' ? 'Leitura temporariamente limitada.' : 'Não foi possível carregar agora.'}
                   </p>
+                  <p className="text-[13px] font-[500] text-[#94A3B8] mt-1 max-w-md mx-auto leading-relaxed">{aviso}</p>
                 </>
               )}
             </div>
@@ -426,9 +605,15 @@ export default function SuggestionsAdmin() {
             </h3>
             {erros === null ? (
               <p className="text-[12px] font-[500] text-[#94A3B8] mt-1">
-                {chave
-                  ? (aviso ? 'Não foi possível ler os erros agora (limite temporário do serviço).' : 'Sem acesso à lista de erros.')
-                  : 'Sem acesso à lista de erros nesta conta (só administração lê).'}
+                {falha === 'limite'
+                  ? 'Não foi possível ler os erros agora (limite temporário do serviço).'
+                  : falha === 'rede'
+                    ? 'Sem ligação para ler os erros agora.'
+                    : falha === 'servidor'
+                      ? 'Não foi possível ler os erros agora.'
+                      : chave
+                        ? 'Sem acesso à lista de erros.'
+                        : 'Sem acesso à lista de erros nesta conta (só administração lê).'}
               </p>
             ) : erros.length === 0 ? (
               <p className="text-[12px] font-[500] text-[#64748B] mt-1">Sem erros registados — ótimo sinal.</p>
@@ -462,6 +647,7 @@ export default function SuggestionsAdmin() {
           </div>
         </div>
       </div>
+      )}
 
       {paraApagar && (
         <div className="fixed inset-0 z-[300] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="apagar-ticket-titulo">
