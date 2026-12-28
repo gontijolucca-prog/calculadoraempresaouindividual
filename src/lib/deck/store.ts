@@ -10,8 +10,16 @@ import { auth, db } from '../firebase';
 import { getGabineteOfficeId, queueRemove, queueSet } from '../gabinete';
 import { loadFromStorage, saveToStorage } from '../storage';
 import type { OfficeSettings } from '../officeSettings';
-import type { DeckDoc, DeckTheme } from './types';
+import type { DeckDoc } from './types';
+import type { DeckTemplateId } from './templates';
+import { isTemplateId } from './templates';
+import type { Finalidade } from './finalidades';
+import { isFinalidade } from './finalidades';
 import { expiryFromNow, isExpired, newSlug } from './share';
+import { buildPublicPayload, type PublicDeck, type EscritorioPublico } from './publicPayload';
+
+export type { PublicDeck, EscritorioPublico };
+export { buildPublicPayload };
 
 export interface DeckMeta {
   id: string;
@@ -20,29 +28,8 @@ export interface DeckMeta {
   updatedAt: number;
   slug?: string;
   expiresAt?: number;
-}
-
-export interface EscritorioPublico {
-  nome: string;
-  corPrimaria: string;
-  logoDataUrl?: string;
-  email?: string;
-  telefone?: string;
-  website?: string;
-  morada?: string;
-  codigoPostal?: string;
-  localidade?: string;
-}
-
-export interface PublicDeck {
-  slug: string;
-  titulo: string;
-  cards: DeckDoc['cards'];
-  tema: DeckTheme;
-  clienteNome?: string;
-  escritorio: EscritorioPublico;
-  expiresAt: unknown;
-  updatedAt: number;
+  template?: DeckTemplateId;
+  finalidade?: Finalidade;
 }
 
 const INDEX_KEY = 'deck:index';
@@ -76,6 +63,8 @@ function upsertMeta(deck: DeckDoc): void {
     updatedAt: deck.updatedAt,
     ...(deck.slug ? { slug: deck.slug } : {}),
     ...(deck.expiresAt ? { expiresAt: deck.expiresAt } : {}),
+    ...(isTemplateId(deck.template) ? { template: deck.template } : {}),
+    ...(isFinalidade(deck.finalidade) ? { finalidade: deck.finalidade } : {}),
   };
   const rest = listMetas().filter((m) => m.id !== deck.id);
   writeMetas([meta, ...rest]);
@@ -137,6 +126,8 @@ export async function syncMetas(): Promise<DeckMeta[]> {
         updatedAt: Number(deck.updatedAt) || Date.now(),
         ...(deck.slug ? { slug: deck.slug } : {}),
         ...(deck.expiresAt ? { expiresAt: Number(deck.expiresAt) } : {}),
+        ...(isTemplateId(deck.template) ? { template: deck.template } : {}),
+        ...(isFinalidade(deck.finalidade) ? { finalidade: deck.finalidade } : {}),
       };
       const prev = byId.get(d.id);
       if (!prev || prev.updatedAt < meta.updatedAt) byId.set(d.id, meta);
@@ -149,28 +140,25 @@ export async function syncMetas(): Promise<DeckMeta[]> {
   }
 }
 
-function publicPayload(deck: DeckDoc, office: OfficeSettings, expiresAt: number): PublicDeck & { ownerUid: string } {
-  return {
+/**
+ * Snapshot público. `template`/`finalidade` são campos novos: as regras antigas
+ * do Firestore têm lista fechada de chaves e rejeitam-nos. `publishDeck` tenta
+ * primeiro o payload completo e, se as regras ainda não tiverem sido
+ * actualizadas, repete sem esses campos (o link público continua a funcionar
+ * com o fallback pelo `tema`). Ver docs/PROPOSTA-V2.md para o diff de regras.
+ */
+export function publicPayload(
+  deck: DeckDoc,
+  office: OfficeSettings,
+  expiresAt: number,
+  opts: { legado?: boolean } = {},
+): PublicDeck & { ownerUid: string } {
+  return buildPublicPayload(deck, office, {
     slug: deck.slug || '',
-    titulo: deck.titulo,
-    cards: deck.cards,
-    tema: deck.tema,
-    ...(deck.clienteNome ? { clienteNome: deck.clienteNome } : {}),
-    escritorio: {
-      nome: office.nome || '',
-      corPrimaria: office.corPrimaria || '#0677FF',
-      ...(office.logoDataUrl ? { logoDataUrl: office.logoDataUrl } : {}),
-      ...(office.email ? { email: office.email } : {}),
-      ...(office.telefone ? { telefone: office.telefone } : {}),
-      ...(office.website ? { website: office.website } : {}),
-      ...(office.morada ? { morada: office.morada } : {}),
-      ...(office.codigoPostal ? { codigoPostal: office.codigoPostal } : {}),
-      ...(office.localidade ? { localidade: office.localidade } : {}),
-    },
     expiresAt: Timestamp.fromMillis(expiresAt),
-    updatedAt: Date.now(),
     ownerUid: currentUid(),
-  };
+    legado: opts.legado,
+  });
 }
 
 export interface PublishResult {
@@ -185,7 +173,16 @@ export async function publishDeck(deck: DeckDoc, office: OfficeSettings): Promis
   const slug = deck.slug || newSlug();
   const expiresAt = expiryFromNow();
   const payload = publicPayload({ ...deck, slug }, office, expiresAt);
-  await setDoc(doc(db, PUBLIC_COL, slug), payload);
+  try {
+    await setDoc(doc(db, PUBLIC_COL, slug), payload);
+  } catch (e) {
+    // Regras antigas (lista fechada de chaves) ainda sem template/finalidade:
+    // publica na mesma o snapshot compatível em vez de falhar.
+    const code = (e as { code?: string } | null)?.code || '';
+    const semCamposNovos = code === 'permission-denied' || /permission|insufficient/i.test(String((e as Error)?.message || ''));
+    if (!semCamposNovos) throw e;
+    await setDoc(doc(db, PUBLIC_COL, slug), publicPayload({ ...deck, slug }, office, expiresAt, { legado: true }));
+  }
   return { slug, expiresAt };
 }
 
