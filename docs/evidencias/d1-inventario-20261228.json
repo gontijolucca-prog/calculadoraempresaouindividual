@@ -1,0 +1,132 @@
+{
+  "formato": "inventario-d1-v1",
+  "backup": {
+    "exportadoEm": "2026-12-24T10:10:55.147Z",
+    "projecto": "estudo360-app",
+    "totalDeclarado": 18355,
+    "totalDocumentos": 18355,
+    "validos": 18355,
+    "invalidos": 0
+  },
+  "raiz": {
+    "ai_suggestions": 2,
+    "audit_events": 7025,
+    "auth_events": 83,
+    "config": 1,
+    "convites": 2,
+    "employeeCredentials": 4,
+    "employeeLoginIndexes": 4,
+    "employeeProfiles": 4,
+    "empresas": 87,
+    "erros": 10,
+    "gabinete": 11084,
+    "gabinetes": 6,
+    "migrations": 5,
+    "notasPainel": 1,
+    "updates": 37
+  },
+  "gabinetesMeta": {
+    "total": 6,
+    "membros": 10,
+    "cargosPersonalizados": 2,
+    "settings": 0,
+    "settingsPorChave": {}
+  },
+  "gabinete": {
+    "documentos": 10733,
+    "porCol": {
+      "actas": 17,
+      "alertasGeral": 19,
+      "clientes": 64,
+      "cofre": 145,
+      "colaboradores": 4,
+      "contactosGeral": 20,
+      "conversas": 17,
+      "documentos": 33,
+      "meta": 15,
+      "modelos": 17,
+      "obrigacoes": 9319,
+      "ocorrencias": 46,
+      "propostas": 4,
+      "tarefas": 996,
+      "tempos": 17
+    },
+    "contabilidade": {
+      "config": 1,
+      "lancamentos": 2,
+      "auditoria": 9,
+      "fechos": 1
+    },
+    "porGabinete": {
+      "total": 45,
+      "minimo": 1,
+      "maximo": 4675,
+      "mediana": 23,
+      "histograma": {
+        "0": 0,
+        "1-10": 11,
+        "11-100": 17,
+        "101-500": 15,
+        "501-2000": 1,
+        "2000+": 1
+      }
+    }
+  },
+  "empresas": {
+    "snapshots": 45,
+    "chunks": 45,
+    "docLegadoUsado": 5,
+    "docLegadoDuplicadoIgnorado": 40,
+    "sharedIgnorado": 1
+  },
+  "raizColecoes": {
+    "public_propostas": 0,
+    "notas_reuniao": 37,
+    "auth_events": 83,
+    "audit_events": 7025,
+    "erros": 10,
+    "migracoes": 5,
+    "employee_credentials": 4,
+    "employee_login_indexes": 4,
+    "employee_profiles": 4,
+    "pricing_legado": 1
+  },
+  "ignorados": {
+    "ai_suggestions": 2,
+    "convites": 2,
+    "empresas_legado_duplicado": 40,
+    "empresas_shared": 1,
+    "gabinete_shared": 338,
+    "notasPainel": 1
+  },
+  "desconhecidas": {
+    "total": 0,
+    "nomes": {},
+    "campos": {}
+  },
+  "contagensTabela": {
+    "gabinetes": 6,
+    "gab_membros": 10,
+    "gab_custom_roles": 2,
+    "gab_settings": 0,
+    "gab_docs": 10733,
+    "contab_config": 1,
+    "contab_lancamentos": 2,
+    "contab_auditoria": 9,
+    "contab_fechos": 1,
+    "empresa_snapshots": 45,
+    "empresa_chunks": 45,
+    "employee_credentials": 4,
+    "employee_login_indexes": 4,
+    "employee_profiles": 4,
+    "public_propostas": 0,
+    "notas_reuniao": 37,
+    "auth_events": 83,
+    "audit_events": 7025,
+    "erros": 10,
+    "migracoes": 5,
+    "pricing_legado": 1
+  },
+  "totalLinhas": 18027,
+  "geradoEm": "2026-12-28T10:20:56.571Z"
+}
