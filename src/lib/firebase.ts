@@ -1,7 +1,6 @@
 import { initializeApp } from 'firebase/app';
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, enableIndexedDbPersistence, getFirestore } from 'firebase/firestore';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, enableIndexedDbPersistence, getFirestore, connectFirestoreEmulator, type Firestore } from 'firebase/firestore';
 import { initializeAuth, getAuth, connectAuthEmulator, browserLocalPersistence, browserSessionPersistence } from 'firebase/auth';
-import { connectFirestoreEmulator } from 'firebase/firestore';
 
 // ⚠ SECURITY: Move to env vars in production.
 // These are Firebase Web API keys (not secrets), but should still be
@@ -39,24 +38,6 @@ try {
   }
 } catch { /* nunca bloquear o arranque por causa do App Check */ }
 
-// Firestore com cache persistente offline-first (IndexedDB) — torna a app
-// "reliable memory": tudo fica guardado localmente e sincroniza live quando há rede.
-// MULTI-TAB: o singleTabManager falhava com "Failed to obtain exclusive access
-// to the persistence layer" quando havia duas abas abertas (erro real na
-// coleção erros, 25/11) e deixava a segunda aba sem Firestore. O multiple-tab
-// manager partilha o IndexedDB entre abas e sincroniza-as.
-let _db;
-try {
-  _db = initializeFirestore(app, {
-    localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
-  });
-} catch {
-  // Já inicializado (HMR) ou ambiente sem IndexedDB
-  _db = getFirestore(app);
-  try { enableIndexedDbPersistence(_db).catch(() => {}); } catch {}
-}
-
-export const db = _db;
 // Auth preso a browserLocalPersistence (localStorage) — evita o deadlock de
 // inicialização multi-aba da persistência por IndexedDB (authStateReady nunca resolve).
 let _auth;
@@ -75,12 +56,70 @@ const EMULADORES_ATIVOS = typeof window !== 'undefined'
   && import.meta.env.VITE_FIREBASE_EMULATORS === '1';
 if (EMULADORES_ATIVOS) {
   try {
-    connectFirestoreEmulator(db, '127.0.0.1', 8180);
     connectAuthEmulator(auth, 'http://127.0.0.1:9199', { disableWarnings: true });
-    console.info('[firebase] emuladores locais ligados (auth 9199 / firestore 8180)');
   } catch (e) {
-    console.warn('[firebase] falha ao ligar emuladores:', e);
+    console.warn('[firebase] falha ao ligar emulador de auth:', e);
   }
+}
+
+// ─── Firestore preguiçoso (fase F4 — dual backend) ───────────────────────────
+// Auth e App Check ficam sempre ativos. O Firestore só é inicializado quando
+// necessário: no arranque, se o gabinete ativo já tem backend `d1` em cache na
+// sessão (sessionStorage, escrito por dataClient.lerBackend), NÃO se inicializa
+// o SDK do Firestore; o caminho `firestore` (omissão) continua igual ao de hoje.
+// `db` é uma ligação viva: fica atribuída quando `garantirFirestore()` corre.
+let _db: Firestore | null = null;
+export let db: Firestore = undefined as unknown as Firestore;
+
+export function garantirFirestore(): Firestore {
+  if (_db) return _db;
+  let inst: Firestore;
+  try {
+    inst = initializeFirestore(app, {
+      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+    });
+  } catch {
+    // Já inicializado (HMR) ou ambiente sem IndexedDB
+    inst = getFirestore(app);
+    try { enableIndexedDbPersistence(inst).catch(() => {}); } catch { /* noop */ }
+  }
+  _db = inst;
+  db = inst;
+  if (EMULADORES_ATIVOS) {
+    try {
+      connectFirestoreEmulator(inst, '127.0.0.1', 8180);
+      console.info('[firebase] emuladores locais ligados (auth 9199 / firestore 8180)');
+    } catch (e) {
+      console.warn('[firebase] falha ao ligar emuladores:', e);
+    }
+  }
+  return inst;
+}
+
+/** Lê a decisão de backend em cache para o gabinete ativo (formato do dataClient). */
+function backendAtivoEmCacheD1(): boolean {
+  try {
+    // Em Node (testes) não tocar em localStorage/sessionStorage globais.
+    if (typeof window === 'undefined' || typeof localStorage === 'undefined' || typeof sessionStorage === 'undefined') return false;
+    const rawGid = localStorage.getItem('estudo360:v1:gabinete:activeId');
+    if (!rawGid) return false;
+    let gid = '';
+    try {
+      const env = JSON.parse(rawGid) as { data?: unknown };
+      if (typeof env?.data === 'string') gid = env.data;
+    } catch { gid = ''; }
+    if (!gid) return false;
+    const raw = sessionStorage.getItem(`estudo360:v1:backend:${gid}`);
+    if (!raw) return false;
+    const cache = JSON.parse(raw) as { backend?: unknown };
+    return cache?.backend === 'd1';
+  } catch {
+    return false;
+  }
+}
+
+if (!backendAtivoEmCacheD1()) {
+  try { garantirFirestore(); } catch { /* sem Firestore: o caminho firestore reporta o erro */ }
 }
 
 // Helper para UI: estado da ligação live

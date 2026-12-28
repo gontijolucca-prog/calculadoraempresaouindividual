@@ -3,11 +3,13 @@
  * de metadados (extraído de gabinete.ts; ver gabineteInfra.ts para a camada
  * de persistência).
  */
-import { collection, doc, setDoc, onSnapshot, query, orderBy, type Unsubscribe } from 'firebase/firestore';
+import { doc, setDoc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
 import { db } from './firebase';
 import { loadFromStorage, saveToStorage } from './storage';
 import { logAudit } from './audit';
 import { getGabineteOfficeId } from './gabineteInfra';
+import { backendEmCache, enviarOps, lerBackend, prepararPayloadD1, type BackendNome } from './dataClient';
+import { assinarMeta } from './syncEngine';
 // Pilares por cliente persistem via upsertCliente do CRUD (gabinete.ts) — circular só de funções.
 import { listClientesCache, upsertCliente } from './gabinete';
 
@@ -244,12 +246,26 @@ function dispatchMeta(n: MetaDocName, list: unknown[] | null): void {
   } catch {}
 }
 
-/** Empurra um valor local para o Firestore (sem tocar em localStorage/eventos). */
+/** Empurra um valor local para o servidor (Firestore ou D1; sem tocar em localStorage/eventos). */
 function pushMeta(n: MetaDocName, list: unknown[]): void {
   try {
     const officeId = getGabineteOfficeId();
     const payload = ehVisiveis(n) ? { ids: list } : { items: list };
-    setDoc(doc(db, `gabinete/${officeId}/meta`, n), { ...payload, updatedAt: Date.now(), _updatedAt: Date.now() } as unknown as Record<string, unknown>, { merge: true }).catch(()=>{});
+    const gravarFirestore = () => {
+      try {
+        setDoc(doc(db, `gabinete/${officeId}/meta`, n), { ...payload, updatedAt: Date.now(), _updatedAt: Date.now() } as unknown as Record<string, unknown>, { merge: true }).catch(()=>{});
+      } catch {}
+    };
+    const gravarD1 = () => {
+      if (!officeId || officeId === 'shared') return;
+      // Sem serverTimestamp nem _updatedAtServer no corpo D1; `_updatedAt` numérico mantém o LWW.
+      const dados = prepararPayloadD1({ ...payload, updatedAt: Date.now() });
+      void enviarOps(officeId, [{ kind: 'set', col: 'meta', id: n, data: dados }]).catch(() => {});
+    };
+    const emCache = backendEmCache(officeId);
+    if (emCache === 'd1') { gravarD1(); return; }
+    if (emCache === 'firestore') { gravarFirestore(); return; }
+    void lerBackend(officeId).then((b) => { if (b === 'd1') gravarD1(); else gravarFirestore(); }).catch(() => gravarFirestore());
   } catch {}
 }
 
@@ -263,37 +279,73 @@ export function writeMeta(n: MetaDocName, list: unknown[]): void {
   pushMeta(n, list);
 }
 
-/** Liga a leitura live dos 6 docs meta. Devolve a função que desliga. */
+/** Aplica um doc meta remoto (Firestore ou D1) — lógica comum às duas origens. */
+function aplicarMetaRemota(
+  name: MetaDocName,
+  data: { items?: unknown[]; ids?: unknown[]; _updatedAt?: number } | null | undefined,
+): void {
+  const local = readMetaLs<unknown>(name);
+  // sem doc remoto: empurra o que existe localmente (nada se perde)
+  if (!data) { if (local && local.length) pushMeta(name, local); return; }
+  const incoming = ehVisiveis(name) ? data.ids : data.items;
+  if (!Array.isArray(incoming)) return;
+  if (JSON.stringify(incoming) === (local ? JSON.stringify(local) : null)) return;
+  const localTs = Number(localStorage.getItem(metaTsLsKey(name)) || 0);
+  const remoteTs = Number(data._updatedAt || 0);
+  // remoto mais antigo do que uma alteração local ainda não sincronizada:
+  // mantém o local e volta a empurrá-lo
+  if (local && local.length && localTs && remoteTs && remoteTs < localTs) { pushMeta(name, local); return; }
+  try {
+    localStorage.setItem(metaLsKey(name), JSON.stringify(incoming));
+    localStorage.setItem(metaTsLsKey(name), String(Math.max(localTs, remoteTs) || Date.now()));
+  } catch {}
+  dispatchMeta(name, incoming);
+}
+
+/** Liga a leitura live dos 6 docs meta (Firestore ou D1). Devolve a função que desliga. */
 export function startGabineteMetaSync(): Unsubscribe {
   const unsubs: Unsubscribe[] = [];
-  for (const name of META_DOCS) {
-    try {
-      const ref = doc(db, `gabinete/${getGabineteOfficeId()}/meta`, name);
-      const unsub = onSnapshot(ref, (snap) => {
-        const data = snap.data() as { items?: unknown[]; ids?: unknown[]; _updatedAt?: number } | undefined;
-        const local = readMetaLs<unknown>(name);
-        // sem doc remoto: empurra o que existe localmente (nada se perde)
-        if (!data) { if (local && local.length) pushMeta(name, local); return; }
-        const incoming = ehVisiveis(name) ? data.ids : data.items;
-        if (!Array.isArray(incoming)) return;
-        if (JSON.stringify(incoming) === (local ? JSON.stringify(local) : null)) return;
-        const localTs = Number(localStorage.getItem(metaTsLsKey(name)) || 0);
-        const remoteTs = Number(data._updatedAt || 0);
-        // remoto mais antigo do que uma alteração local ainda não sincronizada:
-        // mantém o local e volta a empurrá-lo
-        if (local && local.length && localTs && remoteTs && remoteTs < localTs) { pushMeta(name, local); return; }
+  let cancelado = false;
+  const gid = getGabineteOfficeId();
+  const iniciar = (backend: BackendNome) => {
+    if (cancelado) return;
+    if (backend === 'd1') {
+      for (const name of META_DOCS) {
         try {
-          localStorage.setItem(metaLsKey(name), JSON.stringify(incoming));
-          localStorage.setItem(metaTsLsKey(name), String(Math.max(localTs, remoteTs) || Date.now()));
-        } catch {}
-        dispatchMeta(name, incoming);
-      }, (err) => console.warn(`[gabinete] meta ${name} onSnapshot:`, err));
-      unsubs.push(unsub);
-    } catch (e) {
-      console.warn(`[gabinete] meta ${name} subscribe falhou:`, e);
+          const unsub = assinarMeta(name, (data) => {
+            aplicarMetaRemota(name, (data ?? undefined) as { items?: unknown[]; ids?: unknown[]; _updatedAt?: number } | undefined);
+          });
+          unsubs.push(unsub);
+        } catch (e) {
+          console.warn(`[gabinete] meta ${name} subscribe D1 falhou:`, e);
+        }
+      }
+      return;
     }
+    for (const name of META_DOCS) {
+      try {
+        const ref = doc(db, `gabinete/${gid}/meta`, name);
+        const unsub = onSnapshot(ref, (snap) => {
+          aplicarMetaRemota(name, snap.data() as { items?: unknown[]; ids?: unknown[]; _updatedAt?: number } | undefined);
+        }, (err) => console.warn(`[gabinete] meta ${name} onSnapshot:`, err));
+        unsubs.push(unsub);
+      } catch (e) {
+        console.warn(`[gabinete] meta ${name} subscribe falhou:`, e);
+      }
+    }
+  };
+  const emCache = backendEmCache(gid);
+  if (emCache === 'd1') iniciar('d1');
+  else if (emCache === 'firestore') iniciar('firestore');
+  else {
+    void lerBackend(gid)
+      .then((b) => iniciar(b))
+      .catch(() => iniciar('firestore'));
   }
-  return () => { for (const u of unsubs) { try { u(); } catch {} } };
+  return () => {
+    cancelado = true;
+    for (const u of unsubs.splice(0)) { try { u(); } catch {} }
+  };
 }
 
 // ─── Catálogo persistente (localStorage + Firestore meta) ────────────────────

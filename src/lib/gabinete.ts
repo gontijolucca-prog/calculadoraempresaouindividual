@@ -20,8 +20,10 @@ import type { CofreCipher } from './cofreCrypto';
 import { gruposCofreDuplicadas, type CofreGrupoDuplicado } from './cofreDedupe';
 import { CALENDARIO_FISCAL_2026 } from './calendarioFiscal2026';
 import {
-  readCache, writeCache, colPath, newId, notificarAtualizacaoLocal, queueSet, queueRemove, safeDeleteDoc,
+  readCache, writeCache, colPath, newId, notificarAtualizacaoLocal, queueSet, queueRemove, safeDeleteDoc, fetchAll, getGabineteOfficeId,
 } from './gabineteInfra';
+import { backendEmCache, enviarOps, lerBackend, type BackendNome } from './dataClient';
+import { assinarColecao } from './syncEngine';
 import type {
   GabineteCliente, Tarefa, ObrigacaoTipo, ObrigacaoEstado,
   ContactoGabinete, AlertaGabinete, OcorrenciaGabinete,
@@ -636,11 +638,20 @@ export async function deleteColaborador(id: string): Promise<void> {
   // Tenta apagar já no servidor (para não reaparecer ao recarregar). Se falhar
   // (sem rede/quota), fica na fila de saída como antes.
   try {
-    const { deleteDoc, doc } = await import('firebase/firestore');
-    const { db } = await import('./firebase');
+    const apagar: Promise<unknown> = (async () => {
+      const gid = getGabineteOfficeId();
+      const backend = await lerBackend(gid);
+      if (backend === 'd1') {
+        await enviarOps(gid, [{ kind: 'delete', col: 'colaboradores', id }]);
+        return;
+      }
+      const { deleteDoc, doc } = await import('firebase/firestore');
+      const { db } = await import('./firebase');
+      await deleteDoc(doc(db, colPath('colaboradores'), id));
+    })();
     // Sem prazo, o SDK pode ficar à espera de rede e a UI fica presa.
     await Promise.race([
-      deleteDoc(doc(db, colPath('colaboradores'), id)),
+      apagar,
       new Promise((_, rej) => setTimeout(() => rej(new Error('tempo esgotado')), 6000)),
     ]);
   } catch {
@@ -652,12 +663,22 @@ export function newColaboradorId(): string { return newId('col'); }
 /** Confirma se o colaborador chegou ao servidor (para avisar quando a escrita falha). */
 export async function colaboradorNoServidor(id: string): Promise<boolean> {
   try {
-    const [{ getDoc, doc }, { db }] = await Promise.all([import('firebase/firestore'), import('./firebase')]);
-    const snap = await Promise.race([
-      getDoc(doc(db, colPath('colaboradores'), id)),
+    const consultar: Promise<boolean> = (async () => {
+      const gid = getGabineteOfficeId();
+      const backend = await lerBackend(gid);
+      if (backend === 'd1') {
+        const lista = await fetchAll<Colaborador>('colaboradores');
+        return lista.some((c) => c.id === id);
+      }
+      const [{ getDoc, doc }, { db }] = await Promise.all([import('firebase/firestore'), import('./firebase')]);
+      const snap = await getDoc(doc(db, colPath('colaboradores'), id));
+      return !!snap && snap.exists();
+    })();
+    const r = await Promise.race([
+      consultar,
       new Promise<null>((res) => setTimeout(() => res(null), 4000)),
     ]);
-    return !!snap && snap.exists();
+    return r === true;
   } catch { return false; }
 }
 export function getColaboradorInitials(nome: string): string {
@@ -884,52 +905,71 @@ export function getAlertasVencidos(cli: GabineteCliente, diasAviso = 30): { tipo
 
 function makeSubscriber<T>(col: string, mapFn?: (d: unknown) => T) {
   return (cb: (items: T[]) => void): Unsubscribe => {
+    const gid = getGabineteOfficeId();
+    const iniciarD1 = (): Unsubscribe => assinarColecao<Record<string, unknown>>(col, (items) => {
+      const mapped = items.map((it) => {
+        const data = it as unknown;
+        return mapFn ? mapFn(data) : (data as T);
+      });
+      cb(mapped);
+    });
+    const iniciarFirestore = (): Unsubscribe => {
+      // tenta live (caminho Firestore intacto)
+      try {
+        const q = query(collection(db, colPath(col)), orderBy('_updatedAt', 'desc'));
+        const unsub = onSnapshot(q, (snap) => {
+          const items: T[] = [];
+          snap.forEach(docSnap => {
+            const data = docSnap.data() as T;
+            // remove campo interno _updatedAtServer se vier
+            items.push(mapFn ? mapFn(data) : data);
+          });
+          // Snapshot VAZIO vindo da cache local (offline/quota) não é verdade do
+          // servidor: escrevê-lo apagava a cache e a coleção aparecia vazia até
+          // voltar a rede. Só aceitamos vazio quando veio mesmo do servidor.
+          if (snap.empty && snap.metadata?.fromCache) {
+            const local = readCache<T>(col, []);
+            if (local.length > 0) { cb(local); return; }
+          }
+          // O snapshot é a verdade do servidor, mas não pode apagar escritas que
+          // ainda estão na outbox (quota/rede): funde-as por id antes de gravar.
+          const pendentes = listOps().filter((op) => op.path === colPath(col));
+          let finais = items;
+          if (pendentes.length > 0) {
+            const porId = new Map<string, T>();
+            for (const it of items) {
+              const id = (it as unknown as { id?: string }).id;
+              if (id) porId.set(String(id), it);
+            }
+            for (const op of pendentes) {
+              if (op.kind === 'delete') porId.delete(op.docId);
+              else if (op.data) porId.set(op.docId, { ...(op.data as T), id: op.docId } as T);
+            }
+            finais = [...porId.values()];
+          }
+          writeCache(col, finais as unknown as T[]);
+          cb(finais);
+        }, (err) => {
+          console.warn(`[gabinete] onSnapshot ${col} erro:`, err);
+          // mantém cache
+        });
+        return unsub;
+      } catch (e) {
+        console.warn(`[gabinete] subscribe ${col} sem Firestore (offline/demo):`, e);
+        return () => {};
+      }
+    };
+    const emCache = backendEmCache(gid);
+    if (emCache === 'd1') return iniciarD1();
     // emite cache imediatamente (sem flash vazio)
     try { cb(readCache<T>(col, [])); } catch {}
-    // tenta live
-    try {
-      const q = query(collection(db, colPath(col)), orderBy('_updatedAt', 'desc'));
-      const unsub = onSnapshot(q, (snap) => {
-        const items: T[] = [];
-        snap.forEach(docSnap => {
-          const data = docSnap.data() as T;
-          // remove campo interno _updatedAtServer se vier
-          items.push(mapFn ? mapFn(data) : data);
-        });
-        // Snapshot VAZIO vindo da cache local (offline/quota) não é verdade do
-        // servidor: escrevê-lo apagava a cache e a coleção aparecia vazia até
-        // voltar a rede. Só aceitamos vazio quando veio mesmo do servidor.
-        if (snap.empty && snap.metadata?.fromCache) {
-          const local = readCache<T>(col, []);
-          if (local.length > 0) { cb(local); return; }
-        }
-        // O snapshot é a verdade do servidor, mas não pode apagar escritas que
-        // ainda estão na outbox (quota/rede): funde-as por id antes de gravar.
-        const pendentes = listOps().filter((op) => op.path === colPath(col));
-        let finais = items;
-        if (pendentes.length > 0) {
-          const porId = new Map<string, T>();
-          for (const it of items) {
-            const id = (it as unknown as { id?: string }).id;
-            if (id) porId.set(String(id), it);
-          }
-          for (const op of pendentes) {
-            if (op.kind === 'delete') porId.delete(op.docId);
-            else if (op.data) porId.set(op.docId, { ...(op.data as T), id: op.docId } as T);
-          }
-          finais = [...porId.values()];
-        }
-        writeCache(col, finais as unknown as T[]);
-        cb(finais);
-      }, (err) => {
-        console.warn(`[gabinete] onSnapshot ${col} erro:`, err);
-        // mantém cache
-      });
-      return unsub;
-    } catch (e) {
-      console.warn(`[gabinete] subscribe ${col} sem Firestore (offline/demo):`, e);
-      return () => {};
-    }
+    if (emCache === 'firestore') return iniciarFirestore();
+    let cancelado = false;
+    let unsub: Unsubscribe = () => {};
+    void lerBackend(gid)
+      .then((backend: BackendNome) => { if (!cancelado) unsub = backend === 'd1' ? iniciarD1() : iniciarFirestore(); })
+      .catch(() => { if (!cancelado) unsub = iniciarFirestore(); });
+    return () => { cancelado = true; try { unsub(); } catch {} };
   };
 }
 
@@ -1053,6 +1093,11 @@ const ASSUNTOS_MIGRADOS_MARKER = 'assuntos-migrados-v1';
 export async function migrarAssuntosParaTarefasV1(): Promise<number> {
   const metaCache = readCache<{ id: string }>('meta', []);
   if (metaCache.some(m => m.id === ASSUNTOS_MIGRADOS_MARKER)) return 0;
+  // Coleção legada assuntosGeral não existe na API D1: em D1 não há nada a migrar.
+  try {
+    const gid = getGabineteOfficeId();
+    if ((await lerBackend(gid)) === 'd1') return 0;
+  } catch { /* segue caminho Firestore */ }
 
   let assuntos: AssuntoLegacy[] = [];
   try {

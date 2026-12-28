@@ -10,6 +10,29 @@ import {
 import { db, auth } from './firebase';
 import { loadFromStorage, saveToStorage } from './storage';
 import { beginWrite, endWrite, enqueueOp, listOps, dropOp, bumpTries, saveOps, clearSyncError, mergeQueueAfterFlush } from './sync';
+import { enviarOps, lerBackend, prepararPayloadD1, type BackendNome } from './dataClient';
+import { fetchAllSync, kickSync } from './syncEngine';
+
+/** Divide `gabinete/{gid}/{col}` em gid e col (caminho da outbox/cache). */
+export function partesDoCaminho(path: string): { gid: string; col: string } | null {
+  const partes = String(path || '').split('/');
+  if (partes.length >= 3 && partes[0] === 'gabinete' && partes[1] && partes[2]) {
+    return { gid: partes[1], col: partes[2] };
+  }
+  return null;
+}
+
+async function backendDoGabinete(gid: string | null | undefined): Promise<BackendNome> {
+  if (!gid || gid === GABINETE_SHARED_ID) return 'firestore';
+  return lerBackend(gid);
+}
+
+function avisarCloudSync(ok: boolean, reason?: string): void {
+  try {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(new CustomEvent('estudo360:cloud-sync', { detail: { ok, ...(reason ? { reason } : {}) } }));
+  } catch { /* sem window (testes Node) */ }
+}
 
 // ─── OfficeId (tenant) ───────────────────────────────────────────────────────
 export const GABINETE_SHARED_ID = 'shared';
@@ -52,6 +75,8 @@ export async function migrateGabineteSharedToUser(): Promise<void> {
   if (!uid) return;
   const markerKey = `gabinete:migrated:${uid}`;
   if (loadFromStorage<boolean>(markerKey, false)) return;
+  // Legado shared não é migrado em modo D1 (coleção não existe na API genérica).
+  if ((await backendDoGabinete(uid)) === 'd1') return;
   try {
     const cols = ['clientes','tarefas','obrigacoes','cofre','colaboradores','conversas','modelos','envios','tempos','actas'];
     for (const col of cols) {
@@ -113,25 +138,37 @@ function sanitizeForFirestore<T>(obj: T): T {
 
 async function safeSetDoc(path: string, id: string, data: unknown): Promise<void> {
   // Cache local primeiro (optimistic, offline-first)
-  // Firestore depois (live)
+  // D1 (flag) ou Firestore (live)
+  const alvo = partesDoCaminho(path);
   try {
-    const payload = sanitizeForFirestore({ ...data as object, _updatedAt: Date.now(), _updatedAtServer: serverTimestamp() });
-    await setDoc(doc(db, path, id), payload, { merge: true });
-    window.dispatchEvent(new CustomEvent('estudo360:cloud-sync', { detail: { ok: true } }));
+    if (alvo && (await backendDoGabinete(alvo.gid)) === 'd1') {
+      // Sem `serverTimestamp`/`_updatedAtServer` no corpo D1; `_updatedAt` numérico mantém o LWW.
+      const payload = prepararPayloadD1(data);
+      await enviarOps(alvo.gid, [{ kind: 'set', col: alvo.col, id, data: payload }]);
+    } else {
+      const payload = sanitizeForFirestore({ ...data as object, _updatedAt: Date.now(), _updatedAtServer: serverTimestamp() });
+      await setDoc(doc(db, path, id), payload, { merge: true });
+    }
+    avisarCloudSync(true);
   } catch (e) {
     console.warn(`[gabinete] setDoc falhou ${path}/${id}:`, e);
-    window.dispatchEvent(new CustomEvent('estudo360:cloud-sync', { detail: { ok: false, reason: String(e) } }));
+    avisarCloudSync(false, String(e));
     // Mesmo sem rede, o cache já tem o dado — o sync volta a tentar quando houver snapshot
     throw e;
   }
 }
 export async function safeDeleteDoc(path: string, id: string): Promise<void> {
+  const alvo = partesDoCaminho(path);
   try {
-    await deleteDoc(doc(db, path, id));
-    window.dispatchEvent(new CustomEvent('estudo360:cloud-sync', { detail: { ok: true } }));
+    if (alvo && (await backendDoGabinete(alvo.gid)) === 'd1') {
+      await enviarOps(alvo.gid, [{ kind: 'delete', col: alvo.col, id }]);
+    } else {
+      await deleteDoc(doc(db, path, id));
+    }
+    avisarCloudSync(true);
   } catch (e) {
     console.warn(`[gabinete] deleteDoc falhou ${path}/${id}:`, e);
-    window.dispatchEvent(new CustomEvent('estudo360:cloud-sync', { detail: { ok: false, reason: String(e) } }));
+    avisarCloudSync(false, String(e));
     throw e;
   }
 }
@@ -186,7 +223,7 @@ export async function flushOutbox(): Promise<number> {
       done++;
       endWrite();
     } catch (e) {
-      const code = (e as { code?: string })?.code || '';
+      const code = (e as { code?: string; codigo?: string })?.code || (e as { codigo?: string })?.codigo || '';
       if (code === 'permission-denied' || code === 'invalid-argument') {
         // Erro permanente: repetir a cada 45 s só queima quota. Descarta,
         // avisa e repõe a coleção a partir do servidor para a UI não mentir.
@@ -208,6 +245,10 @@ export async function flushOutbox(): Promise<number> {
   remaining = mergeQueueAfterFlush(ops, listOps(), remaining);
   saveOps(remaining);
   if (remaining.length === 0) clearSyncError();
+  // Escritas aceites em D1: puxa já o delta para a cache refletir a resposta do servidor.
+  if (done > 0 && (await backendDoGabinete(ativo)) === 'd1') {
+    try { kickSync(); } catch { /* noop */ }
+  }
   return done;
 }
 
@@ -217,6 +258,15 @@ export async function flushOutbox(): Promise<number> {
 
 // Leitura completa de uma coleção (Firestore + cache local) — movido do gabinete.ts.
 export async function fetchAll<T>(col: string): Promise<T[]> {
+  try {
+    if ((await backendDoGabinete(getGabineteOfficeId())) === 'd1') {
+      try {
+        return await fetchAllSync<T>(col);
+      } catch {
+        return readCache<T>(col, []);
+      }
+    }
+  } catch { /* cai no caminho Firestore/cache */ }
   try {
     const snap = await getDocs(collection(db, colPath(col)));
     const items: T[] = [];
