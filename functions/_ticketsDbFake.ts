@@ -2,9 +2,10 @@ import type { D1Like, D1Stmt } from './_ticketsDb';
 
 type Row = Record<string, unknown>;
 
-/** D1 em memória para testes (suporta apenas as consultas usadas em _ticketsDb). */
+/** D1 em memória para testes (suporta apenas as consultas usadas em _ticketsDb/_errosDb). */
 export class FakeD1 implements D1Like {
   tickets = new Map<string, Row>();
+  erros = new Map<string, Row>();
   meta = new Map<string, string>();
 
   prepare(sql: string): D1Stmt {
@@ -27,6 +28,10 @@ export class FakeD1 implements D1Like {
       const row = this.tickets.get(String(p[0]));
       return row ? { ...row } : null;
     }
+    if (q.startsWith('select * from erros where id = ?')) {
+      const row = this.erros.get(String(p[0]));
+      return row ? { ...row } : null;
+    }
     if (q.startsWith('select value from meta where key = ?')) {
       const k = String(p[0]);
       return this.meta.has(k) ? { value: this.meta.get(k) } : null;
@@ -35,6 +40,12 @@ export class FakeD1 implements D1Like {
   }
 
   private rows(q: string, p: unknown[]): Row[] {
+    if (q.startsWith('select * from erros order by')) {
+      const erros = Array.from(this.erros.values()).map((r) => ({ ...r }));
+      erros.sort((a, b) => Number(b.created_at) - Number(a.created_at));
+      const limite = Number(p[p.length - 1]) || 100;
+      return erros.slice(0, limite);
+    }
     let rows = Array.from(this.tickets.values()).map((r) => ({ ...r }));
     if (q.startsWith('select * from tickets where uid = ?')) {
       rows = rows.filter((r) => r.uid === p[0]);
@@ -69,6 +80,25 @@ export class FakeD1 implements D1Like {
     }
     if (q.startsWith('delete from tickets where id = ?')) {
       const existed = this.tickets.delete(String(p[0]));
+      return { success: true, meta: { changes: existed ? 1 : 0 } };
+    }
+    if (q.startsWith('insert or ignore into erros') || q.startsWith('insert into erros')) {
+      const id = String(p[0]);
+      if (this.erros.has(id)) return { success: true, meta: { changes: 0 } };
+      this.erros.set(id, {
+        id, msg: p[1], stack: p[2] ?? '', url: p[3] ?? '', ua: p[4] ?? '', build: p[5] ?? '',
+        created_at: p[6], resolvido: p[7] ?? 0,
+      });
+      return { success: true, meta: { changes: 1 } };
+    }
+    if (q.startsWith('update erros set resolvido = ? where id = ?')) {
+      const row = this.erros.get(String(p[1]));
+      if (!row) return { success: true, meta: { changes: 0 } };
+      row.resolvido = p[0];
+      return { success: true, meta: { changes: 1 } };
+    }
+    if (q.startsWith('delete from erros where id = ?')) {
+      const existed = this.erros.delete(String(p[0]));
       return { success: true, meta: { changes: existed ? 1 : 0 } };
     }
     return { success: true, meta: { changes: 0 } };

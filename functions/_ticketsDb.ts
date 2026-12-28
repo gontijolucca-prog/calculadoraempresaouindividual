@@ -9,7 +9,7 @@
  *   tickets (id, tipo, title, detail, area, autor, uid, vista, createdAt, status, anexos)
  *   meta    (key, value) — flags internas (ex.: migração única do Firestore)
  */
-import { firestoreList } from './_firebaseAdmin';
+import { firestoreList, firestoreConfigurado } from './_firebaseAdmin';
 
 export interface AnexoTicket {
   nome: string;
@@ -85,8 +85,11 @@ const CREATE_IDX_UID = `CREATE INDEX IF NOT EXISTS idx_tickets_uid ON tickets(ui
 const prontas = new WeakSet<object>();
 
 export function dbDe(env: Record<string, unknown>): D1Like | null {
-  const db = env.TICKETS_DB as Partial<D1Like> | undefined;
-  return db && typeof db.prepare === 'function' ? (db as D1Like) : null;
+  for (const nome of ['TICKETS_DB', 'DATA_DB'] as const) {
+    const db = env[nome] as Partial<D1Like> | undefined;
+    if (db && typeof db.prepare === 'function') return db as D1Like;
+  }
+  return null;
 }
 
 /** Cria tabelas/índices uma vez por isolate (IF NOT EXISTS é idempotente). */
@@ -287,17 +290,39 @@ export async function apagarTicketDb(db: D1Like, id: string): Promise<void> {
   await db.prepare('DELETE FROM tickets WHERE id = ?').bind(id).run();
 }
 
+/** Depois de uma tentativa falhada (ex.: Firestore 429), espera antes de repetir. */
+const COOLDOWN_MIGRACAO_MS = 6 * 60 * 60 * 1000;
+const CHAVE_MIGRACAO = 'migracao_firestore_v1';
+const CHAVE_PROXIMA_TENTATIVA = 'migracao_firestore_v1_proxima_tentativa';
+
 /**
  * Migração única (preguiçosa) dos tickets antigos do Firestore para D1.
- * Corre no GET administrativo enquanto a flag não existir; se o Firestore
- * estiver limitado (429), falha em silêncio e tenta na próxima. Usa
+ * Corre no GET administrativo enquanto a flag não existir. Se o Firestore
+ * estiver limitado (429) ou sem credenciais, grava um cooldown de 6 h e só
+ * volta a tentar depois — cada GET não fica a bater na quota esgotada. Usa
  * INSERT OR IGNORE para nunca sobrepor tickets já existentes no D1.
  */
 export async function migrarFirestoreParaDb(env: Record<string, unknown>, db: D1Like): Promise<void> {
+  if (!firestoreConfigurado(env)) return;
   try {
-    const flag = await db.prepare('SELECT value FROM meta WHERE key = ?').bind('migracao_firestore_v1').first<{ value?: string }>();
+    const flag = await db.prepare('SELECT value FROM meta WHERE key = ?').bind(CHAVE_MIGRACAO).first<{ value?: string }>();
     if (flag?.value) return;
-    const docs = await firestoreList(env, 'ai_suggestions');
+    const agora = Date.now();
+    const prox = await db.prepare('SELECT value FROM meta WHERE key = ?').bind(CHAVE_PROXIMA_TENTATIVA).first<{ value?: string }>();
+    const proxima = Number(prox?.value);
+    if (Number.isFinite(proxima) && proxima > agora) return;
+
+    let docs: Array<{ path: string; data: Record<string, unknown> }>;
+    try {
+      docs = await firestoreList(env, 'ai_suggestions');
+    } catch {
+      await db
+        .prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+        .bind(CHAVE_PROXIMA_TENTATIVA, String(agora + COOLDOWN_MIGRACAO_MS))
+        .run()
+        .catch(() => {});
+      return;
+    }
     for (const d of docs) {
       const path = String(d.path || '');
       const id = path.split('/').pop() || '';
@@ -309,9 +334,9 @@ export async function migrarFirestoreParaDb(env: Record<string, unknown>, db: D1
     }
     await db
       .prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
-      .bind('migracao_firestore_v1', new Date().toISOString())
+      .bind(CHAVE_MIGRACAO, new Date(agora).toISOString())
       .run();
   } catch {
-    /* Firestore indisponível (ex.: 429) ou sem credenciais: tenta na próxima leitura. */
+    /* D1 indisponível: tenta na próxima leitura. */
   }
 }

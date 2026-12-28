@@ -27,6 +27,11 @@ function emulatorHost(env: Env, kind: 'auth' | 'firestore'): string {
   return String(raw || '').trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
 }
 
+/** Há forma de falar com o Firestore (conta de serviço ou emulador local)? */
+export function firestoreConfigurado(env: Env): boolean {
+  return !!(emulatorHost(env, 'firestore') || String(env.FIREBASE_SERVICE_ACCOUNT_JSON || '').trim());
+}
+
 function projectId(env: Env): string {
   const configured = String(env.FIREBASE_PROJECT_ID || '').trim();
   if (configured) return configured;
