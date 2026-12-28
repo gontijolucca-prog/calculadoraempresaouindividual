@@ -35,6 +35,29 @@ describe('simRequired — cada simulador tem obrigatórios definidos e claros', 
     assert.equal(isSimReady('selfss', { income: 1500 }), true);
   });
 
+  it('imt: idade só é obrigatória em HPP + 1.ª habitação quando falta (0/vazio/NaN)', () => {
+    const base = { valor: 250000, tipo: 'hpp', primeiraHabitacao: true };
+    for (const idade of [0, undefined, null, Number.NaN, -1]) {
+      const m = getMissingFields('imt', { ...base, idadeComprador: idade });
+      assert.ok(m.some((x) => /Idade do comprador/.test(x)), `idade ${String(idade)} devia estar em falta`);
+      assert.equal(isSimReady('imt', { ...base, idadeComprador: idade }), false);
+    }
+    // 17 e 36 são idades preenchidas (não elegíveis para IMT Jovem, mas o cálculo normal corre).
+    for (const idade of [17, 18, 30, 35, 36]) {
+      assert.deepEqual(getMissingFields('imt', { ...base, idadeComprador: idade }), []);
+      assert.equal(isSimReady('imt', { ...base, idadeComprador: idade }), true);
+    }
+    // Sem 1.ª habitação ou fora de HPP a idade não decide nada → não é obrigatória.
+    assert.deepEqual(getMissingFields('imt', { ...base, primeiraHabitacao: false, idadeComprador: 0 }), []);
+    assert.deepEqual(getMissingFields('imt', { ...base, tipo: 'habitacao', idadeComprador: 0 }), []);
+    assert.deepEqual(getMissingFields('imt', { ...base, tipo: 'rustico', idadeComprador: 0 }), []);
+    // Valor em falta + idade em falta → ambos listados.
+    const ambos = getMissingFields('imt', { valor: 0, tipo: 'hpp', primeiraHabitacao: true, idadeComprador: 0 });
+    assert.equal(ambos.length, 2);
+    assert.ok(ambos.includes('Valor do imóvel'));
+    assert.ok(ambos.includes('Idade do comprador'));
+  });
+
   it('tax exige faturação anual prevista', () => {
     assert.ok(getMissingFields('tax', { rev: 0 }).length === 1);
     assert.equal(isSimReady('tax', { rev: 50000 }), true);

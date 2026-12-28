@@ -108,16 +108,17 @@ export function formatarNumero(v: number, casas = 2): string {
 }
 
 /**
- * A fonte Helvetica do jsPDF (WinAnsi) não tem estes símbolos — troca por
- * texto ASCII legível, para nunca sair lixo no PDF.
+ * A fonte Helvetica do jsPDF (WinAnsi) NÃO tem estes símbolos — troca só os
+ * que faltam por texto ASCII legível, para nunca sair lixo no PDF.
+ * — – × • … € e acentos EXISTEM na WinAnsi e são preservados (P1.3/D12).
  */
 const GLIFOS: Record<string, string> = {
-  '✓': 'OK', '✔': 'OK', '✕': 'X', '✖': 'X', '×': 'X',
-  '—': '-', '–': '-', '‒': '-', '―': '-', '−': '-', '‑': '-',
-  '→': '->', '←': '<-', '•': '-',
+  '✓': 'OK', '✔': 'OK', '✕': 'X', '✖': 'X',
+  '→': '->', '←': '<-',
+  '‒': '-', '―': '-', '−': '-', '‑': '-',
   '⊘': 'N/A', '⌀': 'N/A', '≥': '>=', '≤': '<=', '∞': 'infinito', '≈': '~', '≠': '!=',
 };
-const GLIFOS_RE = /[✓✔✕✖×—–‒―−‑→←•⊘⌀≥≤∞≈≠]/g;
+const GLIFOS_RE = /[✓✔✕✖→←‒―−‑⊘⌀≥≤∞≈≠]/g;
 
 export function sanitizePdf(s: string): string {
   return String(s ?? '')
@@ -125,13 +126,13 @@ export function sanitizePdf(s: string): string {
     .replace(GLIFOS_RE, c => GLIFOS[c] ?? c);
 }
 
-/** Corta uma linha com `...` visível se exceder `maxW` na fonte atual do doc. */
+/** Corta uma linha com `…` visível se exceder `maxW` na fonte atual do doc. */
 function truncarLinha(d: jsPDF, texto: string, maxW: number): string {
   const t = String(texto ?? '');
   if (maxW <= 0 || d.getTextWidth(t) <= maxW) return t;
   let s = t;
-  while (s.length > 1 && d.getTextWidth(`${s}...`) > maxW) s = s.slice(0, -1);
-  return `${s.replace(/\s+$/, '')}...`;
+  while (s.length > 1 && d.getTextWidth(`${s}…`) > maxW) s = s.slice(0, -1);
+  return `${s.replace(/\s+$/, '')}…`;
 }
 
 type Operacao =
@@ -233,6 +234,8 @@ export class RelatorioPdf {
     const xMarca = logoDesenhado ? this.margem + 16 : this.margem;
 
     // Data (topo direito) primeiro para medir quanto sobra para o nome.
+    // Sem tracking: a largura medida é a largura real desenhada (dentro da margem).
+    d.setCharSpace(0);
     const dataTopo = hoje.toUpperCase();
     d.setFont('helvetica', 'normal');
     d.setFontSize(this.fs(8));
@@ -407,15 +410,28 @@ export class RelatorioPdf {
     const d = this.doc;
     const vistos = new Set<string>();
     const lista = itens.filter((i) => {
-      const chave = String(i.label).trim().toUpperCase().slice(0, 28);
-      if (vistos.has(chave)) return false;
+      const chave = String(i.label).trim().toUpperCase();
+      if (!chave || vistos.has(chave)) return false;
       vistos.add(chave);
       return true;
     }).slice(0, 3);
     if (!lista.length) return this;
     const largura = this.largura - this.margem * 2;
     const col = largura / lista.length;
-    const altura = this.v(20);
+
+    // Rótulos completos (P1.4): sem corte a 28 caracteres — quebram em linhas
+    // dentro da coluna e o cartão cresce o necessário para os acolher.
+    const fsRotulo = this.fs(8);
+    const rotulos = lista.map((item, i) => {
+      const maxW = Math.max(12, col - (i > 0 ? 8 : 4));
+      d.setFont('helvetica', 'bold');
+      d.setFontSize(fsRotulo);
+      const linhas = d.splitTextToSize(sanitizePdf(String(item.label).toUpperCase()), maxW) as string[];
+      return linhas.length ? linhas : [''];
+    });
+    const maxLinhasRotulo = Math.max(1, ...rotulos.map((l) => l.length));
+    const extraRotulo = (maxLinhasRotulo - 1) * this.v(3.4);
+    const altura = this.v(20) + extraRotulo;
     if (!this.garantirAltura(altura + this.v(4))) return this;
 
     d.setDrawColor(...this.pal.line);
@@ -430,12 +446,12 @@ export class RelatorioPdf {
         d.line(x - 4, this.y + this.v(3), x - 4, this.y + altura - this.v(2));
       }
       d.setFont('helvetica', 'bold');
-      d.setFontSize(this.fs(8));
+      d.setFontSize(fsRotulo);
       d.setTextColor(...this.pal.medium);
-      const rotulo = sanitizePdf(String(item.label).toUpperCase());
-      d.text(truncarLinha(d, rotulo, maxW), x, this.y + this.v(5));
+      d.setCharSpace(0);
+      d.text(rotulos[i], x, this.y + this.v(5), { lineHeightFactor: 1.15 });
       // O valor encolhe (nunca abaixo de 8 pt) até caber na coluna; se mesmo
-      // assim não couber, corta com "..." visível — nunca sai da mancha útil.
+      // assim não couber, corta com "…" visível — nunca sai da mancha útil.
       const valor = sanitizePdf(String(item.valor ?? ''));
       d.setFont('times', 'bold');
       let fsVal = this.fs(18);
@@ -445,7 +461,7 @@ export class RelatorioPdf {
         d.setFontSize(fsVal);
       }
       d.setTextColor(...this.pal.dark);
-      d.text(truncarLinha(d, valor, maxW), x, this.y + this.v(14.2));
+      d.text(truncarLinha(d, valor, maxW), x, this.y + this.v(14.2) + extraRotulo);
     });
 
     this.y += altura;
@@ -796,15 +812,20 @@ export class RelatorioPdf {
       d.setLineWidth(0.3);
       d.line(this.margem, yLinha, direita, yLinha);
 
-      const rotuloPagina = `Página ${p} de ${total}`;
+      // Numeração só a partir de 2 páginas (D10/P1.2): um documento de uma
+      // página não mostra «Página 1 de 1».
+      const rotuloPagina = total > 1 ? `Página ${p} de ${total}` : '';
       d.setFont('helvetica', 'bold');
       d.setFontSize(fsRod);
-      const wPag = d.getTextWidth(rotuloPagina);
-      d.setTextColor(...this.pal.dark);
-      d.text(rotuloPagina, direita, yTexto, { align: 'right' });
+      d.setCharSpace(0);
+      const wPag = rotuloPagina ? d.getTextWidth(rotuloPagina) : 0;
+      if (rotuloPagina) {
+        d.setTextColor(...this.pal.dark);
+        d.text(rotuloPagina, direita, yTexto, { align: 'right' });
+      }
 
       // Esquerda: nota de rodapé (ou nome do escritório se o chamador não der nota).
-      // Nunca invade o bloco "Página X de Y"; se for maior, corta com "..." visível.
+      // Nunca invade o bloco "Página X de Y"; se for maior, corta com "…" visível.
       const maxEsq = Math.max(20, direita - wPag - 8 - this.margem);
       d.setFont('helvetica', 'normal');
       d.setFontSize(fsRod);

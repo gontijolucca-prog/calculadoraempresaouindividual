@@ -1,5 +1,5 @@
 // Testes dos helpers do PDF. Correr: npx tsx src/lib/reportPdf.test.ts
-import { paginarLinhas, slugFicheiro, formatarEuros, RelatorioPdf } from './reportPdf';
+import { paginarLinhas, slugFicheiro, formatarEuros, sanitizePdf, RelatorioPdf } from './reportPdf';
 
 let fails = 0;
 function eq(label: string, got: unknown, exp: unknown) {
@@ -70,6 +70,22 @@ ok('C: inválido vira 0', formatarEuros(Number.NaN).includes('0'));
   const linhas = Array.from({ length: 120 }, (_, i) => [`Cliente ${i}`, 'OK', 'X', 'OK']);
   m.matriz(['Cliente', 'JAN', 'FEV', 'MAR'], linhas);
   eq('G: matriz de 120 linhas fica numa folha', m.paginasFinais(), 1);
+}
+
+// ── J: sanitizePdf preserva o que existe na WinAnsi (P1.3/D12) ──
+eq('J: preserva travessão, meia-risca, ×, •, …, € e acentos', sanitizePdf('Aquisição — 7,0% × 2 – nota • … € ç ã'), 'Aquisição — 7,0% × 2 – nota • … € ç ã');
+eq('J: converte só glifos ausentes da WinAnsi', sanitizePdf('✓ ✔ ✕ ✖ → ← ⊘'), 'OK OK X X -> <- N/A');
+
+// ── K: multi-página real não encolhe nem trunca ──
+{
+  const pdf = new RelatorioPdf({ titulo: 'Relatório IMT', multipagina: true, rodape: 'Estimativa indicativa — não substitui o Contabilista Certificado.' });
+  pdf.seccao('Parâmetros').tabela([{ label: 'Valor', valor: '200 000,00 €' }]);
+  pdf.destaques([{ label: 'Total de impostos', valor: '5 142,04 €' }, { label: 'IMT', valor: '3 542,04 €' }, { label: 'Imposto de Selo', valor: '1 600,00 €' }]);
+  for (let i = 0; i < 60; i++) pdf.tabela([{ label: `Linha ${i}`, valor: '1 000 €' }]);
+  pdf.nota('Pressupostos e limitações: texto longo que tem de sair completo na última página.');
+  ok('K: multi-página usa fator 1', pdf.fatorFinal() === 1);
+  ok('K: multi-página tem várias páginas', pdf.paginasFinais() > 1);
+  ok('K: bytes gerados', pdf.paraBytes().length > 1000);
 }
 
 if (fails > 0) { console.error(`\n${fails} falha(s)`); process.exit(1); }

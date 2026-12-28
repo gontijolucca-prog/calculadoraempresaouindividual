@@ -2,6 +2,8 @@ import React, { createContext, useContext } from 'react';
 import { Download } from 'lucide-react';
 import { detailSimulacao, type SimView } from './lib/simSummary';
 import { resultSimulacao } from './lib/simResults';
+import { getMissingFields } from './lib/simRequired';
+import { formatarPercentagem as pct } from './lib/formatos';
 import { calcViatura } from './lib/viaturas';
 import { compararModos, ETIQUETA_MODO, MODOS, type FinanciamentoInput } from './lib/viaturasFinanciamento';
 import { calcIMT, type TipoImovel, type Localizacao } from './lib/imt';
@@ -58,7 +60,6 @@ const num = (value: unknown): number => typeof value === 'number' && Number.isFi
 const eur = (value: number): string => new Intl.NumberFormat('pt-PT', {
   style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2,
 }).format(Number.isFinite(value) ? value : 0);
-const pct = (value: number): string => `${(value * 100).toFixed(1)}%`;
 const esc = (value: unknown): string => String(value ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
@@ -160,16 +161,35 @@ function rowsHtml(rows: { label: string; valor: string }[]): string {
   return `<div class="rows">${rows.map((row) => `<div class="row"><span>${esc(row.label)}</span><strong>${esc(row.valor)}</strong></div>`).join('')}</div>`;
 }
 
+// Textos próprios do relatório IMT (P1.5): um único aviso legal coerente,
+// rodapé curto + caixa de pressupostos e limitações sem repetir a mesma frase.
+const IMT_RODAPE = 'Estimativa indicativa — não substitui o Contabilista Certificado.';
+const IMT_PRESSUPOSTOS =
+  'Pressupostos e limitações: base de cálculo = valor de aquisição indicado (o simulador não verifica o VPT nem outros ónus); '
+  + 'comprador residente em Portugal; um comprador. O relatório cobre apenas IMT e Imposto do Selo: não inclui honorários, '
+  + 'escritura, registo predial, comissão imobiliária nem IMI. Tabelas de 2026 (OE 2026 / Ofício Circulado n.º 40129/2026), '
+  + 'CIMT arts. 17.º e 11.º-A (DL n.º 48-A/2024). IMT Jovem: o simulador só testa a idade (18 a 35 anos), o tipo HPP e a '
+  + '1.ª habitação; o benefício depende de mais condições legais (não ser dependente, não ter tido habitação própria nos 3 anos '
+  + 'anteriores, residência fiscal, prazos de 6 meses/6 anos). Limites não modelados: não residentes (taxa única de 7,5%), '
+  + 'compropriedade (benefício só na quota do jovem) e VPT superior ao preço. '
+  + 'Os resultados são estimativas dependentes dos pressupostos assumidos e dos dados introduzidos e não constituem proposta, '
+  + 'garantia de resultado nem aconselhamento fiscal ou jurídico; não substituem o Contabilista Certificado.';
+
 export function SimulatorPrintButton({ compact = false }: { compact?: boolean }) {
   const ctx = useContext(PrintContext);
-  if (!ctx?.view) return null;
+  const view = ctx?.view ?? null;
+  // Gate (P0.1): sem dados obrigatórios não há botão nem PDF — em qualquer modo.
+  if (!ctx || !view || getMissingFields(view, ctx.state).length > 0) return null;
 
   const onPdf = async () => {
+    // Defesa dentro do próprio handler: mesmo que seja chamado por outro
+    // caminho, nunca gera um PDF vazio ou com dados em falta.
+    if (getMissingFields(view, ctx.state).length > 0) return;
     const [{ RelatorioPdf }, previsaPdf] = await Promise.all([
       import('./lib/reportPdf'),
       import('./lib/previsaPdf'),
     ]);
-    const v = ctx.view!;
+    const v = view;
     const txt = PRINT_TITLES[v];
     const office = ctx.office || ({} as OfficeSettings);
     const profile = ctx.profile || ({} as ClientProfile);
@@ -198,6 +218,8 @@ export function SimulatorPrintButton({ compact = false }: { compact?: boolean })
       nif: profile.nif?.trim() || 'Por preencher',
       escritorio: { nome: office.nome, corPrimaria: office.corPrimaria, logoDataUrl: office.logoDataUrl },
       nomeFicheiro: `Simulacao_${txt}_${profile.nomeCliente || ''}`,
+      // IMT: paginação real (sem encolher nem truncar) e aviso legal próprio.
+      ...(v === 'imt' ? { multipagina: true, rodape: IMT_RODAPE } : {}),
     });
     const inputs = [...detailSimulacao(v, ctx.state), ...extraInputs(v, ctx.state)];
     const results = [...resultSimulacao(v, ctx.state, profile), ...extraResults(v, ctx.state, profile)];
@@ -281,7 +303,9 @@ export function SimulatorPrintButton({ compact = false }: { compact?: boolean })
     ]);
 
     pdf.seccao('Como se calcula').paragrafo(PRINT_METHOD[v]);
-    pdf.nota('Pressupostos: valores calculados com as taxas e escalões de 2026 e com os dados introduzidos na simulação. Cálculos indicativos — confirme os valores e o enquadramento com o seu Contabilista Certificado.');
+    pdf.nota(v === 'imt'
+      ? IMT_PRESSUPOSTOS
+      : 'Pressupostos: valores calculados com as taxas e escalões de 2026 e com os dados introduzidos na simulação. Cálculos indicativos — confirme os valores e o enquadramento com o seu Contabilista Certificado.');
     pdf.save();
   };
 

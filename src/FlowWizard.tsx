@@ -95,7 +95,8 @@ export function FlowWizard<T>({
           <Icon className="w-5 h-5" />
         </div>
         <span className="min-w-0 flex-1 truncate text-[15px] font-[800] tracking-[-0.3px] text-[#0F172A]">{title}</span>
-        <SimulatorPrintButton compact />
+        {/* O PDF só pode ser descarregado nos resultados (e com dados prontos). */}
+        {isResultsStep && <SimulatorPrintButton compact />}
       </div>
 
       {/* Main content area.

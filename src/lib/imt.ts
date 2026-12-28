@@ -62,6 +62,36 @@ const MULTIPLICADOR_REGIONAL: Record<Localizacao, number> = {
   acores: 1.25,
 };
 
+/** Limites do IMT Jovem no Continente (ano de referência 2026). */
+export const LIMITE_ISENCAO_JOVEM = 330539;
+export const LIMITE_REDUCAO_JOVEM = 660982;
+
+/** Limites do IMT Jovem para uma localização (Madeira e Açores ×1,25). */
+export function limitesImtJovem(localizacao: Localizacao): { isencao: number; reducao: number } {
+  const mult = MULTIPLICADOR_REGIONAL[localizacao] ?? 1;
+  return { isencao: LIMITE_ISENCAO_JOVEM * mult, reducao: LIMITE_REDUCAO_JOVEM * mult };
+}
+
+/**
+ * Idade que dá acesso ao IMT Jovem: número finito entre 18 e 35 anos,
+ * ambos inclusive. Vazio/0/undefined/NaN/17/36 não são elegíveis.
+ */
+export function idadeJovemValida(idadeComprador: unknown): boolean {
+  return typeof idadeComprador === 'number'
+    && Number.isFinite(idadeComprador)
+    && idadeComprador >= 18
+    && idadeComprador <= 35;
+}
+
+/** O IMT Jovem só existe em HPP, primeira habitação e idade válida (18–35). */
+export function elegivelImtJovem(
+  tipo: TipoImovel,
+  primeiraHabitacao: boolean,
+  idadeComprador: unknown,
+): boolean {
+  return tipo === 'hpp' && !!primeiraHabitacao && idadeJovemValida(idadeComprador);
+}
+
 function calcIMTProgressivo(valor: number, tabela: IMTEscalao[]): number {
   for (const escalao of tabela) {
     if (valor <= escalao.limite) {
@@ -102,12 +132,12 @@ export function calcIMT(
   primeiraHabitacao: boolean,
   idadeComprador: number
 ): IMTResult {
-  if (valor <= 0) {
+  if (!Number.isFinite(valor) || valor <= 0) {
     return { imt: 0, impostoSelo: 0, total: 0, taxaAplicada: 0, isento: false, isentoJovem: false, descricao: '' };
   }
 
-  const mult = MULTIPLICADOR_REGIONAL[localizacao];
-  const jovem = idadeComprador <= 35 && primeiraHabitacao && tipo === 'hpp';
+  const mult = MULTIPLICADOR_REGIONAL[localizacao] ?? 1;
+  const jovem = elegivelImtJovem(tipo, primeiraHabitacao, idadeComprador);
 
   // Prédios rústicos: taxa plana 5%
   if (tipo === 'rustico') {
@@ -145,8 +175,7 @@ export function calcIMT(
   // HPP — Habitação Própria e Permanente
   if (tipo === 'hpp') {
     const tabela = ajustarTabela(IMT_HPP_CONTINENTE, mult);
-    const limiteIsencaoJovem = 330539 * mult;
-    const limiteReducaoJovem = 660982 * mult;
+    const { isencao: limiteIsencaoJovem, reducao: limiteReducaoJovem } = limitesImtJovem(localizacao);
 
     if (jovem) {
       // IMT Jovem — CIMT Art. 11º-A (OE 2026)

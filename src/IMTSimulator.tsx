@@ -3,7 +3,8 @@ import { numInput, intInput } from './lib/inputGuards';
 import React, { useMemo } from 'react';
 import { Building, Euro, CheckCircle, AlertTriangle, MapPin } from 'lucide-react';
 import { cn } from './lib/utils';
-import { calcIMT, type TipoImovel, type Localizacao } from './lib/imt';
+import { calcIMT, elegivelImtJovem, limitesImtJovem, type TipoImovel, type Localizacao } from './lib/imt';
+import { formatarPercentagem as pct } from './lib/formatos';
 import { useTheme } from './ThemeContext';
 import { Tip } from './Tip';
 import { FlowWizard, type FlowStep } from './FlowWizard';
@@ -51,12 +52,14 @@ export default function IMTSimulator({ initialState, onStateChange }: Props) {
   }, [s]);
 
   const ptEur = (v: number) => new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v || 0);
-  const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
 
   const inputCls = "w-full px-[14px] py-[11px] bg-[#F5F7FA] border-2 border-[#E2E8F0] rounded-[8px] text-[14px] font-[600] text-[#0F172A] focus:border-[#0F172A] transition-all outline-none";
   const labelCls = "block text-[11px] font-[700] uppercase tracking-[1px] text-[#64748B] mb-[6px]";
 
-  const jovemEligivel = s.idadeComprador <= 35 && s.primeiraHabitacao && s.tipo === 'hpp';
+  // Mesma condição do motor (imt.ts): HPP + 1.ª habitação + idade 18–35.
+  const jovemEligivel = elegivelImtJovem(s.tipo, s.primeiraHabitacao, s.idadeComprador);
+  const limitesJovem = limitesImtJovem(s.localizacao);
+  const regiaoLabel = s.localizacao === 'madeira' ? 'Madeira' : s.localizacao === 'acores' ? 'Açores' : 'Continente';
 
   const { flowMode, exitFlow } = useFlowMode();
 
@@ -102,13 +105,13 @@ export default function IMTSimulator({ initialState, onStateChange }: Props) {
               </select>
             </div>
           </div>
-          {(st.tipo === 'hpp' || st.tipo === 'habitacao') && (
+          {st.tipo === 'hpp' && (
             <label className={cn("flex items-center gap-3 p-[14px] rounded-[12px] border-2 cursor-pointer transition-colors", st.primeiraHabitacao ? "bg-[#0F172A]/5 border-[#0F172A]" : "bg-[#F5F7FA] border-[#E2E8F0] hover:border-[#94A3B8]")}>
               <input type="checkbox" checked={st.primeiraHabitacao} onChange={e => setSt({ primeiraHabitacao: e.target.checked })} className="hidden" />
               <div className={cn("w-5 h-5 rounded-[4px] border-2 flex items-center justify-center shrink-0 transition-colors", st.primeiraHabitacao ? "bg-[#0F172A] border-[#0F172A]" : "border-[#E2E8F0]")}>
                 {st.primeiraHabitacao && <CheckCircle className="w-3 h-3 text-white" />}
               </div>
-              <span className="text-[13px] font-[600] text-[#475569]">Primeira habitação (HPP) <Tip>Se é a primeira vez que compra uma casa para habitação própria permanente.</Tip></span>
+              <span className="text-[13px] font-[600] text-[#475569]">Primeira habitação (HPP) <Tip>Assinale se esta é a sua primeira habitação própria e permanente. Condição necessária (com idade entre 18 e 35 anos) para beneficiar do IMT Jovem.</Tip></span>
             </label>
           )}
         </div>
@@ -117,14 +120,14 @@ export default function IMTSimulator({ initialState, onStateChange }: Props) {
     {
       id: 'idade',
       label: 'Idade do Comprador',
-      description: 'A idade no momento da escritura. Até 35 anos pode beneficiar do IMT Jovem.',
+      description: 'A idade no momento da escritura. Entre 18 e 35 anos pode beneficiar do IMT Jovem.',
       render: (st, setSt) => (
         <div>
-          <label className={labelCls}>Idade <Tip>Até 35 anos (inclusive) pode beneficiar do IMT Jovem se for primeira habitação.</Tip></label>
+          <label className={labelCls}>Idade <Tip>Entre 18 e 35 anos (inclusive) pode beneficiar do IMT Jovem se for primeira habitação HPP.</Tip></label>
           <input type="number" min="18" max="100" value={st.idadeComprador === 0 ? '' : st.idadeComprador} onChange={e => setSt({ idadeComprador: intInput(e.target.value) })} className={inputCls} placeholder="ex: 32" />
-          {st.idadeComprador <= 35 && st.primeiraHabitacao && st.tipo === 'hpp' && (
+          {elegivelImtJovem(st.tipo, st.primeiraHabitacao, st.idadeComprador) && (
             <p className="text-[12px] text-emerald-700 font-[600] mt-[6px] bg-emerald-50 px-3 py-2 rounded-[8px] border border-emerald-200]">
-              ✓ Elegível para IMT Jovem (≤35 anos, 1ª habitação HPP)
+              ✓ Elegível para IMT Jovem (18–35 anos, 1.ª habitação HPP)
             </p>
           )}
         </div>
@@ -149,7 +152,7 @@ export default function IMTSimulator({ initialState, onStateChange }: Props) {
               <CheckCircle className={cn("w-5 h-5 shrink-0", result.isento ? "text-emerald-600" : "text-amber-600")} />
               <div>
                 <div className={cn("text-[13px] font-[800]", result.isento ? "text-emerald-800" : "text-amber-800")}>{result.isento ? 'Isento de IMT e Imposto de Selo' : 'IMT Jovem — Redução parcial'}</div>
-                <div className={cn("text-[12px] mt-[2px]", result.isento ? "text-emerald-700" : "text-amber-700")}>CIMT Art. 11º-A — OE 2026</div>
+                <div className={cn("text-[12px] mt-[2px]", result.isento ? "text-emerald-700" : "text-amber-700")}>CIMT, art. 11.º-A (DL n.º 48-A/2024) — limites de 2026 atualizados pelo OE 2026</div>
               </div>
             </div>
           )}
@@ -162,7 +165,7 @@ export default function IMTSimulator({ initialState, onStateChange }: Props) {
               <div key={label} className={cn("rounded-[16px] p-[16px] border text-center", color === 'emerald' ? 'bg-emerald-50 border-emerald-100' : color === 'orange' ? 'bg-orange-50 border-orange-100' : 'bg-red-50 border-red-100')}>
                 <div className="text-[11px] font-[700] uppercase tracking-[1px] text-[#64748B]">{label} <Tip>{tip}</Tip></div>
                 <div className={cn("text-[22px] font-[900] mt-[4px]", color === 'emerald' ? 'text-emerald-700' : color === 'orange' ? 'text-orange-700' : 'text-red-700')}>{ptEur(value)}</div>
-                {label === 'IMT' && value > 0 && (<div className="text-[11px] text-[#94A3B8] mt-1">taxa {pct(result.taxaAplicada)}</div>)}
+                {label === 'IMT' && (<div className="text-[11px] text-[#94A3B8] mt-1">taxa marginal {pct(result.taxaAplicada)}</div>)}
               </div>
             ))}
           </div>
@@ -180,10 +183,14 @@ export default function IMTSimulator({ initialState, onStateChange }: Props) {
           <div className="bg-[#F5F7FA] border border-[#E2E8F0] rounded-[16px] p-[16px]">
             <div className="text-[11px] font-[700] uppercase tracking-[1px] text-[#64748B] mb-[6px]">Base Legal</div>
             <p className="text-[13px] text-[#64748B]">{result.descricao}</p>
-            {jovemEligivel && (<p className="text-[12px] text-emerald-700 mt-[6px]">IMT Jovem: CIMT Art. 11º-A, aditado pelo OE 2026 — isenção total até €330.539 (Continente)</p>)}
+            {jovemEligivel && (
+              <p className="text-[12px] text-emerald-700 mt-[6px]">
+                IMT Jovem: CIMT, art. 11.º-A (DL n.º 48-A/2024); limites de 2026 atualizados pelo OE 2026 — isenção total até {ptEur(limitesJovem.isencao)} ({regiaoLabel}); redução parcial até {ptEur(limitesJovem.reducao)}.
+              </p>
+            )}
           </div>
           <div className="bg-white border border-[#E2E8F0] rounded-[20px] p-[20px]">
-            <h3 className="text-[13px] font-[700] uppercase tracking-[1px] text-[#64748B] mb-[14px]">Estimativa de Outros Custos de Aquisição</h3>
+            <h3 className="text-[13px] font-[700] uppercase tracking-[1px] text-[#64748B] mb-[14px]">Estimativa de Outros Custos de Aquisição (não incluídos no total)</h3>
             <div className="space-y-[8px]">
               {[
                 { label: 'Escritura (aprox. 0,5%)', value: s.valor * 0.005 },
@@ -244,8 +251,8 @@ export default function IMTSimulator({ initialState, onStateChange }: Props) {
             </div>
           </div>
 
-          {/* 1ª Habitação */}
-          {(s.tipo === 'hpp' || s.tipo === 'habitacao') && (
+          {/* 1ª Habitação — só faz sentido em HPP (condição do IMT Jovem) */}
+          {s.tipo === 'hpp' && (
             <label className={cn(
               "flex items-center gap-3 p-[14px] rounded-[12px] border-2 cursor-pointer transition-colors",
               s.primeiraHabitacao ? "bg-[#0F172A]/5 border-[#0F172A]" : "bg-[#F5F7FA] border-[#E2E8F0] hover:border-[#94A3B8]"
@@ -255,13 +262,13 @@ export default function IMTSimulator({ initialState, onStateChange }: Props) {
                 s.primeiraHabitacao ? "bg-[#0F172A] border-[#0F172A]" : "border-[#E2E8F0]")}>
                 {s.primeiraHabitacao && <CheckCircle className="w-3 h-3 text-white" />}
               </div>
-              <span className="text-[13px] font-[600] text-[#475569]">Primeira habitação (HPP) <Tip>Se é a primeira vez que compra uma casa para habitação própria permanente. Condição necessária para beneficiar da isenção de IMT Jovem.</Tip></span>
+              <span className="text-[13px] font-[600] text-[#475569]">Primeira habitação (HPP) <Tip>Assinale se esta é a sua primeira habitação própria e permanente. Condição necessária (com idade entre 18 e 35 anos) para beneficiar do IMT Jovem.</Tip></span>
             </label>
           )}
 
           {/* Idade */}
           <div>
-            <label className={labelCls}>Idade do Comprador <Tip>A idade do comprador no momento da escritura. Até 35 anos (inclusive) pode beneficiar do IMT Jovem se for primeira habitação.</Tip></label>
+            <label className={labelCls}>Idade do Comprador <Tip>A idade do comprador no momento da escritura. Entre 18 e 35 anos (inclusive) pode beneficiar do IMT Jovem se for primeira habitação HPP.</Tip></label>
             <input
               type="number"
               min="18"
@@ -273,7 +280,7 @@ export default function IMTSimulator({ initialState, onStateChange }: Props) {
             />
             {jovemEligivel && (
               <p className="text-[12px] text-emerald-700 font-[600] mt-[6px] bg-emerald-50 px-3 py-2 rounded-[8px] border border-emerald-200">
-                ✓ Elegível para IMT Jovem (≤35 anos, 1ª habitação HPP)
+                ✓ Elegível para IMT Jovem (18–35 anos, 1.ª habitação HPP)
               </p>
             )}
           </div>
