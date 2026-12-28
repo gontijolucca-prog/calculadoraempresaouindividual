@@ -285,6 +285,7 @@ export function construirPlano(payload) {
   const tabelas = Object.fromEntries(ORDEM_TABELAS.map((t) => [t, []]));
   const ignorados = {};
   const desconhecidas = {};
+  const desconhecidasCampos = {};
   const porRaiz = {};
   const porCol = {};
   const contabCont = { config: 0, lancamentos: 0, auditoria: 0, fechos: 0 };
@@ -296,7 +297,13 @@ export function construirPlano(payload) {
   let declarado = Number.isFinite(Number(payload?.count)) ? Number(payload.count) : null;
 
   const addIgn = (grupo) => { ignorados[grupo] = (ignorados[grupo] || 0) + 1; };
-  const addDesconhecida = (nome) => { desconhecidas[nome] = (desconhecidas[nome] || 0) + 1; };
+  const addDesconhecida = (nome, data) => {
+    desconhecidas[nome] = (desconhecidas[nome] || 0) + 1;
+    // Só nomes de campos (esquema), nunca valores — para classificar coleções novas.
+    if (data && typeof data === 'object' && !Array.isArray(data) && data !== null && !desconhecidasCampos[nome]) {
+      desconhecidasCampos[nome] = Object.keys(data).sort().slice(0, 40);
+    }
+  };
   const somar = (mapa, chave) => { mapa.set(chave, (mapa.get(chave) || 0) + 1); };
   const contaGab = (gid) => somar(docsPorGabinete, gid);
   const push = (t, linha) => { tabelas[t].push(linha); };
@@ -592,12 +599,12 @@ export function construirPlano(payload) {
           addIgn('notasPainel');
           break;
         default:
-          addDesconhecida(raiz);
+          addDesconhecida(raiz, data);
       }
       continue;
     }
 
-    addDesconhecida(raiz);
+    addDesconhecida(raiz, data);
   }
 
   // ── Empresas: chunks explícitos ou doc legado dividido em chunks de 20 ──
@@ -716,7 +723,11 @@ export function construirPlano(payload) {
       pricing_legado: tabelas.pricing_legado.length,
     },
     ignorados: ordenarObjeto(ignorados),
-    desconhecidas: { total: Object.values(desconhecidas).reduce((s, n) => s + n, 0), nomes: ordenarObjeto(desconhecidas) },
+    desconhecidas: {
+      total: Object.values(desconhecidas).reduce((s, n) => s + n, 0),
+      nomes: ordenarObjeto(desconhecidas),
+      campos: Object.fromEntries(Object.entries(desconhecidasCampos).sort(([a], [b]) => a.localeCompare(b))),
+    },
     contagensTabela: contagens,
     totalLinhas,
   };

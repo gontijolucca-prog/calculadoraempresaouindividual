@@ -45,7 +45,7 @@ jobs:
       - name: Ler modo
         run: |
           set -euo pipefail
-          MODO=$(tr -d '[:space:]' < .github/d1-modo)
+          MODO=$(grep -v '^#' .github/d1-modo | tr -d '[:space:]')
           test -n "$MODO"
           echo "MODO=$MODO" >> "$GITHUB_ENV"
           echo "Modo: $MODO"
