@@ -16,6 +16,7 @@ interface SnapshotEstado {
   changeLog: Row[];
   meta: Map<string, string>;
   backendConfig: Map<string, Row>;
+  employeeProfiles: Map<string, Row>;
   seq: number;
   lastChanges: number;
 }
@@ -32,8 +33,11 @@ export class FakeD1 implements D1Like {
   changeLog: Row[] = [];
   meta = new Map<string, string>();
   backendConfig = new Map<string, Row>();
+  employeeProfiles = new Map<string, Row>();
   seq = 0;
   lastChanges = 0;
+  /** Gancho de teste: corre no início do próximo `batch()` (simula outra escrita concorrente entre o SELECT e o lote). */
+  aoAntesDoBatch: (() => void) | null = null;
 
   // ── Helpers de teste ──
   semearGabinete(meta: GabineteMeta): void {
@@ -77,12 +81,26 @@ export class FakeD1 implements D1Like {
     this.backendConfig.set(gid, { gabinete_id: gid, backend, atualizado_em: Date.now() });
   }
 
+  semearPerfilTecnico(uid: string, perfil: { credentialId?: string | null; gabineteId?: string | null; status?: string | null }): void {
+    this.employeeProfiles.set(uid, {
+      uid,
+      credential_id: perfil.credentialId ?? null,
+      gabinete_id: perfil.gabineteId ?? null,
+      status: perfil.status ?? null,
+    });
+  }
+
   // ── D1Like ──
   prepare(sql: string): D1Stmt {
     return new FakeStmt(this, sql);
   }
 
   async batch<T = unknown>(statements: D1Stmt[]): Promise<T[]> {
+    if (this.aoAntesDoBatch) {
+      const gancho = this.aoAntesDoBatch;
+      this.aoAntesDoBatch = null;
+      gancho();
+    }
     const snap = this.tirarSnapshot();
     try {
       const out: D1BatchResult[] = [];
@@ -107,6 +125,7 @@ export class FakeD1 implements D1Like {
       changeLog: clone(this.changeLog),
       meta: new Map(this.meta),
       backendConfig: new Map([...this.backendConfig].map(([k, v]) => [k, clone(v)])),
+      employeeProfiles: new Map([...this.employeeProfiles].map(([k, v]) => [k, clone(v)])),
       seq: this.seq,
       lastChanges: this.lastChanges,
     };
@@ -120,6 +139,7 @@ export class FakeD1 implements D1Like {
     this.changeLog = s.changeLog;
     this.meta = s.meta;
     this.backendConfig = s.backendConfig;
+    this.employeeProfiles = s.employeeProfiles;
     this.seq = s.seq;
     this.lastChanges = s.lastChanges;
   }
@@ -188,6 +208,10 @@ export class FakeD1 implements D1Like {
       const r = this.backendConfig.get(String(p[0]));
       return r ? [{ backend: r.backend }] : [];
     }
+    if (ql === 'select uid, credential_id, gabinete_id, status from employee_profiles where uid = ?') {
+      const r = this.employeeProfiles.get(String(p[0]));
+      return r ? [{ ...r }] : [];
+    }
     throw new Error(`FakeD1: SELECT não suportado: ${q}`);
   }
 
@@ -201,6 +225,16 @@ export class FakeD1 implements D1Like {
         this.gabDocs.set(k, { gabinete_id: gid, col, id, data, updated_at: updatedAt, updated_by: updatedBy });
         this.lastChanges = 1;
         return 1;
+      }
+      // Condição atómica de lixeira (espelha COALESCE(CAST(json_extract(gab_docs.data,'$.deletedAt') AS REAL),0) <= 0).
+      if (ql.includes("json_extract(gab_docs.data, '$.deletedat')")) {
+        const vivo = this.gabDocs.get(k);
+        let deletedAt = 0;
+        try { deletedAt = Number(JSON.parse(String(vivo?.data ?? '{}')).deletedAt) || 0; } catch { deletedAt = 0; }
+        if (deletedAt > 0) {
+          this.lastChanges = 0;
+          return 0;
+        }
       }
       if (Number(updatedAt) >= Number(existente.updated_at)) {
         this.gabDocs.set(k, { gabinete_id: gid, col, id, data, updated_at: updatedAt, updated_by: updatedBy });

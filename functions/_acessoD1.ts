@@ -9,7 +9,7 @@
  *    entram no endpoint genérico de documentos;
  *  - cargo `custom:…` com `gerir-equipa` NÃO pode alterar membros nem cargos.
  */
-import { parseJson, ehObjetoPlano, CHARS_DOC_PADRAO, CHARS_DOC_COFRE } from './_d1';
+import { parseJson, ehObjetoPlano, timestampValido, CHARS_DOC_PADRAO, CHARS_DOC_COFRE } from './_d1';
 import type { D1Like } from './_d1';
 
 export const ID_DOC_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -253,7 +253,10 @@ export function isValidGabineteDoc(depois: unknown, col: string): boolean {
   if (!ehObjetoPlano(depois)) return false;
   const d = depois;
   if (Object.keys(d).length >= 200) return false;
-  if ('_updatedAt' in d && (typeof d._updatedAt !== 'number' || !Number.isFinite(d._updatedAt))) return false;
+  // `_updatedAt` é o relógio LWW: tem de ser um timestamp são (0 .. 2100); valores absurdos
+  // (ex.: 9007199254740991) bloqueavam todas as escritas futuras do documento.
+  if ('_updatedAt' in d && !timestampValido(d._updatedAt)) return false;
+  if ('updatedAt' in d && typeof d.updatedAt === 'number' && !timestampValido(d.updatedAt)) return false;
   if ('titulo' in d && (typeof d.titulo !== 'string' || d.titulo.length >= 300)) return false;
   if ('nome' in d && (typeof d.nome !== 'string' || d.nome.length >= 200)) return false;
   if ('segredo' in d && (typeof d.segredo !== 'string' || d.segredo.length >= 500)) return false;
@@ -367,38 +370,82 @@ export function podeCriarGabinete(input: { uid: string; gid: string; ownerUid: s
   return input.gid === input.uid || GAB_ID_RE.test(input.gid);
 }
 
+/** Campos da equipa que um update a `gabinetes/{id}` pode tentar mudar. */
+export interface AlteracaoEquipa {
+  ownerUid?: unknown;
+  members?: unknown;
+  memberUids?: unknown;
+  customRoles?: unknown;
+}
+
+/** Serialização canónica: chaves de objetos ordenadas (ordem do JSON não conta). */
+function canonico(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(canonico);
+  if (v && typeof v === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const k of Object.keys(v as Record<string, unknown>).sort()) {
+      const val = (v as Record<string, unknown>)[k];
+      if (val !== undefined) out[k] = canonico(val);
+    }
+    return out;
+  }
+  return v;
+}
+
+function iguaisCanonico(a: unknown, b: unknown): boolean {
+  return JSON.stringify(canonico(a ?? {})) === JSON.stringify(canonico(b ?? {}));
+}
+
+function uidsOrdenados(v: unknown): string[] | null {
+  if (!Array.isArray(v)) return null;
+  return [...new Set(v.filter((x) => typeof x === 'string').map(String))].sort();
+}
+
 /**
- * Espelho de `allow update` em gabinetes/{id}: members/customRoles só mudam
- * com papel ATUAL 'admin' (ou dono). Um cargo `custom:…` com `gerir-equipa`
- * pode gerir outras coisas, mas NÃO alterar membros/cargos (anti-escalada).
+ * Espelho de `allow update` em gabinetes/{id}. A comparação é feita contra a
+ * meta REAL (não contra um "antes" vindo do corpo do pedido):
+ *  - dono pode tudo;
+ *  - papel atual 'admin' pode mudar a equipa, mas nunca `ownerUid`;
+ *  - qualquer outro cargo (incluindo `custom:…` com `gerir-equipa`) só pode
+ *    atualizar campos que não sejam da equipa: `members`, `memberUids` e
+ *    `customRoles` têm de ficar iguais aos da meta real (anti-escalada).
+ *  - campos omitidos em `depois` contam como inalterados.
  */
-export function podeAtualizarEquipa(
-  meta: GabineteMeta,
-  uid: string,
-  antes: { ownerUid: string; members: unknown; customRoles?: unknown },
-  depois: { ownerUid: string; members: unknown; customRoles?: unknown },
-): boolean {
+export function podeAtualizarEquipa(meta: GabineteMeta, uid: string, depois: AlteracaoEquipa): boolean {
   if (!gabIsUser(meta, uid)) return false;
+  if (!depois || typeof depois !== 'object') return false;
   const dono = meta.ownerUid === uid || meta.id === uid;
   if (dono) return true;
   const role = papelDoMembro(meta, uid);
-  const souAdmin = role === 'admin' || temPermissao(meta, uid, 'gerir-equipa');
-  if (!souAdmin) return false;
-  if (depois.ownerUid !== antes.ownerUid) return false;
-  const mesmo = (a: unknown, b: unknown) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
-  const mudouMembros = !mesmo(antes.members, depois.members);
-  const mudouCargos = !mesmo(antes.customRoles, depois.customRoles);
-  if ((mudouMembros || mudouCargos) && role !== 'admin') return false;
-  return true;
+  if (!role) return false;
+  const admin = role === 'admin';
+  if (!admin && !temPermissao(meta, uid, 'gerir-equipa')) return false;
+  if (depois.ownerUid !== undefined && depois.ownerUid !== meta.ownerUid) return false;
+  if (admin) return true;
+  const mudouMembros = depois.members !== undefined && !iguaisCanonico(depois.members, meta.members);
+  const mudouCargos = depois.customRoles !== undefined && !iguaisCanonico(depois.customRoles, meta.customRoles);
+  let mudouUids = false;
+  if (depois.memberUids !== undefined) {
+    const novos = uidsOrdenados(depois.memberUids);
+    const atuais = uidsOrdenados(meta.memberUids) || [];
+    mudouUids = !novos || JSON.stringify(novos) !== JSON.stringify(atuais);
+  }
+  return !mudouMembros && !mudouCargos && !mudouUids;
 }
 
-/** O dono nunca pode ser removido (regra do cliente/equipa). */
+/**
+ * Remover membro = alterar `members` em gabinetes/{id}. Espelho das regras
+ * Firestore: só o dono ou um membro com papel ATUAL 'admin' (um cargo
+ * `custom:…` com `gerir-equipa` não basta). O dono nunca é removido; um admin
+ * não remove outro admin (só o dono).
+ */
 export function podeRemoverMembro(meta: GabineteMeta, uid: string, alvoUid: string): boolean {
   if (!gabIsUser(meta, uid)) return false;
-  if (!alvoUid || alvoUid === meta.ownerUid) return false;
-  if (!(papelDoMembro(meta, uid) === 'admin' || temPermissao(meta, uid, 'gerir-equipa'))) return false;
+  if (!alvoUid || alvoUid === meta.ownerUid || alvoUid === meta.id) return false;
+  const dono = meta.ownerUid === uid || meta.id === uid;
+  const roleAtor = papelDoMembro(meta, uid);
+  if (!dono && roleAtor !== 'admin') return false;
   const roleAlvo = papelDoMembro(meta, alvoUid);
-  // Um admin só pode remover quem não é admin? (dono nunca; outro admin só o dono)
-  if (roleAlvo === 'admin' && !(meta.ownerUid === uid || meta.id === uid)) return false;
+  if (roleAlvo === 'admin' && !dono) return false;
   return true;
 }

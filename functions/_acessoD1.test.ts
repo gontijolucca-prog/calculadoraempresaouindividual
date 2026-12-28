@@ -16,7 +16,7 @@ import {
 } from './_acessoD1';
 import type { GabineteMeta } from './_acessoD1';
 import { FakeD1 } from './_d1Fake';
-import { CHARS_DOC_COFRE, CHARS_DOC_PADRAO } from './_d1';
+import { CHARS_DOC_COFRE, CHARS_DOC_PADRAO, MAX_UPDATED_AT_MS } from './_d1';
 
 const GID = 'gab_abc12345';
 
@@ -185,6 +185,18 @@ describe('_acessoD1 — papéis e permissões', () => {
     assert.equal(isValidGabineteDoc(null, 'tarefas'), false);
     assert.equal(isValidGabineteDoc([], 'tarefas'), false);
     assert.equal(isValidGabineteDoc({ _updatedAt: '2026-01-01' }, 'tarefas'), false);
+    // _updatedAt é o relógio LWW: valores absurdos (que bloqueavam escritas para sempre) são rejeitados
+    assert.equal(isValidGabineteDoc({ _updatedAt: 9007199254740991 }, 'tarefas'), false);
+    assert.equal(isValidGabineteDoc({ _updatedAt: MAX_UPDATED_AT_MS + 1 }, 'tarefas'), false);
+    assert.equal(isValidGabineteDoc({ _updatedAt: 0 }, 'tarefas'), true);
+    assert.equal(isValidGabineteDoc({ _updatedAt: MAX_UPDATED_AT_MS }, 'tarefas'), true);
+    assert.equal(isValidGabineteDoc({ _updatedAt: -1 }, 'tarefas'), false);
+    assert.equal(isValidGabineteDoc({ _updatedAt: Number.NaN }, 'tarefas'), false);
+    assert.equal(isValidGabineteDoc({ _updatedAt: Number.POSITIVE_INFINITY }, 'tarefas'), false);
+    assert.equal(isValidGabineteDoc({ updatedAt: 9007199254740991 }, 'tarefas'), false);
+    assert.equal(isValidGabineteDoc({ updatedAt: MAX_UPDATED_AT_MS + 1 }, 'clientes'), false);
+    assert.equal(isValidGabineteDoc({ updatedAt: 1700000000000 }, 'clientes'), true);
+    assert.equal(isValidGabineteDoc({ updatedAt: '2026-01-01T00:00:00Z' }, 'clientes'), true); // string ISO não é usada pelo LWW
     assert.equal(isValidGabineteDoc({ titulo: 'x'.repeat(300) }, 'tarefas'), false);
     assert.equal(isValidGabineteDoc({ titulo: 'x'.repeat(299) }, 'tarefas'), true);
     assert.equal(isValidGabineteDoc({ nome: 'x'.repeat(200) }, 'clientes'), false);
@@ -216,28 +228,52 @@ describe('_acessoD1 — papéis e permissões', () => {
     assert.equal(podeEscrever(meta, 'u_dono', 'cofre', null, { blob: 'x'.repeat(CHARS_DOC_PADRAO + 1000) }), true); // <=950k
   });
 
-  it('custom com gerir-equipa não altera membros/cargos nem se promove a admin', () => {
+  it('podeAtualizarEquipa compara com a meta real: custom com gerir-equipa não altera membros/cargos/memberUids', () => {
     // tem a permissão gerir-equipa...
     assert.equal(temPermissao(meta, 'u_equipa', 'gerir-equipa'), true);
     assert.equal(temPermissao(meta, 'u_dono', 'gerir-equipa'), true);
     assert.equal(temPermissao(meta, 'u_contab', 'gerir-equipa'), false);
     assert.equal(temPermissao(meta, 'u_estag', 'gerir-equipa'), false);
-    // ...mas não pode alterar members nem customRoles
-    const antes = { ownerUid: 'u_dono', members: { a: { role: 'estagiaria' } }, customRoles: { r1: { permissoes: [] } } };
-    const membrosMudados = { ownerUid: 'u_dono', members: { a: { role: 'admin' } }, customRoles: antes.customRoles };
-    const cargosMudados = { ownerUid: 'u_dono', members: antes.members, customRoles: { r1: { permissoes: ['gerir-equipa'] } } };
-    assert.equal(podeAtualizarEquipa(meta, 'u_equipa', antes, membrosMudados), false);
-    assert.equal(podeAtualizarEquipa(meta, 'u_equipa', antes, cargosMudados), false);
-    assert.equal(podeAtualizarEquipa(meta, 'u_equipa', antes, antes), true); // sem mudar equipa pode
-    // admin/dono podem
-    assert.equal(podeAtualizarEquipa(meta, 'u_admin', antes, membrosMudados), true);
-    assert.equal(podeAtualizarEquipa(meta, 'u_admin', antes, cargosMudados), true);
-    // não pode mudar ownerUid (nem admin)
-    assert.equal(podeAtualizarEquipa(meta, 'u_admin', antes, { ...antes, ownerUid: 'u_admin' }), false);
-    assert.equal(podeAtualizarEquipa(meta, 'u_dono', antes, { ...antes, ownerUid: 'u_admin' }), true);
-    // contabilista/estagiária não alteram
-    assert.equal(podeAtualizarEquipa(meta, 'u_contab', antes, antes), false);
-    assert.equal(podeAtualizarEquipa(meta, 'u_estag', antes, antes), false);
+    const igualAMeta = { ownerUid: meta.ownerUid, members: meta.members, memberUids: meta.memberUids, customRoles: meta.customRoles };
+    // ...sem mudar campos da equipa pode atualizar o resto (ex.: nome)
+    assert.equal(podeAtualizarEquipa(meta, 'u_equipa', igualAMeta), true);
+    assert.equal(podeAtualizarEquipa(meta, 'u_equipa', {}), true);
+    // promover-se a admin (members) → bloqueado, mesmo enviando um "depois" completo e plausível
+    const membrosPromovido = { ...meta.members, u_equipa: { ...meta.members.u_equipa, role: 'admin' } };
+    assert.equal(podeAtualizarEquipa(meta, 'u_equipa', { ...igualAMeta, members: membrosPromovido }), false);
+    assert.equal(podeAtualizarEquipa(meta, 'u_equipa', { members: membrosPromovido }), false);
+    // customRoles mudados (atribuir-se permissões) → bloqueado
+    const cargosMudados = {
+      ...meta.customRoles,
+      'custom:equipa': { nome: 'Gestor equipa', permissoes: ['gerir-equipa', 'editar-operacional', 'gerir-acessos'] },
+    };
+    assert.equal(podeAtualizarEquipa(meta, 'u_equipa', { ...igualAMeta, customRoles: cargosMudados }), false);
+    assert.equal(podeAtualizarEquipa(meta, 'u_equipa', { customRoles: cargosMudados }), false);
+    // memberUids também conta (dá acesso de leitura via gabIsUser)
+    assert.equal(podeAtualizarEquipa(meta, 'u_equipa', { ...igualAMeta, memberUids: [...meta.memberUids, 'u_intruso'] }), false);
+    assert.equal(podeAtualizarEquipa(meta, 'u_equipa', { memberUids: meta.memberUids.filter((u) => u !== 'u_contab') }), false);
+    // ...mas a mesma lista por outra ordem não é uma mudança
+    assert.equal(podeAtualizarEquipa(meta, 'u_equipa', { memberUids: [...meta.memberUids].reverse() }), true);
+    // ordem das chaves JSON não conta: mesmos members/customRoles com chaves noutra ordem → permitido
+    const membersInvertido = Object.fromEntries(
+      Object.entries(meta.members).reverse().map(([k, v]) => [k, { email: v.email, addedAt: v.addedAt, role: v.role }]),
+    );
+    const cargosInvertido = Object.fromEntries(
+      Object.entries(meta.customRoles).reverse().map(([k, v]) => [k, { permissoes: [...v.permissoes], nome: v.nome }]),
+    );
+    assert.equal(podeAtualizarEquipa(meta, 'u_equipa', { members: membersInvertido, customRoles: cargosInvertido }), true);
+    // admin pode mudar membros/cargos, mas não ownerUid
+    assert.equal(podeAtualizarEquipa(meta, 'u_admin', { ...igualAMeta, members: membrosPromovido }), true);
+    assert.equal(podeAtualizarEquipa(meta, 'u_admin', { customRoles: cargosMudados }), true);
+    assert.equal(podeAtualizarEquipa(meta, 'u_admin', { ...igualAMeta, ownerUid: 'u_admin' }), false);
+    // dono pode tudo (incluindo ownerUid)
+    assert.equal(podeAtualizarEquipa(meta, 'u_dono', { ...igualAMeta, ownerUid: 'u_admin', members: membrosPromovido }), true);
+    // contabilista/estagiária/intruso nunca alteram a equipa
+    assert.equal(podeAtualizarEquipa(meta, 'u_contab', igualAMeta), false);
+    assert.equal(podeAtualizarEquipa(meta, 'u_estag', igualAMeta), false);
+    assert.equal(podeAtualizarEquipa(meta, 'u_intruso', {}), false);
+    // cargo custom sem gerir-equipa também não
+    assert.equal(podeAtualizarEquipa(meta, 'u_restaurar', {}), false);
   });
 
   it('criar gabinete: regras de id, dono e conta técnica', () => {
@@ -254,16 +290,24 @@ describe('_acessoD1 — papéis e permissões', () => {
     assert.equal(GAB_ID_RE.test('gab_1234567'), false);
   });
 
-  it('remover membro: nunca o dono; só admin/gerir-equipa; admin não remove outro admin', () => {
+  it('remover membro: nunca o dono; só dono ou papel atual admin (gerir-equipa não chega)', () => {
     assert.equal(podeRemoverMembro(meta, 'u_admin', 'u_dono'), false);
+    assert.equal(podeRemoverMembro(meta, 'u_dono', 'u_dono'), false);
     assert.equal(podeRemoverMembro(meta, 'u_dono', 'u_estag'), true);
     assert.equal(podeRemoverMembro(meta, 'u_admin', 'u_estag'), true);
-    assert.equal(podeRemoverMembro(meta, 'u_equipa', 'u_estag'), true);
+    // custom com gerir-equipa NÃO pode remover membros (regras Firestore exigem role atual 'admin')
+    assert.equal(temPermissao(meta, 'u_equipa', 'gerir-equipa'), true);
+    assert.equal(podeRemoverMembro(meta, 'u_equipa', 'u_estag'), false);
+    assert.equal(podeRemoverMembro(meta, 'u_restaurar', 'u_estag'), false);
     assert.equal(podeRemoverMembro(meta, 'u_contab', 'u_estag'), false);
     assert.equal(podeRemoverMembro(meta, 'u_estag', 'u_contab'), false);
     assert.equal(podeRemoverMembro(meta, 'u_admin', 'u_admin'), false); // admin não remove admin (só o dono)
     assert.equal(podeRemoverMembro(meta, 'u_dono', 'u_admin'), true);
     assert.equal(podeRemoverMembro(meta, 'u_intruso', 'u_estag'), false);
+    assert.equal(podeRemoverMembro(meta, 'u_admin', ''), false);
+    // id legado (gabinete/{uid}): o dono é admin
+    const legado = metaLegadoDono('u_solo', 'u_solo');
+    assert.equal(podeRemoverMembro(legado, 'u_solo', 'u_solo'), false);
   });
 });
 

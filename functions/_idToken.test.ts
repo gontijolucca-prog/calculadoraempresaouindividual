@@ -120,6 +120,34 @@ describe('_idToken — verificação RS256 local', () => {
     assert.equal(pedidos, 2, 'kid desconhecido → refetch forçado (1 inicial + 1 forçado)');
   });
 
+  it('kid desconhecido não volta a pedir o JWKS em cada pedido (cooldown de 30 s)', async () => {
+    limparCacheJwks();
+    const c = await gerarChavesTeste('kid-a');
+    let pedidos = 0;
+    const fetchF = (async () => {
+      pedidos += 1;
+      return new Response(JSON.stringify({ keys: [c.jwkPublica] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' },
+      });
+    }) as typeof fetch;
+    const tOk = await assinarTokenTeste(c, payloadTokenTeste('u1', {}, agora));
+    assert.ok(await verificarIdToken(tOk, ENV, { fetchImpl: fetchF, agora }));
+    assert.equal(pedidos, 1);
+    // tokens com kid inventado: no máximo 1 refetch forçado dentro do cooldown
+    const tMau = await assinarTokenTeste(c, payloadTokenTeste('u2', {}, agora), { alg: 'RS256', kid: 'kid-inventado', typ: 'JWT' });
+    for (let i = 0; i < 10; i++) {
+      assert.equal(await verificarIdToken(tMau, ENV, { fetchImpl: fetchF, agora: agora + 1000 }), null);
+    }
+    assert.equal(pedidos, 2, '1 inicial + 1 refetch forçado; os restantes usam o cache');
+    // passado o cooldown, volta a tentar uma vez
+    assert.equal(await verificarIdToken(tMau, ENV, { fetchImpl: fetchF, agora: agora + 31_000 }), null);
+    assert.equal(pedidos, 3);
+    // e um token válido continua a ser aceite sem novo pedido
+    assert.ok(await verificarIdToken(tOk, ENV, { fetchImpl: fetchF, agora: agora + 31_000 }));
+    assert.equal(pedidos, 3);
+  });
+
   it('usa FIREBASE_PROJECT_ID da conta de serviço quando não há override', async () => {
     limparCacheJwks();
     const sa = JSON.stringify({ project_id: 'proj-sa', client_email: 'x@y', private_key: 'z' });

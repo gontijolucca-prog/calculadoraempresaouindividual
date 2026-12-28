@@ -35,6 +35,8 @@ interface ChaveJwks {
 interface EntradaCache {
   chaves: ChaveJwks[];
   expiraEm: number;
+  /** Último refetch forçado (kid desconhecido) — evita um pedido ao Google por cada token inventado. */
+  forcadoEm: number;
 }
 
 export interface OpcoesIdToken {
@@ -44,6 +46,7 @@ export interface OpcoesIdToken {
 }
 
 const JWKS_GOOGLE = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+const JWKS_COOLDOWN_FORCADO_MS = 30_000;
 const cacheJwks = new Map<string, EntradaCache>();
 
 export function limparCacheJwks(): void {
@@ -94,20 +97,36 @@ async function obterJwks(
 ): Promise<ChaveJwks[] | null> {
   const cache = cacheJwks.get(url);
   if (!forcar && cache && cache.expiraEm > agora) return cache.chaves;
+  // Refetch por kid desconhecido: no máximo 1 vez por cooldown (e nunca se o cache ainda é válido e acabou de ser refrescado).
+  if (forcar && cache && agora - cache.forcadoEm < JWKS_COOLDOWN_FORCADO_MS && cache.forcadoEm > 0) {
+    return cache.expiraEm > agora || cache.chaves.length ? cache.chaves : null;
+  }
   try {
     const res = await fetchImpl(url, { signal: AbortSignal.timeout(10_000) });
-    if (!res.ok) return null;
+    if (!res.ok) { marcarForcado(url, cache, agora, forcar); return null; }
     const data = await res.json() as { keys?: ChaveJwks[] };
     const chaves = Array.isArray(data?.keys) ? data.keys.filter((k) => k && typeof k.kid === 'string' && k.kty === 'RSA' && k.n && k.e) : [];
-    if (!chaves.length) return null;
+    if (!chaves.length) { marcarForcado(url, cache, agora, forcar); return null; }
     const cc = res.headers?.get?.('cache-control') || '';
     const m = /max-age=(\d+)/i.exec(cc);
     const maxAge = m ? Math.min(Math.max(Number(m[1]), 60), 86_400) : 3600;
-    cacheJwks.set(url, { chaves, expiraEm: agora + maxAge * 1000 });
+    cacheJwks.set(url, {
+      chaves,
+      expiraEm: agora + maxAge * 1000,
+      forcadoEm: forcar ? agora : (cache?.forcadoEm ?? 0),
+    });
     return chaves;
   } catch {
+    marcarForcado(url, cache, agora, forcar);
     return null;
   }
+}
+
+/** Regista a tentativa falhada de refetch forçado para não repetir em cada pedido. */
+function marcarForcado(url: string, cache: EntradaCache | undefined, agora: number, forcar: boolean): void {
+  if (!forcar) return;
+  if (cache) cache.forcadoEm = agora;
+  else cacheJwks.set(url, { chaves: [], expiraEm: 0, forcadoEm: agora });
 }
 
 async function verificarAssinatura(
