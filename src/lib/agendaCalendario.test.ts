@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  diasNoMes, primeiroDiaDoMes, diaValidoNoMes, inicioSemanaSegunda, itensOcultosNoDia,
+  diasNoMes, primeiroDiaDoMes, diaValidoNoMes, inicioSemanaSegunda, itensOcultosNoDia, resumoDia,
 } from './agendaCalendario';
 
 describe('agenda — dias do mês', () => {
@@ -84,5 +84,22 @@ describe('agenda — "+N mais"', () => {
   it('dia sem eventos devolve 0', () => {
     assert.equal(itensOcultosNoDia(undefined), 0);
     assert.equal(itensOcultosNoDia({ tarefas: [], obrs: [], alertas: [] }), 0);
+  });
+});
+
+describe('agenda — resumo do dia no telemóvel', () => {
+  it('sem eventos: tudo a zero', () => {
+    assert.deepEqual(resumoDia(undefined), { tarefas: 0, obrs: 0, alertas: 0, total: 0 });
+  });
+
+  it('conta cada tipo e o total', () => {
+    assert.deepEqual(
+      resumoDia({ tarefas: [1, 2, 3], obrs: [1], alertas: [1, 2] }),
+      { tarefas: 3, obrs: 1, alertas: 2, total: 6 },
+    );
+  });
+
+  it('conta todos os itens, mesmo os que não cabem nos chips', () => {
+    assert.equal(resumoDia({ tarefas: [1, 2, 3], obrs: [1, 2, 3, 4], alertas: [] }).total, 7);
   });
 });

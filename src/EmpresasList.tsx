@@ -376,7 +376,10 @@ export default function EmpresasList({ onNavigate, onSelect, onNovaEmpresaManual
                   <div className="w-10 h-10 rounded-[10px] bg-[#0B1D2D]/10 text-[#0B1D2D] flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
                     <Pencil className="w-5 h-5" />
                   </div>
-                  <div className="text-[15px] font-[800] text-[#0B1D2D]">Preencher à mão <span className="ml-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-700">mais simples</span></div>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-[800] text-[#0B1D2D]">
+                    <span>Preencher à mão</span>
+                    <span className="shrink-0 whitespace-nowrap rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-[700] text-emerald-700">mais simples</span>
+                  </div>
                   <p className="text-[12px] text-[#6B7280] font-[500] mt-1 leading-snug">
                     Só precisa do nome e do NIF. O resto pode ficar para depois.
                   </p>
@@ -393,7 +396,7 @@ export default function EmpresasList({ onNavigate, onSelect, onNovaEmpresaManual
                     <Files className="w-5 h-5" />
                   </div>
                   <div>
-                    <div className="text-[15px] font-[800] text-[#0B1D2D]">Importar lote de SAF-Ts</div>
+                    <div className="text-[15px] font-[800] text-[#0B1D2D]">Importar lote de <span className="whitespace-nowrap">SAF-Ts</span></div>
                     <p className="text-[12px] text-[#6B7280] font-[500] mt-1 leading-snug">
                       Vários ficheiros de uma vez — uma empresa por ficheiro. NIFs já na carteira são ignorados.
                     </p>

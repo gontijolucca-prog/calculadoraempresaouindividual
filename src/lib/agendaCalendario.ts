@@ -39,6 +39,24 @@ export interface EventosDoDia<T, O, A> {
   alertas: A[];
 }
 
+export interface ResumoDia {
+  tarefas: number;
+  obrs: number;
+  alertas: number;
+  total: number;
+}
+
+/**
+ * Contagem por tipo dos eventos de um dia. No telemóvel a célula do calendário
+ * é estreita de mais para texto: mostra estes números em vez de chips cortados.
+ */
+export function resumoDia<T, O, A>(ev: EventosDoDia<T, O, A> | undefined): ResumoDia {
+  const tarefas = ev?.tarefas?.length ?? 0;
+  const obrs = ev?.obrs?.length ?? 0;
+  const alertas = ev?.alertas?.length ?? 0;
+  return { tarefas, obrs, alertas, total: tarefas + obrs + alertas };
+}
+
 /**
  * Quantos itens do dia não cabem na célula (mostram-se 2 de cada tipo).
  * É o número do "+N mais" — tem de bater com o que fica escondido, senão o

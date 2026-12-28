@@ -247,7 +247,7 @@ export function MapaRHView({ clientes, obrigacoes, canEdit = true }: { clientes:
 
   return (
     <div data-print-scope className="space-y-3">
-      {/* Filtros — réplica imagem 2 (Nº Mapa, Ano, Trimestre, Cliente, Gestor, Grupo) + ano local */}
+      {/* Filtros do Mapa RH — rótulos próprios do RH (Nº Mapa RH, Pilar de RH, Regime IVA do cliente) */}
       <div className="bg-white rounded-xl border border-zinc-200 shadow-sm p-3 space-y-2.5">
         <div className="flex items-center gap-2">
           <CabecalhoFiltros aberto={filtrosAbertos} onToggle={() => setFiltrosAbertos(v => !v)} ativos={[filtroCliente, gestor, grupo, trim, filtroPilar, filtroEstado, filtroRegime].filter(Boolean).length} />
@@ -255,8 +255,8 @@ export function MapaRHView({ clientes, obrigacoes, canEdit = true }: { clientes:
         </div>
         <div className={filtrosAbertos ? 'space-y-2.5' : 'hidden'}>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6 items-end">
-          <CampoFiltro label="Nº Mapa">
-            <input value="5" readOnly className="w-full px-2 py-1.5 rounded border border-zinc-300 bg-zinc-50 text-sm text-center" />
+          <CampoFiltro label="Nº Mapa RH">
+            <input value="5" readOnly aria-label="Nº do Mapa RH" className="w-full px-2 py-1.5 rounded border border-zinc-300 bg-zinc-50 text-sm text-center" />
           </CampoFiltro>
           <CampoFiltro label="Ano">
             <select value={String(ano)} onChange={e=>setAno(parseInt(e.target.value)||new Date().getFullYear())} className="w-full px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
@@ -295,9 +295,9 @@ export function MapaRHView({ clientes, obrigacoes, canEdit = true }: { clientes:
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 items-end">
-          <CampoFiltro label="Tipo de tarefa" className="sm:col-span-1">
+          <CampoFiltro label="Pilar de RH" className="sm:col-span-1">
             <select value={filtroPilar} onChange={e=>setFiltroPilar(e.target.value)} className="w-full min-w-0 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm focus:ring-1 focus:ring-zinc-300 focus:border-zinc-400">
-              <option value="">(todos os tipos)</option>
+              <option value="">(todos os pilares)</option>
               {pilares.map(p=> <option key={p.key} value={p.key}>{p.labelFull}</option>)}
             </select>
           </CampoFiltro>
@@ -308,7 +308,7 @@ export function MapaRHView({ clientes, obrigacoes, canEdit = true }: { clientes:
               <option value="nao_aplica">⊘ Não se aplica</option>
             </select>
           </CampoFiltro>
-          <CampoFiltro label="Regime IVA">
+          <CampoFiltro label="Regime IVA do cliente">
             <select value={filtroRegime} onChange={e=>setFiltroRegime(e.target.value)} className="w-full min-w-0 px-2 py-1.5 rounded border border-zinc-300 bg-white text-sm">
               <option value="">(todos)</option>
               <option value="isencao53">Isenção 53</option>

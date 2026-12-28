@@ -433,14 +433,36 @@ function BackupForm({ onRestored }: { onRestored: (s: OfficeSettings) => void })
         <p className="text-[13px] text-[#64748B] font-[500] mb-4 max-w-[62ch]">
           Os registos da cópia são repostos neste gabinete. Nada é apagado: o que já existe é substituído pelo conteúdo do ficheiro.
         </p>
+        {/* O input nativo mostra "Choose File / No file chosen" (inglês do browser).
+            Fica escondido; o botão e o nome do ficheiro são nossos, em português. */}
         <input
           ref={inputRef}
+          id="backup-ficheiro"
           type="file"
           accept="application/json,.json"
           data-testid="backup-file"
-          onChange={(e) => { const f = e.target.files?.[0]; if (f) void lerFicheiro(f); }}
-          className="block w-full text-[12.5px] text-[#64748B] file:mr-3 file:px-3 file:py-2 file:rounded-[8px] file:border-0 file:bg-[#F1F5F9] file:text-[#0F172A] file:text-[12px] file:font-[700] hover:file:bg-[#E2E8F0]"
+          aria-hidden="true"
+          tabIndex={-1}
+          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void lerFicheiro(f); }}
+          className="sr-only"
         />
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[10px] border-2 border-[#E2E8F0] bg-white text-[13px] font-[800] text-[#0F172A] hover:border-[var(--accent)] hover:bg-[#F8FAFC] active:scale-[0.98] transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+          >
+            <Upload className="w-4 h-4" aria-hidden="true" /> Escolher ficheiro
+          </button>
+          <span
+            className={`min-w-0 max-w-full truncate text-[12.5px] font-[600] ${nomeFicheiro ? 'text-[#0F172A]' : 'text-[#64748B]'}`}
+            aria-live="polite"
+            title={nomeFicheiro || undefined}
+          >
+            {nomeFicheiro || 'Nenhum ficheiro escolhido'}
+          </span>
+        </div>
+        <p className="mt-1.5 text-[11.5px] font-[500] text-[#64748B]">Só ficheiros .json exportados pelo Estudo360 (botão Exportar gabinete).</p>
 
         {previsto && previsto.ok === false && (
           <div className="mt-4 flex items-start gap-2 p-3 rounded-[10px] bg-red-50 border border-red-200">

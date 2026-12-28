@@ -7,7 +7,7 @@ import { marcarObrigacaoEmTodoLado, marcarTarefaEmTodoLado } from './lib/obrigac
 import { estadosPorChave, chaveObrigacao, chaveDaCelula } from './lib/obrigacaoIdentidade';
 import { migrarAssuntosParaTarefasV1, linkColaboradorPorEmail, upsertCliente, deleteCliente, restaurarGabineteItem, purgarGabineteItem, purgarClienteDefinitivo, flushOutbox } from './lib/gabinete';
 import { filterActive } from './lib/gabineteSelectors';
-import { diasNoMes, inicioSemanaSegunda, diaValidoNoMes, primeiroDiaDoMes, itensOcultosNoDia } from './lib/agendaCalendario';
+import { diasNoMes, inicioSemanaSegunda, diaValidoNoMes, primeiroDiaDoMes, itensOcultosNoDia, resumoDia } from './lib/agendaCalendario';
 import { can, deriveRole } from './lib/permissions';
 import { getSyncSnapshot, subscribeSync, type SyncSnapshot } from './lib/sync';
 import { mesPermitidoNaCelula } from './lib/mapaCelulas';
@@ -511,21 +511,35 @@ function AgendaView({ tarefas, obrigacoes, alertas, clientes, activeEmpresaId, a
             {Array.from({length: daysInMonth}).map((_,i)=> {
               const d = i+1;
               const ev = eventsByDay[d];
-              const count = ev ? ev.tarefas.length + ev.obrs.length + ev.alertas.length : 0;
+              const resumo = resumoDia(ev);
+              const count = resumo.total;
               const ocultos = itensOcultosNoDia(ev);
               const isSel = sel===d;
               const hoje = new Date();
               const isToday = hoje.getFullYear()===anoCur && hoje.getMonth()+1===mesCur && hoje.getDate()===d;
+              const resumoAria = count===0 ? 'sem itens' : [
+                resumo.tarefas ? `${resumo.tarefas} tarefa${resumo.tarefas===1 ? '' : 's'}` : '',
+                resumo.obrs ? `${resumo.obrs} obrigaç${resumo.obrs===1 ? 'ão' : 'ões'}` : '',
+                resumo.alertas ? `${resumo.alertas} alerta${resumo.alertas===1 ? '' : 's'}` : '',
+              ].filter(Boolean).join(', ');
               return (
-                <button key={d} onClick={()=>setSel(d)} className={`min-h-[84px] rounded-xl border text-left p-2 flex flex-col gap-1 transition ${isSel ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow' : isToday ? 'bg-blue-50 border-blue-200' : 'bg-white border-zinc-200 hover:bg-zinc-50'}`}>
+                <button key={d} onClick={()=>setSel(d)} aria-label={`${d} de ${mesLabel} — ${resumoAria}`} aria-pressed={isSel} className={`min-h-[84px] rounded-xl border text-left p-2 flex flex-col gap-1 transition ${isSel ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow' : isToday ? 'bg-blue-50 border-blue-200' : 'bg-white border-zinc-200 hover:bg-zinc-50'}`}>
                   <span className={`text-sm font-bold ${isSel ? 'text-white' : isToday ? 'text-[var(--accent)]' : 'text-zinc-900'}`}>{d}</span>
                   {count>0 && (
-                    <div className="space-y-0.5">
-                      {ev.tarefas.slice(0,2).map(t=> <div key={t.id} className={`text-[10px] truncate px-1.5 py-0.5 rounded-full ${isSel ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'}`}>{t.horaVencimento ? `${t.horaVencimento} ` : ''}{t.titulo.slice(0,18)}</div>)}
-                      {ev.obrs.slice(0,2).map(o=> <div key={o.id} className={`text-[10px] truncate px-1.5 py-0.5 rounded-full ${isSel ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'}`}>{o.tipo.toUpperCase()}</div>)}
-                      {ev.alertas.slice(0,2).map(a=> <div key={a.id} className={`text-[10px] truncate px-1.5 py-0.5 rounded-full ${isSel ? 'bg-white/20 text-white' : 'bg-rose-100 text-rose-800'}`}>{a.texto.slice(0,18)}</div>)}
-                      {ocultos>0 && <div className={`text-[10px] ${isSel? 'text-white/70':'text-zinc-500'}`}>+{ocultos} mais</div>}
-                    </div>
+                    <>
+                      {/* Telemóvel: a coluna é estreita de mais para texto — mostra a contagem por tipo, sem cortar palavras. */}
+                      <div className="flex flex-col items-start gap-0.5 sm:hidden" aria-hidden="true">
+                        {resumo.tarefas>0 && <span className={`inline-flex items-center gap-0.5 rounded-full px-1 py-0.5 text-[10px] font-bold leading-none tabular-nums ${isSel ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'}`}><span className={`w-1.5 h-1.5 rounded-full ${isSel ? 'bg-white' : 'bg-amber-500'}`} />{resumo.tarefas}</span>}
+                        {resumo.obrs>0 && <span className={`inline-flex items-center gap-0.5 rounded-full px-1 py-0.5 text-[10px] font-bold leading-none tabular-nums ${isSel ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'}`}><span className={`w-1.5 h-1.5 rounded-full ${isSel ? 'bg-white' : 'bg-emerald-600'}`} />{resumo.obrs}</span>}
+                        {resumo.alertas>0 && <span className={`inline-flex items-center gap-0.5 rounded-full px-1 py-0.5 text-[10px] font-bold leading-none tabular-nums ${isSel ? 'bg-white/20 text-white' : 'bg-rose-100 text-rose-800'}`}><span className={`w-1.5 h-1.5 rounded-full ${isSel ? 'bg-white' : 'bg-rose-500'}`} />{resumo.alertas}</span>}
+                      </div>
+                      <div className="hidden sm:block space-y-0.5">
+                        {ev.tarefas.slice(0,2).map(t=> <div key={t.id} className={`text-[10px] truncate px-1.5 py-0.5 rounded-full ${isSel ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'}`}>{t.horaVencimento ? `${t.horaVencimento} ` : ''}{t.titulo.slice(0,18)}</div>)}
+                        {ev.obrs.slice(0,2).map(o=> <div key={o.id} className={`text-[10px] truncate px-1.5 py-0.5 rounded-full ${isSel ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'}`}>{o.tipo.toUpperCase()}</div>)}
+                        {ev.alertas.slice(0,2).map(a=> <div key={a.id} className={`text-[10px] truncate px-1.5 py-0.5 rounded-full ${isSel ? 'bg-white/20 text-white' : 'bg-rose-100 text-rose-800'}`}>{a.texto.slice(0,18)}</div>)}
+                        {ocultos>0 && <div className={`text-[10px] ${isSel? 'text-white/70':'text-zinc-500'}`}>+{ocultos} mais</div>}
+                      </div>
+                    </>
                   )}
                 </button>
               );

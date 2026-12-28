@@ -382,7 +382,17 @@ textarea:focus-visible,
 .mapa-tabela thead th { color: #f8fafc !important; text-transform: uppercase; letter-spacing: 0.07em; font-weight: 800 !important; border-left-color: rgba(255,255,255,0.14) !important; }
 .mapa-tabela thead th.sticky { background: #0f172a !important; }
 .mapa-tabela tbody td { transition: background-color 140ms ease, color 140ms ease; }
-.mapa-tabela tbody tr:hover > td { background-color: rgba(6, 119, 255, 0.05); }
+/* Hover não pode apagar o fundo de estado (✓ verde / ⊘ cinza) das células. */
+.mapa-tabela tbody tr:hover > td:not(.bg-emerald-50):not(.bg-zinc-50) { background-color: rgba(6, 119, 255, 0.05); }
+/* Mapa Geral: a primeira linha são as faixas Fiscal/Contabilidade/RH, cada uma
+   com a sua cor. O cabeçalho escuro aplica-se só à linha das obrigações. */
+.mapa-tabela.mapa-geral thead tr:first-child { background: #ffffff !important; }
+.mapa-tabela.mapa-geral thead tr:first-child th { text-transform: uppercase; }
+.mapa-tabela.mapa-geral thead tr:first-child th:not(.sticky) { border-left-color: rgba(15, 23, 42, 0.12) !important; }
+.mapa-tabela.mapa-geral thead tr:first-child th.bg-blue-100 { color: #1e3a8a !important; }
+.mapa-tabela.mapa-geral thead tr:first-child th.bg-amber-100 { color: #78350f !important; }
+.mapa-tabela.mapa-geral thead tr:first-child th.bg-emerald-100 { color: #064e3b !important; }
+.mapa-tabela.mapa-geral thead tr:first-child th.sticky { background: #0f172a !important; color: #f8fafc !important; }
 .mapa-tabela tbody tr.bg-\[\#ECECEC\] > td { background-color: #f1f5f9 !important; }
 .mapa-tabela tbody tr.bg-\[\#ECECEC\]:hover > td { background-color: #e8eff8 !important; }
 .mapa-tabela tbody tr.bg-\[\#ECECEC\] .font-semibold { letter-spacing: -0.01em; }
