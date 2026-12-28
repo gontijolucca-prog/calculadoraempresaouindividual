@@ -113,7 +113,7 @@ export default function TopBarGlobal({ title, subtitle, onGo, onOpenMenu, nav, a
               type="button"
               onClick={onClientClick}
               title="A trabalhar neste cliente — clique para trocar"
-              className="hidden sm:flex items-center gap-2 rounded-full border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11.5px] font-[700] text-rose-700 hover:bg-rose-100 transition-colors max-w-[240px]"
+              className="hidden sm:flex items-center gap-2 rounded-full border-2 border-dashed border-rose-500 bg-rose-50 px-3 py-1.5 text-[11.5px] font-[800] text-rose-700 hover:bg-rose-100 transition-colors max-w-[240px] shadow-[0_0_0_2px_rgba(244,63,94,0.12)]"
             >
               <span className="relative flex h-2 w-2 shrink-0">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-500 opacity-60" />
@@ -138,14 +138,14 @@ export default function TopBarGlobal({ title, subtitle, onGo, onOpenMenu, nav, a
             <>
               <button
                 onClick={clearActiveGabineteAndReload}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-full border-2 border-dashed border-[var(--accent)] bg-[var(--accent)]/5 px-3 py-1.5 text-xs font-[800] text-[var(--accent)] hover:bg-[var(--accent)]/10 transition-colors"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50"
                 title="Trocar de gabinete"
               >
                 {(nome || 'Escolher gabinete').slice(0, 28)} · Trocar
               </button>
               <button
                 onClick={clearActiveGabineteAndReload}
-                className="sm:hidden inline-flex items-center gap-1 rounded-full border-2 border-dashed border-[var(--accent)] bg-[var(--accent)]/5 px-2.5 py-1 text-[11px] font-[800] text-[var(--accent)]"
+                className="sm:hidden inline-flex items-center gap-1 rounded-full border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-700"
                 title={`Gabinete: ${nome || 'escolher'} — trocar`}
               >
                 {(nome || 'Gabinete').slice(0, 12)} · Trocar
