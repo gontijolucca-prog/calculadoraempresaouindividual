@@ -1,29 +1,32 @@
 /**
  * Contabilidade — regras de acesso e operações do lado do servidor.
  *
- * O browser só LÊ a contabilidade no Firestore (onSnapshot). Todas as
- * escritas passam por esta camada, chamada pela Pages Function
- * `/api/contabilidade` com o ID token do utilizador. O servidor:
- *  - valida o token e o cargo no gabinete (admin/contabilista ou permissão
- *    personalizada `ver-contabilidade` / `editar-contabilidade`);
- *  - reconstrói o estado a partir dos movimentos publicados no Firestore;
+ * O browser lê o estado através de `GET /api/contabilidade` e todas as
+ * escritas passam por `POST /api/contabilidade` (esta camada). O servidor:
+ *  - valida o token e o cargo no gabinete (`_acessoD1`: admin/contabilista ou
+ *    permissão personalizada `ver-contabilidade` / `editar-contabilidade`);
+ *  - reconstrói o estado a partir da D1 (`_contabD1`: config + lançamentos +
+ *    auditoria + fechos);
  *  - executa o motor contabilístico (o mesmo código da aplicação);
- *  - grava config + movimento + auditoria + fecho na mesma operação.
- *
- * O cliente nunca escreve diretamente nas coleções de contabilidade; as
- * regras do Firestore recusam escritas de clientes nestes caminhos.
+ *  - grava config + movimento + auditoria + fecho na mesma operação atómica
+ *    com guarda de `rev` (conflito → `ConflitoRevD1`, a API relê e repete).
  */
+import { dbDados } from './_d1';
 import {
-  commitFirestoreBatch,
-  firestoreList,
-  getFirestoreDoc,
-  type FirestoreBatchWrite,
-} from './_firebaseAdmin';
+  ConflitoRevD1,
+  carregarEstadoRemotoD1,
+  gravarAcaoD1,
+  type EstadoRemotoD1,
+} from './_contabD1';
 import {
   loadGabinete,
   type AuthContext,
-  type GabineteMetaLite,
 } from './_equipaAccess';
+import {
+  resolverAcessoContabilidade as resolverAcessoContabilidadeD1,
+  type AcessoContabilidade,
+  type GabineteMeta,
+} from './_acessoD1';
 import {
   adicionarConta,
   atualizarConfiguracao,
@@ -46,16 +49,15 @@ import type {
   DadosExercicio,
   DadosNovoLancamento,
   EventoAuditoriaContabil,
-  LancamentoContabil,
-  LinhaLancamento,
-  PeriodoFechado,
   TaxonomiaSaft,
   TipoLancamento,
 } from '../src/lib/contabilidade/tipos';
 import { VERSAO_CONTABILIDADE } from '../src/lib/contabilidade/tipos';
 
 type Env = Record<string, unknown>;
-type FetchLike = typeof fetch;
+
+export { ConflitoRevD1 };
+export type EstadoRemoto = EstadoRemotoD1;
 
 export class ContabError extends Error {
   constructor(
@@ -68,57 +70,12 @@ export class ContabError extends Error {
   }
 }
 
-// ─── Acessos (espelho do cliente e das regras Firestore) ─────────────────────
+// ─── Acessos (fonte única: _acessoD1, espelho das regras Firestore) ──────────
 
-export interface AcessoContabilidade {
-  membro: boolean;
-  role: string;
-  ver: boolean;
-  editar: boolean;
-  restaurar: boolean;
-}
+export type { AcessoContabilidade };
 
-const PERMISSOES_ADMIN = [
-  'editar-operacional', 'editar-clientes', 'gerir-obrigacoes',
-  'ver-cofre', 'editar-cofre', 'apagar', 'restaurar', 'purgar',
-  'gerir-equipa', 'gerir-acessos', 'gerir-gabinete',
-  'ver-contabilidade', 'editar-contabilidade',
-];
-const PERMISSOES_CONTABILISTA = [
-  'editar-operacional', 'editar-clientes', 'gerir-obrigacoes',
-  'ver-cofre', 'editar-cofre', 'apagar', 'restaurar',
-  'ver-contabilidade', 'editar-contabilidade',
-];
-const PERMISSOES_ESTAGIARIA = ['editar-operacional'];
-
-function cargoDoMembro(meta: GabineteMetaLite, uid: string): string {
-  if (!uid) return '';
-  if (meta.ownerUid === uid || meta.id === uid) return 'admin';
-  const direto = String(meta.members?.[uid]?.role || '').trim();
-  if (direto) return direto;
-  if (Array.isArray(meta.memberUids) && meta.memberUids.includes(uid)) return 'contabilista';
-  return '';
-}
-
-function permissoesDoCargo(meta: GabineteMetaLite, role: string): string[] {
-  if (role === 'admin') return PERMISSOES_ADMIN;
-  if (role === 'contabilista') return PERMISSOES_CONTABILISTA;
-  if (role === 'estagiaria') return PERMISSOES_ESTAGIARIA;
-  if (role.startsWith('custom:')) {
-    return meta.customRoles?.[role]?.permissoes
-      || meta.customRoles?.[role.slice('custom:'.length)]?.permissoes
-      || [];
-  }
-  return [];
-}
-
-export function resolverAcessoContabilidade(meta: GabineteMetaLite, uid: string): AcessoContabilidade {
-  const role = cargoDoMembro(meta, uid);
-  const permissoes = role ? permissoesDoCargo(meta, role) : [];
-  const editar = permissoes.includes('editar-contabilidade');
-  const ver = permissoes.includes('ver-contabilidade') || editar;
-  const restaurar = role === 'admin' || permissoes.includes('gerir-gabinete');
-  return { membro: !!role, role, ver, editar, restaurar };
+export function resolverAcessoContabilidade(meta: GabineteMeta, uid: string): AcessoContabilidade {
+  return resolverAcessoContabilidadeD1(meta, uid);
 }
 
 // ─── Validação de payloads ───────────────────────────────────────────────────
@@ -269,184 +226,6 @@ export function validarLancamentoInput(payload: unknown): DadosNovoLancamento {
   };
 }
 
-// ─── Firestore: leitura e reconstrução do estado ─────────────────────────────
-
-interface DocListado { path: string; data: Record<string, unknown> }
-
-export interface EstadoRemoto {
-  base: string;
-  contab: ContabilidadeEmpresa | null;
-  /** `updateTime` do documento de configuração; usado como pré-condição de concorrência. */
-  configUpdateTime?: string;
-  docs: { lancamentos: DocListado[]; auditoria: DocListado[]; fechos: DocListado[] };
-}
-
-function idDoDoc(doc: { path: string }): string {
-  return doc.path.split('/').pop() || '';
-}
-
-function normalizarContab(
-  config: Record<string, unknown>,
-  empresaId: string,
-  lancDocs: DocListado[],
-  auditDocs: DocListado[],
-  fechoDocs: DocListado[],
-): ContabilidadeEmpresa {
-  const lancamentos = lancDocs.map((d) => {
-    const l = d.data as unknown as LancamentoContabil;
-    return { ...l, id: idDoDoc(d) };
-  }).sort((a, b) => (a.criadoEm - b.criadoEm) || a.id.localeCompare(b.id));
-
-  const auditoria = auditDocs.map((d) => {
-    const ev = d.data as unknown as EventoAuditoriaContabil;
-    return { ...ev, id: idDoDoc(d) };
-  }).sort((a, b) => (a.em - b.em) || a.id.localeCompare(b.id));
-
-  const periodosFechados: Record<string, PeriodoFechado> = {};
-  for (const d of fechoDocs) {
-    const chave = idDoDoc(d);
-    const f = d.data as unknown as Partial<PeriodoFechado>;
-    periodosFechados[chave] = {
-      fechadoEm: typeof f.fechadoEm === 'number' ? f.fechadoEm : 0,
-      fechadoPor: typeof f.fechadoPor === 'string' ? f.fechadoPor : '',
-    };
-  }
-
-  return {
-    versao: VERSAO_CONTABILIDADE,
-    empresaId,
-    exercicio: config.exercicio as DadosExercicio,
-    taxonomia: config.taxonomia as TaxonomiaSaft,
-    contas: (config.contas as ContabilidadeEmpresa['contas']) || [],
-    diarios: (config.diarios as ContabilidadeEmpresa['diarios']) || [],
-    saldosAbertura: (config.saldosAbertura as ContabilidadeEmpresa['saldosAbertura']) || {},
-    lancamentos,
-    periodosFechados,
-    auditoria,
-    configSaft: config.configSaft as ConfigSaft,
-    atualizadoEm: typeof config.atualizadoEm === 'number' ? config.atualizadoEm : 0,
-  };
-}
-
-export async function carregarEstadoRemoto(
-  env: Env,
-  gabineteId: string,
-  empresaId: string,
-  fetchImpl: FetchLike = fetch,
-): Promise<EstadoRemoto> {
-  const base = `gabinete/${gabineteId}/contabilidade/${empresaId}`;
-  const [configDoc, lancDocs, auditDocs, fechoDocs] = await Promise.all([
-    getFirestoreDoc<Record<string, unknown>>(env, base, fetchImpl),
-    firestoreList(env, `${base}/lancamentos`, fetchImpl),
-    firestoreList(env, `${base}/auditoria`, fetchImpl),
-    firestoreList(env, `${base}/fechos`, fetchImpl),
-  ]);
-  const docs = { lancamentos: lancDocs, auditoria: auditDocs, fechos: fechoDocs };
-  if (!configDoc) return { base, contab: null, docs };
-  return {
-    base,
-    contab: normalizarContab(configDoc.data, empresaId, lancDocs, auditDocs, fechoDocs),
-    configUpdateTime: configDoc.updateTime,
-    docs,
-  };
-}
-
-/** Constrói os documentos a escrever para uma ação normal (append-only). */
-export function calcularEscritas(
-  base: string,
-  antes: ContabilidadeEmpresa | null,
-  depois: ContabilidadeEmpresa,
-  uid: string,
-  agoraMs: number,
-  configPrecondition?: FirestoreBatchWrite['precondition'],
-): FirestoreBatchWrite[] {
-  const escritas: FirestoreBatchWrite[] = [];
-  const meta = { _uid: uid, _atualizadoEm: agoraMs };
-  escritas.push({
-    path: base,
-    ...(configPrecondition ? { precondition: configPrecondition } : {}),
-    data: {
-      versao: depois.versao,
-      empresaId: depois.empresaId,
-      exercicio: depois.exercicio,
-      taxonomia: depois.taxonomia,
-      contas: depois.contas,
-      diarios: depois.diarios,
-      saldosAbertura: depois.saldosAbertura,
-      configSaft: depois.configSaft,
-      atualizadoEm: depois.atualizadoEm,
-      ...meta,
-    },
-  });
-  const idsLancAntes = new Set((antes?.lancamentos ?? []).map((l) => l.id));
-  for (const l of depois.lancamentos) {
-    if (idsLancAntes.has(l.id)) continue;
-    escritas.push({ path: `${base}/lancamentos/${l.id}`, data: { ...l, _uid: uid } });
-  }
-  const idsEvAntes = new Set((antes?.auditoria ?? []).map((e) => e.id));
-  for (const ev of depois.auditoria) {
-    if (idsEvAntes.has(ev.id)) continue;
-    escritas.push({ path: `${base}/auditoria/${ev.id}`, data: { ...ev, _uid: uid } });
-  }
-  const fechosAntes = new Set(Object.keys(antes?.periodosFechados ?? {}));
-  for (const [chave, f] of Object.entries(depois.periodosFechados)) {
-    if (fechosAntes.has(chave)) continue;
-    escritas.push({ path: `${base}/fechos/${chave}`, data: { chave, fechadoEm: f.fechadoEm, fechadoPor: f.fechadoPor, _uid: uid } });
-  }
-  return escritas;
-}
-
-/** Escritas de restauro: substitui o conteúdo e apaga o que sobra do estado antigo. */
-export function calcularEscritasRestauro(
-  base: string,
-  estadoAtual: EstadoRemoto,
-  depois: ContabilidadeEmpresa,
-  uid: string,
-  agoraMs: number,
-  configPrecondition?: FirestoreBatchWrite['precondition'],
-): FirestoreBatchWrite[] {
-  const escritas: FirestoreBatchWrite[] = [];
-  const meta = { _uid: uid, _atualizadoEm: agoraMs };
-  escritas.push({
-    path: base,
-    ...(configPrecondition ? { precondition: configPrecondition } : {}),
-    data: {
-      versao: depois.versao,
-      empresaId: depois.empresaId,
-      exercicio: depois.exercicio,
-      taxonomia: depois.taxonomia,
-      contas: depois.contas,
-      diarios: depois.diarios,
-      saldosAbertura: depois.saldosAbertura,
-      configSaft: depois.configSaft,
-      atualizadoEm: depois.atualizadoEm,
-      ...meta,
-    },
-  });
-  const manterLanc = new Set(depois.lancamentos.map((l) => l.id));
-  for (const l of depois.lancamentos) {
-    escritas.push({ path: `${base}/lancamentos/${l.id}`, data: { ...l, _uid: uid } });
-  }
-  for (const d of estadoAtual.docs.lancamentos) {
-    if (!manterLanc.has(idDoDoc(d))) escritas.push({ path: d.path, data: null });
-  }
-  const manterAud = new Set(depois.auditoria.map((e) => e.id));
-  for (const ev of depois.auditoria) {
-    escritas.push({ path: `${base}/auditoria/${ev.id}`, data: { ...ev, _uid: uid } });
-  }
-  for (const d of estadoAtual.docs.auditoria) {
-    if (!manterAud.has(idDoDoc(d))) escritas.push({ path: d.path, data: null });
-  }
-  const manterFecho = new Set(Object.keys(depois.periodosFechados));
-  for (const [chave, f] of Object.entries(depois.periodosFechados)) {
-    escritas.push({ path: `${base}/fechos/${chave}`, data: { chave, fechadoEm: f.fechadoEm, fechadoPor: f.fechadoPor, _uid: uid } });
-  }
-  for (const d of estadoAtual.docs.fechos) {
-    if (!manterFecho.has(idDoDoc(d))) escritas.push({ path: d.path, data: null });
-  }
-  return escritas;
-}
-
 // ─── Execução das ações ──────────────────────────────────────────────────────
 
 function erroResultado(r: { erros?: string[] }, fallback: string, codigo = 'regra_negocio'): never {
@@ -467,30 +246,28 @@ export async function executarAcaoContabilidade(
   env: Env,
   auth: AuthContext,
   body: Record<string, unknown>,
-  fetchImpl: FetchLike = fetch,
 ): Promise<ContabilidadeEmpresa> {
   const gabineteId = String(body.gabineteId || '').trim();
   const empresaId = String(body.empresaId || '').trim();
   const action = String(body.action || '').trim();
-  if (!ID_RE.test(gabineteId) || !ID_RE.test(empresaId)) {
+  if (!ID_RE.test(gabineteId) || !ID_RE.test(empresaId) || gabineteId === 'shared') {
     throw new ContabError('identificador_invalido', 400);
   }
-  const meta = await loadGabinete(env, gabineteId, fetchImpl);
+  const db = dbDados(env);
+  if (!db) throw new ContabError('servico_contabilidade_indisponivel', 503);
+  const meta = await loadGabinete(env, gabineteId);
   const acesso = resolverAcessoContabilidade(meta, auth.uid);
   if (!acesso.ver) throw new ContabError('sem_permissao_contabilidade', 403);
 
   const agora = Date.now();
   const utilizador = auth.email || auth.uid || 'utilizador';
-  const estado = await carregarEstadoRemoto(env, gabineteId, empresaId, fetchImpl);
+  const estado = await carregarEstadoRemotoD1(db, gabineteId, empresaId);
   const antes = estado.contab;
-  // Concorrência otimista: qualquer operação escreve a config; se outro
-  // utilizador a alterou entretanto, o commit falha e a API recarrega e repete.
-  const configPrecondition: FirestoreBatchWrite['precondition'] = antes
-    ? (estado.configUpdateTime ? { updateTime: estado.configUpdateTime } : { exists: true })
-    : { exists: false };
-
+  // Concorrência otimista: qualquer operação escreve a config com guarda do
+  // `rev` lido; se outro utilizador a alterou entretanto, `gravarAcaoD1`
+  // lança `ConflitoRevD1` e a API relê o estado e repete a operação.
   let depois: ContabilidadeEmpresa;
-  let escritas: FirestoreBatchWrite[] | null = null;
+  let restauro = false;
 
   if (action === 'restaurar') {
     if (!acesso.restaurar) throw new ContabError('sem_permissao_restauro', 403);
@@ -528,7 +305,7 @@ export async function executarAcaoContabilidade(
       ...depois.auditoria,
       eventoRestauro(depois, utilizador, agora, `Cópia de segurança restaurada (${depois.lancamentos.length} movimentos, exercício ${depois.exercicio?.ano ?? '?'}).`),
     ];
-    escritas = calcularEscritasRestauro(estado.base, estado, depois, auth.uid, agora, configPrecondition);
+    restauro = true;
   } else {
     if (!acesso.editar) throw new ContabError('sem_permissao_edicao_contabilidade', 403);
 
@@ -615,9 +392,16 @@ export async function executarAcaoContabilidade(
           throw new ContabError('acao_invalida', 400);
       }
     }
-    escritas = calcularEscritas(estado.base, antes, depois, auth.uid, agora, configPrecondition);
   }
 
-  await commitFirestoreBatch(env, escritas, fetchImpl);
+  await gravarAcaoD1(db, {
+    gabineteId,
+    empresaId,
+    estado,
+    depois,
+    uid: auth.uid,
+    agoraMs: agora,
+    restauro,
+  });
   return depois;
 }
