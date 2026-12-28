@@ -1,7 +1,12 @@
 /**
  * E2E do fluxo de acessos da equipa nos emuladores Auth + Firestore.
  *
- * Executar:
+ * OBSOLETO desde F3 (migração D1): os endpoints de equipa usam `_equipaD1.ts`
+ * (`DATA_DB`) e já não leem/escrevem Firestore, por isso este guião (que
+ * semeia e verifica Firestore) deixou de ser válido. Cobertura atual:
+ * `functions/_equipaD1.test.ts` (FakeD1 + SQLite real).
+ *
+ * Executar (histórico):
  *   firebase emulators:exec --only auth,firestore --project demo-estudo360-audit \
  *     "node --import tsx scripts/audit-equipa-tecnica.ts"
  */

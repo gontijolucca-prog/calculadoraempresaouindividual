@@ -1,19 +1,38 @@
-import { verifyFirebaseRequest } from './_auth';
+import { dbDados } from './_d1';
+import type { D1Like } from './_d1';
 import {
-  commitFirestoreFields,
   createAuthUser,
   createEmployeeCustomToken,
-  deleteFirestoreDoc,
-  firestoreList,
-  getFirestoreDoc,
   hashEmail,
   lookupAuthByEmail,
   lookupAuthByUid,
-  patchFirestoreDoc,
   signInAuthPassword,
   updateAuthUser,
   writeAccessAudit,
 } from './_firebaseAdmin';
+import { autenticarBearer } from './_idToken';
+import type { GabineteMeta } from './_acessoD1';
+import {
+  atualizarMembros as atualizarMembrosD1,
+  carregarCredencial as carregarCredencialD1,
+  carregarIndice as carregarIndiceD1,
+  guardarIndice as guardarIndiceD1,
+  removerDoIndice as removerDoIndiceD1,
+  guardarCredencial as guardarCredencialD1,
+  guardarPerfil as guardarPerfilD1,
+  guardarColaborador as guardarColaboradorD1,
+  removerColaborador as removerColaboradorD1,
+  removerResiduos as removerResiduosD1,
+  loadGabinete as loadGabineteD1,
+  limparConvitesLegados as limparConvitesLegadosD1,
+  perfilTecnicoAtivo as perfilTecnicoAtivoD1,
+  publicCollaborator,
+  type EmployeeCredential,
+  type EmployeeLoginIndex,
+  type NovoMembro,
+} from './_equipaD1';
+
+export type { EmployeeCredential } from './_equipaD1';
 
 type Env = Record<string, unknown>;
 
@@ -32,7 +51,7 @@ export const ALLOWED_ORIGINS = [
 export function corsHeaders(origin: string | null): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': origin && ALLOWED_ORIGINS.includes(origin) ? origin : 'https://estudo360.pt',
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
@@ -97,7 +116,7 @@ function validarNome(value: unknown): string {
 
 function validarGabineteId(value: unknown): string {
   const id = String(value || '').trim();
-  if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new AccessError('gabinete_invalido', 400);
+  if (id === 'shared' || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new AccessError('gabinete_invalido', 400);
   return id;
 }
 
@@ -119,60 +138,7 @@ export class AccessError extends Error {
   }
 }
 
-export interface GabineteMetaLite {
-  id: string;
-  nome?: string;
-  ownerUid?: string;
-  ownerEmail?: string;
-  memberUids?: string[];
-  members?: Record<string, { role?: string; email?: string; addedAt?: number }>;
-  customRoles?: Record<string, { nome?: string; permissoes?: string[] }>;
-  inviteEmails?: string[];
-  invites?: unknown[];
-  inviteRoles?: Record<string, unknown>;
-  inviteExpiries?: Record<string, unknown>;
-  [key: string]: unknown;
-}
-
-export interface EmployeeCredential {
-  credentialId: string;
-  gabineteId: string;
-  uid: string;
-  nome: string;
-  email: string;
-  emailHash: string;
-  role: string;
-  status: 'preparing' | 'active' | 'revoked' | 'error';
-  creationNonce?: string;
-  normalUid?: string;
-  normalMembershipAddedByCredential?: boolean;
-  createdAt: number;
-  createdBy: string;
-  updatedAt: number;
-  passwordUpdatedAt?: number;
-  revokedAt?: number;
-  revokedBy?: string;
-  [key: string]: unknown;
-}
-
-interface EmployeeLoginIndex {
-  email: string;
-  credentialIds: string[];
-  updatedAt: number;
-  [key: string]: unknown;
-}
-
-interface EmployeeProfile {
-  credentialId: string;
-  gabineteId: string;
-  nome: string;
-  email: string;
-  role: string;
-  status: 'active' | 'revoked' | 'error';
-  createdAt: number;
-  updatedAt: number;
-  [key: string]: unknown;
-}
+export type GabineteMetaLite = GabineteMeta;
 
 export interface AuthContext {
   uid: string;
@@ -192,30 +158,58 @@ export function parseCustomClaims(raw: unknown): Record<string, unknown> {
   }
 }
 
+/**
+ * Contexto de autenticação: verifica o ID token localmente (`_idToken.ts`,
+ * RS256 + JWKS em cache) e devolve uid/email/claims. Para contas técnicas
+ * (`employeeOnly`) confirma na D1 que o perfil `employee_profiles` está ativo
+ * e bate certo com os claims `credentialId`/`gabineteId` — a revogação vale no
+ * pedido seguinte sem esperar que o token expire. Não faz `accounts:lookup`
+ * por pedido; o Identity Toolkit só é usado na gestão de contas.
+ */
 export async function authContext(
   request: Request,
   env: Env,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl?: typeof fetch,
 ): Promise<AuthContext | null> {
-  const verified = await verifyFirebaseRequest(request, env, fetchImpl);
+  const verified = await autenticarBearer(request, env, fetchImpl ? { fetchImpl } : undefined);
   if (!verified) return null;
-  const user = await lookupAuthByUid(env, verified.uid, fetchImpl).catch(() => null);
-  if (!user) return null;
+  const payload = parseCustomClaims(verified.claims);
+  const reservados = new Set([
+    'iss', 'aud', 'sub', 'iat', 'exp', 'auth_time', 'email', 'email_verified',
+    'user_id', 'firebase', 'nonce', 'acr', 'amr', 'azp', 'name', 'picture',
+  ]);
+  const claims: Record<string, unknown> = {};
+  for (const [chave, valor] of Object.entries(payload)) {
+    if (!reservados.has(chave)) claims[chave] = valor;
+  }
+  if (claims.employeeOnly === true) {
+    const db = dbDados(env);
+    if (!db) return null;
+    const autorizado = await perfilTecnicoAtivoD1(db, verified.uid, claims).catch(() => false);
+    if (!autorizado) return null;
+  }
   return {
-    uid: user.uid,
-    email: normalizeEmail(user.email || verified.email),
-    claims: parseCustomClaims(user.customAttributes),
+    uid: verified.uid,
+    email: normalizeEmail(verified.email),
+    claims,
   };
+}
+
+function dbDe(env: Env): D1Like {
+  const db = dbDados(env);
+  if (!db) throw new AccessError('servico_acessos_indisponivel', 503);
+  return db;
 }
 
 export async function loadGabinete(
   env: Env,
   gabineteId: string,
-  fetchImpl: typeof fetch = fetch,
-): Promise<GabineteMetaLite> {
-  const stored = await getFirestoreDoc<GabineteMetaLite>(env, `gabinetes/${gabineteId}`, fetchImpl);
+  _fetchImpl?: typeof fetch,
+): Promise<GabineteMeta> {
+  const db = dbDe(env);
+  const stored = await loadGabineteD1(db, gabineteId);
   if (!stored) throw new AccessError('gabinete_nao_encontrado', 404);
-  return { ...stored.data, id: gabineteId };
+  return stored;
 }
 
 function roleDoMembro(meta: GabineteMetaLite, uid: string): string {
@@ -299,27 +293,7 @@ function technicalClaims(credentialId: string, gabineteId: string): Record<strin
   return { employeeOnly: true, credentialId, gabineteId };
 }
 
-function publicCollaborator(cred: EmployeeCredential): Record<string, unknown> {
-  return {
-    id: cred.credentialId,
-    credentialId: cred.credentialId,
-    nome: cred.nome,
-    email: cred.email,
-    role: cred.role,
-    status: cred.status === 'active' ? 'ativo' : 'pendente',
-    linkedUid: cred.normalUid || cred.uid,
-    accessStatus: cred.status,
-    createdAt: cred.createdAt,
-    updatedAt: cred.updatedAt,
-    _updatedAt: cred.updatedAt,
-  };
-}
-
-interface NovoMembro {
-  uid: string;
-  email: string;
-  role: string;
-}
+// ── Camada de dados (D1) — mesmas operações que existiam em Firestore ────────
 
 async function atualizarMembros(
   env: Env,
@@ -327,165 +301,91 @@ async function atualizarMembros(
   adicionar: NovoMembro[] = [],
   remover: string[] = [],
 ): Promise<void> {
-  const removerSet = new Set(remover);
-  const porUid = new Map<string, NovoMembro>();
-  for (const membro of adicionar) {
-    if (!membro.uid || removerSet.has(membro.uid)) continue;
-    porUid.set(membro.uid, membro);
-  }
-  const membros = Array.from(porUid.values());
-  const emailNormalizado: Record<string, unknown> = {};
-  const members: Record<string, unknown> = {};
-  for (const membro of membros) {
-    members[membro.uid] = {
-      role: membro.role,
-      email: normalizeEmail(membro.email),
-      addedAt: Date.now(),
-    };
-  }
-  if (membros.length) emailNormalizado.members = members;
-  emailNormalizado.updatedAt = Date.now();
-  await commitFirestoreFields(
-    env,
-    `gabinetes/${gabineteId}`,
-    emailNormalizado,
-    // Incluir os removidos no updateMask SEM valor apaga `members.{uid}`.
-    // Sem isto, o cargo antigo sobrevivia e `deriveRole` voltava a dá-lo.
-    ['updatedAt', ...membros.map((membro) => `members.${membro.uid}`), ...Array.from(removerSet).map((uid) => `members.${uid}`)],
-    [{
-      fieldPath: 'memberUids',
-      append: membros.map((membro) => membro.uid),
-      remove: Array.from(removerSet),
-    }],
-  );
+  await atualizarMembrosD1(dbDe(env), gabineteId, adicionar, remover);
 }
 
 async function carregarCredencial(
   env: Env,
   credentialId: string,
-  fetchImpl: typeof fetch = fetch,
+  _fetchImpl?: typeof fetch,
 ): Promise<EmployeeCredential | null> {
-  const stored = await getFirestoreDoc<EmployeeCredential>(
-    env,
-    `employeeCredentials/${credentialId}`,
-    fetchImpl,
-  );
-  return stored ? { ...stored.data, credentialId } : null;
+  return carregarCredencialD1(dbDe(env), credentialId);
 }
 
 async function carregarIndice(
   env: Env,
   emailHash: string,
-  fetchImpl: typeof fetch = fetch,
+  _fetchImpl?: typeof fetch,
 ): Promise<EmployeeLoginIndex | null> {
-  const stored = await getFirestoreDoc<EmployeeLoginIndex>(
-    env,
-    `employeeLoginIndexes/${emailHash}`,
-    fetchImpl,
-  );
-  return stored ? stored.data : null;
+  return carregarIndiceD1(dbDe(env), emailHash);
 }
 
 async function guardarIndice(
   env: Env,
   email: string,
   credentialId: string,
-  fetchImpl: typeof fetch = fetch,
+  _fetchImpl?: typeof fetch,
 ): Promise<void> {
-  const emailHash = await hashEmail(email);
-  const atual = await carregarIndice(env, emailHash, fetchImpl);
-  const credentialIds = Array.from(new Set([...(atual?.credentialIds || []), credentialId]));
-  await patchFirestoreDoc(env, `employeeLoginIndexes/${emailHash}`, {
-    email: normalizeEmail(email),
-    credentialIds,
-    updatedAt: Date.now(),
-  }, {}, fetchImpl);
+  await guardarIndiceD1(dbDe(env), email, credentialId);
 }
 
 async function removerDoIndice(
   env: Env,
   email: string,
   credentialId: string,
-  fetchImpl: typeof fetch = fetch,
+  _fetchImpl?: typeof fetch,
 ): Promise<void> {
-  const emailHash = await hashEmail(email);
-  const atual = await carregarIndice(env, emailHash, fetchImpl);
-  if (!atual?.credentialIds?.length) return;
-  const restantes = atual.credentialIds.filter((id) => id !== credentialId);
-  if (!restantes.length) {
-    await deleteFirestoreDoc(env, `employeeLoginIndexes/${emailHash}`, fetchImpl);
-    return;
-  }
-  await patchFirestoreDoc(env, `employeeLoginIndexes/${emailHash}`, {
-    credentialIds: restantes,
-    updatedAt: Date.now(),
-  }, { merge: true }, fetchImpl);
+  await removerDoIndiceD1(dbDe(env), email, credentialId);
+}
+
+async function guardarCredencial(
+  env: Env,
+  cred: EmployeeCredential,
+): Promise<void> {
+  await guardarCredencialD1(dbDe(env), cred);
 }
 
 async function guardarPerfil(
   env: Env,
   cred: EmployeeCredential,
-  fetchImpl: typeof fetch = fetch,
+  _fetchImpl?: typeof fetch,
 ): Promise<void> {
-  const profile: EmployeeProfile = {
-    credentialId: cred.credentialId,
-    gabineteId: cred.gabineteId,
-    nome: cred.nome,
-    email: cred.email,
-    role: cred.role,
-    status: cred.status === 'active' ? 'active' : cred.status === 'revoked' ? 'revoked' : 'error',
-    createdAt: cred.createdAt,
-    updatedAt: cred.updatedAt,
-  };
-  await patchFirestoreDoc(env, `employeeProfiles/${cred.uid}`, profile, {}, fetchImpl);
+  await guardarPerfilD1(dbDe(env), cred);
 }
 
 async function guardarColaborador(
   env: Env,
   cred: EmployeeCredential,
-  fetchImpl: typeof fetch = fetch,
+  _fetchImpl?: typeof fetch,
 ): Promise<void> {
-  await patchFirestoreDoc(
-    env,
-    `gabinete/${cred.gabineteId}/colaboradores/${cred.credentialId}`,
-    publicCollaborator(cred),
-    {},
-    fetchImpl,
-  );
+  await guardarColaboradorD1(dbDe(env), cred);
 }
 
 async function marcarFalhaCriacao(
   env: Env,
   cred: EmployeeCredential,
   motivo: string,
-  fetchImpl: typeof fetch = fetch,
 ): Promise<void> {
   const agora = Date.now();
-  await patchFirestoreDoc(env, `employeeCredentials/${cred.credentialId}`, {
-    status: 'error',
-    failureReason: motivo,
-    updatedAt: agora,
-  }, { merge: true }, fetchImpl).catch(() => {});
-  await guardarPerfil(env, { ...cred, status: 'error', updatedAt: agora }, fetchImpl).catch(() => {});
+  const atual = (await carregarCredencial(env, cred.credentialId).catch(() => null)) ?? cred;
+  const erro: EmployeeCredential = { ...atual, status: 'error', failureReason: motivo, updatedAt: agora };
+  await guardarCredencial(env, erro).catch(() => {});
+  await guardarPerfil(env, erro).catch(() => {});
 }
 
 async function removerResiduosCriacao(
   env: Env,
   cred: EmployeeCredential,
   opcoes: { removerDaEquipa?: string[]; desativarAuth?: string[] } = {},
-  fetchImpl: typeof fetch = fetch,
+  _fetchImpl?: typeof fetch,
 ): Promise<void> {
   const { removerDaEquipa = [], desativarAuth = [] } = opcoes;
+  const db = dbDe(env);
   await Promise.allSettled([
-    deleteFirestoreDoc(env, `gabinete/${cred.gabineteId}/colaboradores/${cred.credentialId}`, fetchImpl),
-    deleteFirestoreDoc(env, `employeeProfiles/${cred.uid}`, fetchImpl),
-    deleteFirestoreDoc(env, `employeeCredentials/${cred.credentialId}`, fetchImpl),
     // Se a falha aconteceu depois de escrever a equipa, o membro ficaria com
-    // acesso real a apesar de a UI dizer que a criação falhou.
-    removerDaEquipa.length
-      ? atualizarMembros(env, cred.gabineteId, [], removerDaEquipa)
-      : Promise.resolve(),
-    ...desativarAuth.map((uid) => updateAuthUser(env, { localId: uid, disable: true, revoke: true }, fetchImpl).catch(() => {})),
+    // acesso real apesar de a UI dizer que a criação falhou.
+    removerResiduosD1(db, cred, { removerDaEquipa }),
+    ...desativarAuth.map((uid) => updateAuthUser(env, { localId: uid, disable: true, revoke: true }).catch(() => {})),
   ]);
 }
 
@@ -583,7 +483,7 @@ export async function criarCredencial(
         claims,
       });
     }
-    await patchFirestoreDoc(env, `employeeCredentials/${credentialId}`, cred, {}, undefined);
+    await guardarCredencial(env, cred);
 
     await atualizarMembros(env, gabineteId, [
       { uid, email, role },
@@ -593,10 +493,7 @@ export async function criarCredencial(
     ]);
 
     const ativa: EmployeeCredential = { ...cred, status: 'active', updatedAt: Date.now() };
-    await patchFirestoreDoc(env, `employeeCredentials/${credentialId}`, {
-      status: 'active',
-      updatedAt: ativa.updatedAt,
-    }, { merge: true });
+    await guardarCredencial(env, ativa);
     await guardarIndice(env, email, credentialId);
     await guardarPerfil(env, ativa);
     await guardarColaborador(env, ativa);
@@ -621,10 +518,7 @@ export async function criarCredencial(
       throw new AccessError('acesso_a_ser_criado', 409);
     }
     if (existente) {
-      await patchFirestoreDoc(env, `employeeCredentials/${credentialId}`, {
-        status: existente.status,
-        updatedAt: Date.now(),
-      }, { merge: true }).catch(() => {});
+      await guardarCredencial(env, { ...existente, updatedAt: Date.now() }).catch(() => {});
       await guardarPerfil(env, existente).catch(() => {});
     } else {
       await marcarFalhaCriacao(env, cred, 'falha_criacao').catch(() => {});
@@ -691,13 +585,7 @@ export async function atualizarCredencial(
         ? [{ uid: cred.normalUid, email, role }]
         : []),
     ]),
-    patchFirestoreDoc(env, `employeeCredentials/${credentialId}`, {
-      nome,
-      role,
-      email,
-      emailHash,
-      updatedAt: updated.updatedAt,
-    }, { merge: true }),
+    guardarCredencial(env, updated),
     ...(mudouIdentificador
       ? [guardarIndice(env, email, credentialId), removerDoIndice(env, cred.email, credentialId)]
       : []),
@@ -737,11 +625,12 @@ export async function reporPassword(
     revoke: true,
   });
   const updatedAt = Date.now();
-  await patchFirestoreDoc(env, `employeeCredentials/${credentialId}`, {
+  await guardarCredencial(env, {
+    ...cred,
     passwordUpdatedAt: updatedAt,
     passwordUpdatedBy: auth.uid,
     updatedAt,
-  }, { merge: true });
+  });
   await writeAccessAudit(env, {
     uid: auth.uid,
     email: auth.email,
@@ -774,11 +663,12 @@ export async function alterarPasswordPropria(
     claims: technicalClaims(cred.credentialId, cred.gabineteId),
   });
   const updatedAt = Date.now();
-  await patchFirestoreDoc(env, `employeeCredentials/${credentialId}`, {
+  await guardarCredencial(env, {
+    ...cred,
     passwordUpdatedAt: updatedAt,
     passwordUpdatedBy: cred.uid,
     updatedAt,
-  }, { merge: true });
+  });
   await writeAccessAudit(env, {
     uid: cred.uid,
     email: cred.email,
@@ -834,14 +724,9 @@ export async function removerAcesso(
   };
   await Promise.all([
     atualizarMembros(env, cred.gabineteId, [], removeUids),
-    patchFirestoreDoc(env, `employeeCredentials/${credentialId}`, {
-      status: 'revoked',
-      revokedAt: agora,
-      revokedBy: auth.uid,
-      updatedAt: agora,
-    }, { merge: true }),
+    guardarCredencial(env, revoked),
     guardarPerfil(env, revoked),
-    deleteFirestoreDoc(env, `gabinete/${cred.gabineteId}/colaboradores/${credentialId}`),
+    removerColaboradorD1(dbDe(env), cred.gabineteId, credentialId),
     // Sem isto, a password técnica continuava válida e o token antigo passava
     // no lookup até expirar. Best-effort: a remoção não falha por causa disto.
     updateAuthUser(env, { localId: cred.uid, disable: true, revoke: true }).catch(() => {}),
@@ -950,19 +835,17 @@ export async function vincularContaNormal(
       role: cred.role,
     }]);
   }
+  let atualizado = cred;
   if (!cred.normalUid) {
-    await patchFirestoreDoc(env, `employeeCredentials/${cred.credentialId}`, {
+    atualizado = {
+      ...cred,
       normalUid: auth.uid,
       normalMembershipAddedByCredential: !jaEraMembro,
       updatedAt: Date.now(),
-    }, { merge: true });
+    };
+    await guardarCredencial(env, atualizado);
   }
-  await patchFirestoreDoc(
-    env,
-    `gabinete/${cred.gabineteId}/colaboradores/${cred.credentialId}`,
-    { linkedUid: auth.uid, status: 'ativo', updatedAt: Date.now() },
-    { merge: true },
-  ).catch(() => {});
+  await guardarColaborador(env, atualizado).catch(() => {});
   await writeAccessAudit(env, {
     uid: auth.uid,
     email,
@@ -973,6 +856,11 @@ export async function vincularContaNormal(
   return { ok: true, gabinetesVinculados: [cred.gabineteId] };
 }
 
+/**
+ * Limpeza dos convites antigos: a coleção `convites` não foi importada para a
+ * D1 (estava vazia no inventário F0), por isso só há que limpar os campos
+ * `invite*` guardados em `gabinetes.extra`. Mantém o mesmo contrato externo.
+ */
 export async function migrarConvitesLegados(
   request: Request,
   env: Env,
@@ -980,34 +868,8 @@ export async function migrarConvitesLegados(
   const auth = await authContext(request, env);
   if (!auth) throw new AccessError('sessao_invalida', 401);
   if (auth.email !== 'admin@estudo360.pt') throw new AccessError('apenas_admin', 403);
-  const convites = await firestoreList(env, 'convites');
-  let convitesRemovidos = 0;
-  for (const convite of convites) {
-    try {
-      await deleteFirestoreDoc(env, convite.path);
-      convitesRemovidos++;
-    } catch {
-      // Continua: um token inválido não bloqueia os restantes.
-    }
-  }
-  const gabinetes = await firestoreList(env, 'gabinetes');
-  let gabinetesLimpos = 0;
-  for (const gab of gabinetes) {
-    const id = gab.path.split('/').pop() || '';
-    if (!id) continue;
-    try {
-      await patchFirestoreDoc(env, `gabinetes/${id}`, {
-        inviteEmails: [],
-        invites: [],
-        inviteRoles: {},
-        inviteExpiries: {},
-        updatedAt: Date.now(),
-      }, { merge: true });
-      gabinetesLimpos++;
-    } catch {
-      // Continua: um documento inválido não bloqueia os restantes.
-    }
-  }
+  const convitesRemovidos = 0;
+  const { gabinetesLimpos } = await limparConvitesLegadosD1(dbDe(env));
   await writeAccessAudit(env, {
     uid: auth.uid,
     email: auth.email,

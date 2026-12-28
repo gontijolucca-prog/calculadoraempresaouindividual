@@ -1,6 +1,10 @@
 /**
  * E2E visual e funcional do novo fluxo Equipa.
  * Requer Firebase Auth/Firestore Emulator + Vite dev com emuladores ligados.
+ *
+ * OBSOLETO desde F3 (migração D1): semeia Firestore mas os endpoints de
+ * equipa passaram a usar D1 (`_equipaD1.ts`). Cobertura atual:
+ * `functions/_equipaD1.test.ts`.
  */
 import { chromium } from 'playwright-core';
 import { patchFirestoreDoc } from '../functions/_firebaseAdmin.ts';

@@ -1,5 +1,7 @@
 /**
- * Ensaio de aceitação SVAT em produção (requisitos a e c da Portaria 293/2017).
+ * Ensaio de aceitação SVAT em produção — variante Firestore (stack atual até
+ * ao cutover; requisitos a e c da Portaria 293/2017). Para a variante D1 ver
+ * `scripts/svat-aceitacao-d1.ts`.
  *
  * Cria contas reais temporárias (admin/dono, contabilista, estagiária e dois
  * cargos personalizados — só leitura e edição), um gabinete isolado e duas

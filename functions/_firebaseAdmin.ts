@@ -1,3 +1,16 @@
+/**
+ * Firebase Auth Admin (Identity Toolkit) + helpers de email/hash.
+ *
+ * A contabilidade e a equipa já não usam Firestore: os dados vivem na D1
+ * (`DATA_DB`, ver `_contabD1.ts` / `_equipaD1.ts`) e `writeAccessAudit`
+ * escreve em `audit_events` na D1. Os helpers Firestore REST que restam
+ * (`getFirestoreDoc`, `patchFirestoreDoc`, `deleteFirestoreDoc`,
+ * `firestoreList`) são legado temporário usado apenas pelos endpoints que
+ * ainda não migraram (notas, erros, ai-tickets/_ticketsDb) e pelos scripts
+ * antigos; não são usados por contabilidade nem por equipa.
+ */
+import { dbDados } from './_d1';
+
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const IDENTITY_BASE = 'https://identitytoolkit.googleapis.com/v1';
 const FIRESTORE_BASE = 'https://firestore.googleapis.com/v1';
@@ -355,14 +368,6 @@ function firestoreUrl(env: Env, path: string): string {
   return `${FIRESTORE_BASE}/projects/${encodeURIComponent(projectId(env))}/databases/(default)/documents/${clean}`;
 }
 
-function firestoreCommitUrl(env: Env): string {
-  const emulator = emulatorHost(env, 'firestore');
-  if (emulator) {
-    return `http://${emulator}/v1/projects/${encodeURIComponent(projectId(env))}/databases/(default)/documents:commit`;
-  }
-  return `${FIRESTORE_BASE}/projects/${encodeURIComponent(projectId(env))}/databases/(default)/documents:commit`;
-}
-
 async function firestoreHeaders(env: Env, fetchImpl: typeof fetch): Promise<Record<string, string>> {
   if (emulatorHost(env, 'firestore')) return { Authorization: 'Bearer owner' };
   return { Authorization: `Bearer ${await googleAccessToken(env, fetchImpl)}` };
@@ -407,119 +412,6 @@ export async function patchFirestoreDoc<T = Record<string, unknown>>(
   if (!res.ok) throw new Error(`Firestore PATCH falhou (${res.status})`);
 }
 
-export interface FirestoreBatchWrite {
-  path: string;
-  /**
-   * Conteúdo completo do documento. `null`/`undefined` apaga o documento.
-   * As escritas são feitas numa única chamada `documents:commit` (atómica)
-   * enquanto couberem no limite de 500 operações do Firestore.
-   */
-  data?: Record<string, unknown> | null;
-  /**
-   * Pré-condição opcional para concorrência otimista: `updateTime` exige que
-   * o documento não tenha mudado desde essa versão; `exists: false` exige que
-   * ainda não exista.
-   */
-  precondition?: { updateTime?: string; exists?: boolean };
-}
-
-export class FirestoreCommitError extends Error {
-  constructor(public readonly status: number, message: string) {
-    super(message);
-    this.name = 'FirestoreCommitError';
-  }
-}
-
-/**
- * Escreve (cria/substitui) ou apaga vários documentos numa chamada atómica
- * ao Firestore, com privilégios de serviço. Usado pela API de contabilidade
- * para que um movimento e o respetivo evento de auditoria nunca fiquem
- * separados por uma falha a meio.
- */
-export async function commitFirestoreBatch(
-  env: Env,
-  writes: FirestoreBatchWrite[],
-  fetchImpl: typeof fetch = fetch,
-): Promise<void> {
-  if (writes.length === 0) return;
-  const headers = await firestoreHeaders(env, fetchImpl);
-  const project = projectId(env);
-  const firestoreWrites: Array<Record<string, unknown>> = writes.map((w) => {
-    const cleanPath = w.path.split('/').filter(Boolean).join('/');
-    const name = `projects/${project}/databases/(default)/documents/${cleanPath}`;
-    if (w.data == null) return { delete: name };
-    const fields = Object.fromEntries(
-      Object.entries(w.data)
-        .filter(([, v]) => v !== undefined)
-        .map(([k, v]) => [k, toFirestoreValue(v)]),
-    );
-    const out: Record<string, unknown> = { update: { name, fields } };
-    if (w.precondition?.exists === false) out.currentDocument = { exists: false };
-    else if (w.precondition?.updateTime) out.currentDocument = { updateTime: w.precondition.updateTime };
-    return out;
-  });
-  // 400 por lote: uma operação normal cabe sempre num único commit atómico;
-  // restauros grandes são divididos em lotes sequenciais.
-  for (let i = 0; i < firestoreWrites.length; i += 400) {
-    const chunk = firestoreWrites.slice(i, i + 400);
-    const res = await fetchImpl(firestoreCommitUrl(env), {
-      method: 'POST',
-      headers: { ...headers, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ writes: chunk }),
-    });
-    if (!res.ok) throw new FirestoreCommitError(res.status, `Firestore COMMIT falhou (${res.status})`);
-  }
-}
-
-export interface FirestoreArrayTransform {
-  fieldPath: string;
-  append?: unknown[];
-  remove?: unknown[];
-}
-
-/**
- * Atualiza campos e arrays na mesma escrita atómica. Usado para members e
- * memberUids: dois administradores podem adicionar pessoas ao mesmo tempo sem
- * um substituir o mapa inteiro do outro.
- */
-export async function commitFirestoreFields<T = Record<string, unknown>>(
-  env: Env,
-  path: string,
-  data: T,
-  updatePaths: string[],
-  transforms: FirestoreArrayTransform[] = [],
-  fetchImpl: typeof fetch = fetch,
-): Promise<void> {
-  const headers = await firestoreHeaders(env, fetchImpl);
-  const cleanPath = path.split('/').filter(Boolean).join('/');
-  const name = `projects/${projectId(env)}/databases/(default)/documents/${cleanPath}`;
-  const fields = Object.fromEntries(
-    Object.entries(data as Record<string, unknown>)
-      .filter(([, value]) => value !== undefined)
-      .map(([key, value]) => [key, toFirestoreValue(value)]),
-  );
-  const updateTransforms = transforms.map((transform) => ({
-    fieldPath: transform.fieldPath,
-    ...(transform.append?.length
-      ? { appendMissingElements: { values: transform.append.map(toFirestoreValue) } }
-      : {}),
-    ...(transform.remove?.length
-      ? { removeAllFromArray: { values: transform.remove.map(toFirestoreValue) } }
-      : {}),
-  }));
-  const write = {
-    update: { name, fields },
-    ...(updatePaths.length ? { updateMask: { fieldPaths: updatePaths } } : {}),
-    ...(updateTransforms.length ? { updateTransforms } : {}),
-  };
-  const res = await fetchImpl(firestoreCommitUrl(env), {
-    method: 'POST',
-    headers: { ...headers, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ writes: [write] }),
-  });
-  if (!res.ok) throw new Error(`Firestore COMMIT falhou (${res.status})`);
-}
-
 export async function deleteFirestoreDoc(env: Env, path: string, fetchImpl: typeof fetch = fetch): Promise<void> {
   const headers = await firestoreHeaders(env, fetchImpl);
   const res = await fetchImpl(firestoreUrl(env, path), {
@@ -562,18 +454,34 @@ export async function hashEmail(email: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/**
+ * Registo de auditoria de acessos (criação/remoção/renomeação de credenciais)
+ * diretamente em `audit_events` na D1. Best-effort como antes (nunca falha a
+ * operação principal); sem Firestore.
+ */
 export async function writeAccessAudit(
   env: Env,
   input: { uid: string; email?: string; type: string; detail?: string; gabineteId?: string },
-  fetchImpl: typeof fetch = fetch,
+  _fetchImpl: typeof fetch = fetch,
 ): Promise<void> {
+  const db = dbDados(env);
+  if (!db) return;
   const id = `aud_${crypto.randomUUID()}`;
-  await patchFirestoreDoc(env, `audit_events/${id}`, {
-    uid: input.uid,
-    email: input.email || '',
-    type: input.type,
-    detail: input.detail || '',
-    empresaId: input.gabineteId || '',
-    ts: Date.now(),
-  }, {}, fetchImpl).catch(() => {});
+  try {
+    await db
+      .prepare('INSERT INTO audit_events (id, uid, email, type, detail, empresa_id, ts, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(
+        id,
+        input.uid,
+        input.email || '',
+        input.type,
+        input.detail || '',
+        input.gabineteId || '',
+        Date.now(),
+        null,
+      )
+      .run();
+  } catch {
+    // Best-effort: a auditoria de acessos nunca bloqueia a operação principal.
+  }
 }

@@ -1,6 +1,12 @@
 /**
  * Migração única dos convites antigos para o sistema de credenciais da equipa.
  *
+ * OBSOLETO desde F3 (migração D1): a coleção `convites` não foi importada
+ * (estava vazia no inventário F0) e os metadados legados em `gabinetes.extra`
+ * são limpos na D1 por `POST /api/equipa-contas {action:'migrar_convites'}`
+ * (`_equipaD1.limparConvitesLegados`). Mantido apenas como referência histórica
+ * do stack Firestore.
+ *
  * Por omissão faz apenas dry-run. Para aplicar:
  *   FIREBASE_SERVICE_ACCOUNT_JSON='...' npm run migrar:equipa -- --apply
  */

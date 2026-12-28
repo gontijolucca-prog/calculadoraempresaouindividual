@@ -2,14 +2,16 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, verify, createPublicKey } from 'node:crypto';
 import {
-  commitFirestoreFields,
   createAuthUser,
   createEmployeeCustomToken,
   getFirestoreDoc,
+  hashEmail,
   lookupAuthByEmail,
   patchFirestoreDoc,
   signInAuthPassword,
+  writeAccessAudit,
 } from './_firebaseAdmin';
+import { FakeD1 } from './_d1Fake';
 
 const emulatorEnv = {
   FIREBASE_PROJECT_ID: 'demo-estudo360-audit',
@@ -156,33 +158,39 @@ describe('Firebase Admin REST', () => {
     assert.equal(doc?.updateTime, '2026-11-02T10:00:00Z');
   });
 
-  it('atualiza UIDs com transformação atómica append/remove', async () => {
-    let body: Record<string, any> = {};
-    const fakeFetch = async (_input: string | URL | Request, init?: RequestInit) => {
-      body = JSON.parse(String(init?.body || '{}'));
-      return new Response('{}', { status: 200 });
+  it('writeAccessAudit escreve em audit_events na D1 (sem Firestore) e sem falhar sem binding', async () => {
+    const db = new FakeD1();
+    const fakeFetch = async () => {
+      throw new Error('writeAccessAudit não pode chamar a rede/Firestore');
     };
-    await commitFirestoreFields(
-      emulatorEnv,
-      'gabinetes/gab_1',
-      {
-        members: {
-          emp_1: { role: 'contabilista', email: 'ana@empresa.pt', addedAt: 1 },
-        },
-        updatedAt: 2,
-      },
-      ['updatedAt', 'members.emp_1'],
-      [{ fieldPath: 'memberUids', append: ['emp_1'], remove: ['emp_old'] }],
-      fakeFetch as typeof fetch,
-    );
-    const write = body.writes[0];
-    assert.deepEqual(write.updateMask.fieldPaths, ['updatedAt', 'members.emp_1']);
-    assert.deepEqual(write.updateTransforms[0], {
-      fieldPath: 'memberUids',
-      appendMissingElements: { values: [{ stringValue: 'emp_1' }] },
-      removeAllFromArray: { values: [{ stringValue: 'emp_old' }] },
-    });
-    assert.match(write.update.name, /projects\/demo-estudo360-audit\/databases\/\(default\)\/documents\/gabinetes\/gab_1$/);
+    await writeAccessAudit({
+      DATA_DB: db,
+      FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({ project_id: 'demo', client_email: 'a@b.c', private_key: 'x' }),
+    }, {
+      uid: 'u_admin',
+      email: 'admin@exemplo.invalid',
+      gabineteId: 'gab_abc12345',
+      type: 'create_employee_credential',
+      detail: 'cred_123',
+    }, fakeFetch as typeof fetch);
+    assert.equal(db.auditEvents.size, 1);
+    const row = [...db.auditEvents.values()][0];
+    assert.equal(row.uid, 'u_admin');
+    assert.equal(row.email, 'admin@exemplo.invalid');
+    assert.equal(row.type, 'create_employee_credential');
+    assert.equal(row.detail, 'cred_123');
+    assert.equal(row.empresa_id, 'gab_abc12345');
+    assert.equal(typeof row.ts, 'number');
+    assert.match(String(row.id), /^aud_/);
+    // sem binding DATA_DB: best-effort, não lança nem chama a rede
+    await writeAccessAudit({}, { uid: 'u', type: 'x' }, fakeFetch as typeof fetch);
+  });
+
+  it('hashEmail é SHA-256 hex estável do email normalizado', async () => {
+    const a = await hashEmail('  Ana@Exemplo.PT ');
+    const b = await hashEmail('ana@exemplo.pt');
+    assert.equal(a, b);
+    assert.match(a, /^[a-f0-9]{64}$/);
   });
 });
 

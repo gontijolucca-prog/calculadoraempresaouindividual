@@ -2,15 +2,18 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ContabError,
-  calcularEscritas,
-  calcularEscritasRestauro,
   resolverAcessoContabilidade,
   validarConfigInput,
   validarContaInput,
   validarLancamentoInput,
   validarSaldosAberturaInput,
-  type EstadoRemoto,
 } from './_contabilidade';
+import {
+  gravarAcaoD1,
+  lerContabilidadeD1,
+  carregarEstadoRemotoD1,
+} from './_contabD1';
+import { FakeD1 } from './_d1Fake';
 import {
   atualizarConfiguracao,
   criarContabilidadeInicial,
@@ -135,40 +138,60 @@ describe('contabilidade (servidor) — validação de payloads', () => {
   });
 });
 
-describe('contabilidade (servidor) — escritas append-only e restauro', () => {
-  it('publicar escreve só o movimento e o evento novos e atualiza a config', () => {
+async function gravar(db: FakeD1, depois: Parameters<typeof gravarAcaoD1>[1]['depois'], opcoes: { restauro?: boolean; uid?: string; agora?: number } = {}) {
+  const estado = await carregarEstadoRemotoD1(db, 'g1', 'emp_1');
+  return gravarAcaoD1(db, {
+    gabineteId: 'g1',
+    empresaId: 'emp_1',
+    estado,
+    depois,
+    uid: opcoes.uid ?? 'u_1',
+    agoraMs: opcoes.agora ?? Date.now(),
+    restauro: opcoes.restauro,
+  });
+}
+
+describe('contabilidade (servidor) — escritas append-only e restauro em D1', () => {
+  it('publicar grava só o movimento e o evento novos e atualiza a config (rev sobe)', async () => {
+    const db = new FakeD1();
     let c = criarContabilidadeInicial('emp_1', { nome: 'Empresa, Lda', nif: '509123456', ano: 2026 });
     c = atualizarConfiguracao(c, configValida.exercicio as never, 'S', configValida.configSaft as never, 'ana', 10);
     const ab = definirSaldosAbertura(c, { '111': { debito: 10000, credito: 0 }, '511': { debito: 0, credito: 10000 } }, 'ana', 20);
     if (!ab.ok || !ab.contab) throw new Error('abertura');
     c = ab.contab;
+    const primeira = await gravar(db, c, { agora: 20 });
+    assert.equal(primeira.rev, 1);
+    const antesLanc = db.contabLanc.size;
+    const antesAud = db.contabAud.size;
+
     const r = publicarLancamento(c, {
       diarioId: 'G', dataDocumento: '2026-01-10', docArquivo: 'D1', descricao: 'Serviço',
       linhas: [{ contaId: '6224', debito: 1000, credito: 0, descricao: 'Serviço' }, { contaId: '111', debito: 0, credito: 1000, descricao: 'Pagamento' }],
     }, { utilizador: 'ana', agora: 30 });
     if (!r.ok || !r.contab || !r.lancamento) throw new Error('publicar');
+    const segunda = await gravar(db, r.contab, { agora: 30 });
+    assert.equal(segunda.rev, 2);
 
-    const escritas = calcularEscritas('gabinete/g1/contabilidade/emp_1', c, r.contab, 'u_1', 30, { updateTime: '2026-12-20T15:00:00Z' });
-    const paths = escritas.map((w) => w.path);
-    assert.equal(paths.length, 3);
-    assert.ok(paths.includes('gabinete/g1/contabilidade/emp_1'));
-    assert.deepEqual(escritas[0].precondition, { updateTime: '2026-12-20T15:00:00Z' });
-    // Só a config leva a pré-condição de concorrência; os documentos novos são criações.
-    assert.equal(escritas.slice(1).some((w) => w.precondition), false);
-    assert.ok(paths.includes(`gabinete/g1/contabilidade/emp_1/lancamentos/${r.lancamento.id}`));
-    assert.ok(paths.some((p) => p.startsWith('gabinete/g1/contabilidade/emp_1/auditoria/')));
+    assert.equal(db.contabLanc.size, antesLanc + 1);
+    assert.equal(db.contabAud.size, antesAud + 1);
+    assert.equal(db.contabFechos.size, 0);
     assert.equal(r.lancamento.id, r.lancamento.id.replace(/[^a-z0-9_]/gi, ''));
-    // Nenhum documento antigo é reescrito ou apagado.
-    assert.equal(escritas.some((w) => w.data === null), false);
-    assert.equal(paths.some((p) => p.endsWith('/fechos/2026-01')), false);
+    const linhaLanc = [...db.contabLanc.values()].find((row) => row.id === r.lancamento.id)!;
+    assert.equal(linhaLanc.rev, 2);
+    assert.ok(db.changeLog.some((row) => row.col === 'contabilidade' && row.doc_id === 'emp_1'));
+    const lido = await lerContabilidadeD1(db, 'g1', 'emp_1');
+    assert.equal(lido.rev, 2);
+    assert.equal(lido.lancamentos.length, 1);
   });
 
-  it('cópia exportada continua válida e o restauro apaga movimentos que não estão na cópia', () => {
+  it('cópia exportada continua válida e o restauro apaga movimentos que não estão na cópia (reset=1)', async () => {
+    const db = new FakeD1();
     let c = criarContabilidadeInicial('emp_1', { nome: 'Empresa, Lda', nif: '509123456', ano: 2026 });
     c = atualizarConfiguracao(c, configValida.exercicio as never, 'S', configValida.configSaft as never, 'ana', 10);
     const ab = definirSaldosAbertura(c, { '111': { debito: 10000, credito: 0 }, '511': { debito: 0, credito: 10000 } }, 'ana', 20);
     if (!ab.ok || !ab.contab) throw new Error('abertura');
     c = ab.contab;
+    await gravar(db, c, { agora: 20 });
     const backupTexto = exportarBackupJson(c);
     const val = validarBackupJson(backupTexto);
     assert.equal(val.ok, true);
@@ -182,24 +205,29 @@ describe('contabilidade (servidor) — escritas append-only e restauro', () => {
     const f = fecharPeriodo(c, 2026, 1, 'ana', 40);
     if (!f.ok || !f.contab) throw new Error('fecho');
     c = f.contab;
+    await gravar(db, c, { agora: 40 });
+    assert.equal(db.contabLanc.size, 1);
+    assert.equal(db.contabFechos.size, 1);
 
-    const estadoAtual: EstadoRemoto = {
-      base: 'gabinete/g1/contabilidade/emp_1',
-      contab: c,
-      docs: {
-        lancamentos: [{ path: `gabinete/g1/contabilidade/emp_1/lancamentos/${r.lancamento.id}`, data: { ...r.lancamento } }],
-        auditoria: c.auditoria.map((e) => ({ path: `gabinete/g1/contabilidade/emp_1/auditoria/${e.id}`, data: { ...e } })),
-        fechos: [{ path: 'gabinete/g1/contabilidade/emp_1/fechos/2026-01', data: { chave: '2026-01' } }],
-      },
-    };
     const backup = val.contab!;
-    const restaurado = { ...backup, empresaId: 'emp_1', auditoria: [...backup.auditoria, { id: 'ev_restauro', em: 50, utilizador: 'ana', acao: 'restaurar_backup', detalhe: 'teste' }], atualizadoEm: 50 };
-    const escritas = calcularEscritasRestauro(estadoAtual.base, estadoAtual, restaurado, 'u_1', 50);
-    const apagados = escritas.filter((w) => w.data === null).map((w) => w.path);
-    assert.ok(apagados.includes(`gabinete/g1/contabilidade/emp_1/lancamentos/${r.lancamento.id}`));
-    assert.ok(apagados.includes('gabinete/g1/contabilidade/emp_1/fechos/2026-01'));
-    // O evento de restauro é escrito e a config é atualizada.
-    assert.ok(escritas.some((w) => w.path === 'gabinete/g1/contabilidade/emp_1/auditoria/ev_restauro'));
-    assert.ok(escritas.some((w) => w.path === 'gabinete/g1/contabilidade/emp_1'));
+    const estadoAtual = await carregarEstadoRemotoD1(db, 'g1', 'emp_1');
+    const restaurado = {
+      ...backup,
+      empresaId: 'emp_1',
+      auditoria: [
+        ...(estadoAtual.contab?.auditoria ?? []),
+        { id: 'ev_restauro', em: 50, utilizador: 'ana', acao: 'restaurar_backup' as const, detalhe: 'teste' },
+      ],
+      atualizadoEm: 50,
+    };
+    const resultado = await gravar(db, restaurado, { restauro: true, agora: 50 });
+    assert.equal(resultado.reset, 1);
+    assert.equal(resultado.rev, 3);
+    assert.equal(db.contabLanc.size, 0);
+    assert.equal(db.contabFechos.size, 0);
+    assert.ok([...db.contabAud.values()].some((row) => JSON.parse(String(row.data)).id === 'ev_restauro'));
+    const lido = await lerContabilidadeD1(db, 'g1', 'emp_1');
+    assert.equal(lido.reset, 1);
+    assert.equal(lido.rev, 3);
   });
 });

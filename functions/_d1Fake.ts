@@ -25,11 +25,19 @@ interface SnapshotEstado {
   meta: Map<string, string>;
   backendConfig: Map<string, Row>;
   employeeProfiles: Map<string, Row>;
+  employeeCredentials: Map<string, Row>;
+  employeeLoginIndexes: Map<string, Row>;
+  contabConfig: Map<string, Row>;
+  contabLanc: Map<string, Row>;
+  contabAud: Map<string, Row>;
+  contabFechos: Map<string, Row>;
   seq: number;
   lastChanges: number;
 }
 
 const chaveDoc = (gid: unknown, col: unknown, id: unknown) => `${String(gid)}\u0001${String(col)}\u0001${String(id)}`;
+const chavePar = (gid: unknown, eid: unknown) => `${String(gid)}\u0001${String(eid)}`;
+const chaveTri = (gid: unknown, eid: unknown, id: unknown) => `${String(gid)}\u0001${String(eid)}\u0001${String(id)}`;
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const clone = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)) as T);
 
@@ -50,6 +58,12 @@ export class FakeD1 implements D1Like {
   meta = new Map<string, string>();
   backendConfig = new Map<string, Row>();
   employeeProfiles = new Map<string, Row>();
+  employeeCredentials = new Map<string, Row>();
+  employeeLoginIndexes = new Map<string, Row>();
+  contabConfig = new Map<string, Row>();
+  contabLanc = new Map<string, Row>();
+  contabAud = new Map<string, Row>();
+  contabFechos = new Map<string, Row>();
   seq = 0;
   lastChanges = 0;
   /** Gancho de teste: corre no início do próximo `batch()` (simula outra escrita concorrente entre o SELECT e o lote). */
@@ -138,6 +152,46 @@ export class FakeD1 implements D1Like {
     this.empresaSnapshots.set(gid, { gabinete_id: gid, updated_at: updatedAt, chunks, seq: 0 });
   }
 
+  semearCredencial(cred: Record<string, unknown>): void {
+    const id = String(cred.credentialId || '');
+    this.employeeCredentials.set(id, {
+      credential_id: id,
+      gabinete_id: String(cred.gabineteId || ''),
+      uid: String(cred.uid || ''),
+      nome: String(cred.nome || ''),
+      email: String(cred.email || ''),
+      email_hash: String(cred.emailHash || ''),
+      role: String(cred.role || ''),
+      status: String(cred.status || ''),
+      normal_uid: cred.normalUid ?? null,
+      created_at: cred.createdAt ?? null,
+      updated_at: cred.updatedAt ?? null,
+      data: JSON.stringify(cred),
+    });
+  }
+
+  semearIndice(emailHash: string, email: string, credentialIds: string[]): void {
+    this.employeeLoginIndexes.set(emailHash, {
+      email_hash: emailHash,
+      email,
+      credential_ids: JSON.stringify(credentialIds),
+      updated_at: Date.now(),
+    });
+  }
+
+  private snapshotContabConfigOk(
+    gid: unknown,
+    eid: unknown,
+    commitId: unknown,
+    rev: unknown,
+  ): boolean {
+    const row = this.contabConfig.get(chavePar(gid, eid));
+    if (!row || Number(row.rev) !== Number(rev)) return false;
+    let data: Record<string, unknown>;
+    try { data = JSON.parse(String(row.data || '{}')) as Record<string, unknown>; } catch { return false; }
+    return !!data && data._commitId === commitId;
+  }
+
   // ── D1Like ──
   prepare(sql: string): D1Stmt {
     return new FakeStmt(this, sql);
@@ -187,6 +241,12 @@ export class FakeD1 implements D1Like {
       meta: new Map(this.meta),
       backendConfig: new Map([...this.backendConfig].map(([k, v]) => [k, clone(v)])),
       employeeProfiles: new Map([...this.employeeProfiles].map(([k, v]) => [k, clone(v)])),
+      employeeCredentials: new Map([...this.employeeCredentials].map(([k, v]) => [k, clone(v)])),
+      employeeLoginIndexes: new Map([...this.employeeLoginIndexes].map(([k, v]) => [k, clone(v)])),
+      contabConfig: new Map([...this.contabConfig].map(([k, v]) => [k, clone(v)])),
+      contabLanc: new Map([...this.contabLanc].map(([k, v]) => [k, clone(v)])),
+      contabAud: new Map([...this.contabAud].map(([k, v]) => [k, clone(v)])),
+      contabFechos: new Map([...this.contabFechos].map(([k, v]) => [k, clone(v)])),
       seq: this.seq,
       lastChanges: this.lastChanges,
     };
@@ -209,8 +269,22 @@ export class FakeD1 implements D1Like {
     this.meta = s.meta;
     this.backendConfig = s.backendConfig;
     this.employeeProfiles = s.employeeProfiles;
+    this.employeeCredentials = s.employeeCredentials;
+    this.employeeLoginIndexes = s.employeeLoginIndexes;
+    this.contabConfig = s.contabConfig;
+    this.contabLanc = s.contabLanc;
+    this.contabAud = s.contabAud;
+    this.contabFechos = s.contabFechos;
     this.seq = s.seq;
     this.lastChanges = s.lastChanges;
+  }
+
+  private linhasContab(map: Map<string, Row>, ql: string, p: unknown[], campoOrdem: string, campoId: string): Row[] {
+    const delta = ql.includes('and rev > ?');
+    const rows = [...map.values()].filter((r) =>
+      r.gabinete_id === p[0] && r.empresa_id === p[1] && (!delta || Number(r.rev) > Number(p[2])));
+    rows.sort((a, b) => (Number(a[campoOrdem]) - Number(b[campoOrdem])) || cmp(String(a[campoId]), String(b[campoId])));
+    return rows.map((r) => ({ id: r.id, data: r.data, [campoOrdem]: r[campoOrdem], rev: r.rev }));
   }
 
   // ── Execução ──
@@ -279,7 +353,39 @@ export class FakeD1 implements D1Like {
     }
     if (ql === 'select uid, credential_id, gabinete_id, status from employee_profiles where uid = ?') {
       const r = this.employeeProfiles.get(String(p[0]));
-      return r ? [{ ...r }] : [];
+      return r ? [{ uid: r.uid, credential_id: r.credential_id, gabinete_id: r.gabinete_id, status: r.status }] : [];
+    }
+    if (ql === 'select * from employee_profiles where uid = ?') {
+      const r = this.employeeProfiles.get(String(p[0]));
+      return r ? [clone(r)] : [];
+    }
+    if (ql === 'select * from employee_credentials where credential_id = ?') {
+      const r = this.employeeCredentials.get(String(p[0]));
+      return r ? [clone(r)] : [];
+    }
+    if (ql === 'select * from employee_login_indexes where email_hash = ?') {
+      const r = this.employeeLoginIndexes.get(String(p[0]));
+      return r ? [clone(r)] : [];
+    }
+    if (ql === 'select id, extra from gabinetes') {
+      return [...this.gabinetes.values()].map((r) => ({ id: r.id, extra: r.extra }));
+    }
+    if (ql === 'select data, rev, reset from contab_config where gabinete_id = ? and empresa_id = ?') {
+      const r = this.contabConfig.get(chavePar(p[0], p[1]));
+      return r ? [{ data: r.data, rev: r.rev, reset: r.reset }] : [];
+    }
+    if (ql.startsWith('select id, data, criado_em, rev from contab_lancamentos where gabinete_id = ? and empresa_id = ?')) {
+      return this.linhasContab(this.contabLanc, ql, p, 'criado_em', 'id');
+    }
+    if (ql.startsWith('select id, data, em, rev from contab_auditoria where gabinete_id = ? and empresa_id = ?')) {
+      return this.linhasContab(this.contabAud, ql, p, 'em', 'id');
+    }
+    if (ql.startsWith('select chave, data, rev from contab_fechos where gabinete_id = ? and empresa_id = ?')) {
+      const delta = ql.includes('and rev > ?');
+      const rows = [...this.contabFechos.values()].filter((r) =>
+        r.gabinete_id === p[0] && r.empresa_id === p[1] && (!delta || Number(r.rev) > Number(p[2])));
+      rows.sort((a, b) => cmp(String(a.chave), String(b.chave)));
+      return rows.map((r) => ({ chave: r.chave, data: r.data, rev: r.rev }));
     }
     // ── F3: novas tabelas ──
     if (ql === 'select id from gabinetes where owner_uid = ?') {
@@ -402,6 +508,17 @@ export class FakeD1 implements D1Like {
       this.lastChanges = 1;
       return 1;
     }
+    // ── Contabilidade (espelha _contabD1.ts) ──
+    if (ql.startsWith('insert into contab_config (gabinete_id, empresa_id, data, rev, reset, updated_at, updated_by) values (?, ?, ?, ?, ?, ?, ?) on conflict(gabinete_id, empresa_id) do nothing')) {
+      const [gid, eid, data, rev, reset, updatedAt, updatedBy] = p;
+      const k = chavePar(gid, eid);
+      if (this.contabConfig.has(k)) return 0;
+      this.contabConfig.set(k, {
+        gabinete_id: gid, empresa_id: eid, data, rev, reset, updated_at: updatedAt, updated_by: updatedBy,
+      });
+      this.lastChanges = 1;
+      return 1;
+    }
     if (ql.startsWith('insert into gab_membros (gabinete_id, uid, role, email, added_at) values (?, ?, ?, ?, ?) on conflict(gabinete_id, uid) do nothing')) {
       const idx = this.gabMembros.findIndex((r) => r.gabinete_id === p[0] && r.uid === p[1]);
       if (idx >= 0) { this.lastChanges = 0; return 0; }
@@ -411,11 +528,91 @@ export class FakeD1 implements D1Like {
     }
     if (ql.startsWith('insert into gab_membros (gabinete_id, uid, role, email, added_at) values (?, ?, ?, ?, ?) on conflict(gabinete_id, uid) do update set role = excluded.role, email = excluded.email')) {
       const idx = this.gabMembros.findIndex((r) => r.gabinete_id === p[0] && r.uid === p[1]);
+      const row = { gabinete_id: p[0], uid: p[1], role: p[2], email: p[3], added_at: p[4] };
       if (idx >= 0) {
-        this.gabMembros[idx] = { ...this.gabMembros[idx], role: p[2], email: p[3] };
+        this.gabMembros[idx] = { ...this.gabMembros[idx], ...row };
       } else {
-        this.gabMembros.push({ gabinete_id: p[0], uid: p[1], role: p[2], email: p[3], added_at: p[4] });
+        this.gabMembros.push(row);
       }
+      this.lastChanges = 1;
+      return 1;
+    }
+    if (ql.startsWith('update contab_config set data = ?, rev = ?, reset = ?, updated_at = ?, updated_by = ? where gabinete_id = ? and empresa_id = ? and rev = ?')) {
+      const [data, rev, reset, updatedAt, updatedBy, gid, eid, revEsperado] = p;
+      const k = chavePar(gid, eid);
+      const row = this.contabConfig.get(k);
+      if (!row || Number(row.rev) !== Number(revEsperado)) { this.lastChanges = 0; return 0; }
+      this.contabConfig.set(k, {
+        gabinete_id: gid, empresa_id: eid, data, rev, reset, updated_at: updatedAt, updated_by: updatedBy,
+      });
+      this.lastChanges = 1;
+      return 1;
+    }
+    if (ql.startsWith('insert into contab_lancamentos (gabinete_id, empresa_id, id, data, criado_em, rev) select ?, ?, ?, ?, ?, ? where (select rev from contab_config')) {
+      const [gid, eid, id, data, criadoEm, rev, ggid, geid, commitId, grev] = p;
+      if (!this.snapshotContabConfigOk(ggid, geid, commitId, grev)) { this.lastChanges = 0; return 0; }
+      const k = chaveTri(gid, eid, id);
+      const upsert = ql.includes('on conflict(gabinete_id, empresa_id, id) do update set');
+      if (this.contabLanc.has(k) && !upsert) throw new Error('FakeD1: UNIQUE constraint failed: contab_lancamentos');
+      this.contabLanc.set(k, { gabinete_id: gid, empresa_id: eid, id, data, criado_em: criadoEm, rev });
+      this.lastChanges = 1;
+      return 1;
+    }
+    if (ql.startsWith('delete from contab_lancamentos where gabinete_id = ? and empresa_id = ? and id = ? and (select rev from contab_config')) {
+      const [gid, eid, id, ggid, geid, commitId, grev] = p;
+      if (!this.snapshotContabConfigOk(ggid, geid, commitId, grev)) { this.lastChanges = 0; return 0; }
+      const removed = this.contabLanc.delete(chaveTri(gid, eid, id));
+      this.lastChanges = removed ? 1 : 0;
+      return removed ? 1 : 0;
+    }
+    if (ql.startsWith('insert into contab_auditoria (gabinete_id, empresa_id, id, data, em, rev) select ?, ?, ?, ?, ?, ? where (select rev from contab_config')) {
+      const [gid, eid, id, data, em, rev, ggid, geid, commitId, grev] = p;
+      if (!this.snapshotContabConfigOk(ggid, geid, commitId, grev)) { this.lastChanges = 0; return 0; }
+      const k = chaveTri(gid, eid, id);
+      const upsert = ql.includes('on conflict(gabinete_id, empresa_id, id) do update set');
+      if (this.contabAud.has(k) && !upsert) throw new Error('FakeD1: UNIQUE constraint failed: contab_auditoria');
+      this.contabAud.set(k, { gabinete_id: gid, empresa_id: eid, id, data, em, rev });
+      this.lastChanges = 1;
+      return 1;
+    }
+    if (ql.startsWith('delete from contab_auditoria where gabinete_id = ? and empresa_id = ? and id = ? and (select rev from contab_config')) {
+      const [gid, eid, id, ggid, geid, commitId, grev] = p;
+      if (!this.snapshotContabConfigOk(ggid, geid, commitId, grev)) { this.lastChanges = 0; return 0; }
+      const removed = this.contabAud.delete(chaveTri(gid, eid, id));
+      this.lastChanges = removed ? 1 : 0;
+      return removed ? 1 : 0;
+    }
+    if (ql.startsWith('insert into contab_fechos (gabinete_id, empresa_id, chave, data, rev) select ?, ?, ?, ?, ? where (select rev from contab_config')) {
+      const [gid, eid, chave, data, rev, ggid, geid, commitId, grev] = p;
+      if (!this.snapshotContabConfigOk(ggid, geid, commitId, grev)) { this.lastChanges = 0; return 0; }
+      const k = chaveTri(gid, eid, chave);
+      const upsert = ql.includes('on conflict(gabinete_id, empresa_id, chave) do update set');
+      if (this.contabFechos.has(k) && !upsert) throw new Error('FakeD1: UNIQUE constraint failed: contab_fechos');
+      this.contabFechos.set(k, { gabinete_id: gid, empresa_id: eid, chave, data, rev });
+      this.lastChanges = 1;
+      return 1;
+    }
+    if (ql.startsWith('delete from contab_fechos where gabinete_id = ? and empresa_id = ? and chave = ? and (select rev from contab_config')) {
+      const [gid, eid, chave, ggid, geid, commitId, grev] = p;
+      if (!this.snapshotContabConfigOk(ggid, geid, commitId, grev)) { this.lastChanges = 0; return 0; }
+      const removed = this.contabFechos.delete(chaveTri(gid, eid, chave));
+      this.lastChanges = removed ? 1 : 0;
+      return removed ? 1 : 0;
+    }
+    if (ql.startsWith("insert into change_log (gabinete_id, col, doc_id, op, updated_at) select ?, 'contabilidade', ?, 'set', ? where (select rev from contab_config")) {
+      const [gid, docId, updatedAt, ggid, geid, commitId, grev] = p;
+      if (!this.snapshotContabConfigOk(ggid, geid, commitId, grev)) { this.lastChanges = 0; return 0; }
+      this.seq += 1;
+      this.changeLog.push({ seq: this.seq, gabinete_id: gid, col: 'contabilidade', doc_id: docId, op: 'set', updated_at: updatedAt });
+      this.lastChanges = 1;
+      return 1;
+    }
+    // ── Equipa / auditoria (espelha _equipaD1.ts) ──
+    if (ql.startsWith('insert into gab_membros (gabinete_id, uid, role, email, added_at) values (?, ?, ?, ?, ?) on conflict(gabinete_id, uid) do update set role = excluded.role, email = excluded.email, added_at = excluded.added_at')) {
+      const [gid, uid, role, email, addedAt] = p;
+      const idx = this.gabMembros.findIndex((r) => r.gabinete_id === gid && r.uid === uid);
+      const row = { gabinete_id: gid, uid, role, email, added_at: addedAt };
+      if (idx >= 0) this.gabMembros[idx] = row; else this.gabMembros.push(row);
       this.lastChanges = 1;
       return 1;
     }
@@ -438,6 +635,14 @@ export class FakeD1 implements D1Like {
       if (!r) { this.lastChanges = 0; return 0; }
       r.updated_at = p[0];
       r.extra = p[1];
+      this.lastChanges = 1;
+      return 1;
+    }
+    if (ql.startsWith('update gabinetes set extra = ?, updated_at = ? where id = ?')) {
+      const row = this.gabinetes.get(String(p[2]));
+      if (!row) return 0;
+      row.extra = p[0];
+      row.updated_at = p[1];
       this.lastChanges = 1;
       return 1;
     }
@@ -464,9 +669,31 @@ export class FakeD1 implements D1Like {
       this.lastChanges = 1;
       return 1;
     }
+    if (ql.startsWith('insert into employee_credentials (credential_id, gabinete_id, uid, nome, email, email_hash, role, status, normal_uid, created_at, updated_at, data) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict(credential_id) do update set')) {
+      const [credentialId, gabineteId, uid, nome, email, emailHash, role, status, normalUid, createdAt, updatedAt, data] = p;
+      this.employeeCredentials.set(String(credentialId), {
+        credential_id: credentialId, gabinete_id: gabineteId, uid, nome, email, email_hash: emailHash,
+        role, status, normal_uid: normalUid, created_at: createdAt, updated_at: updatedAt, data,
+      });
+      this.lastChanges = 1;
+      return 1;
+    }
     if (ql.startsWith('insert into gab_settings (gabinete_id, chave, valor, updated_at) values (?, ?, ?, ?) on conflict(gabinete_id, chave) do update set valor = excluded.valor, updated_at = excluded.updated_at')) {
       this.gabSettings.set(chaveDoc(p[0], 'setting', p[1]), {
         gabinete_id: p[0], chave: p[1], valor: p[2], updated_at: p[3],
+      });
+      this.lastChanges = 1;
+      return 1;
+    }
+    if (ql.startsWith('delete from employee_credentials where credential_id = ?')) {
+      const removed = this.employeeCredentials.delete(String(p[0]));
+      this.lastChanges = removed ? 1 : 0;
+      return removed ? 1 : 0;
+    }
+    if (ql.startsWith('insert into employee_login_indexes (email_hash, email, credential_ids, updated_at) values (?, ?, ?, ?) on conflict(email_hash) do update set email = excluded.email, credential_ids = excluded.credential_ids, updated_at = excluded.updated_at')) {
+      const [emailHash, email, credentialIds, updatedAt] = p;
+      this.employeeLoginIndexes.set(String(emailHash), {
+        email_hash: emailHash, email, credential_ids: credentialIds, updated_at: updatedAt,
       });
       this.lastChanges = 1;
       return 1;
@@ -505,6 +732,20 @@ export class FakeD1 implements D1Like {
       for (const r of this.changeLog) if (r.gabinete_id === p[3]) maxSeq = Math.max(maxSeq, Number(r.seq) || 0);
       this.empresaSnapshots.set(String(p[0]), {
         gabinete_id: p[0], updated_at: p[1], chunks: p[2], seq: maxSeq,
+      });
+      this.lastChanges = 1;
+      return 1;
+    }
+    if (ql.startsWith('delete from employee_login_indexes where email_hash = ?')) {
+      const removed = this.employeeLoginIndexes.delete(String(p[0]));
+      this.lastChanges = removed ? 1 : 0;
+      return removed ? 1 : 0;
+    }
+    if (ql.startsWith('insert into employee_profiles (uid, credential_id, gabinete_id, nome, email, role, status, created_at, updated_at, data) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict(uid) do update set')) {
+      const [uid, credentialId, gabineteId, nome, email, role, status, createdAt, updatedAt, data] = p;
+      this.employeeProfiles.set(String(uid), {
+        uid, credential_id: credentialId, gabinete_id: gabineteId, nome, email, role, status,
+        created_at: createdAt, updated_at: updatedAt, data,
       });
       this.lastChanges = 1;
       return 1;
@@ -570,6 +811,11 @@ export class FakeD1 implements D1Like {
       });
       this.lastChanges = 1;
       return 1;
+    }
+    if (ql.startsWith('delete from employee_profiles where uid = ?')) {
+      const removed = this.employeeProfiles.delete(String(p[0]));
+      this.lastChanges = removed ? 1 : 0;
+      return removed ? 1 : 0;
     }
     throw new Error(`FakeD1: instrução não suportada: ${q}`);
   }
