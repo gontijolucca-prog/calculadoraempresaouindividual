@@ -103,6 +103,17 @@ export interface ClientProfile {
     socios: Array<{ nome: string; percentagem: number }>;
     gerencia: 'um' | 'varios' | '';
     gerenteNome: string;
+    // Assembleia Geral / Ata — opcionais (fichas antigas não os têm).
+    actaData?: string;                 // ISO AAAA-MM-DD
+    actaHora?: string;                 // HH:MM
+    actaNumero?: string;               // ex.: 1/2025
+    actaPresidente?: string;           // quem presidiu à AG
+    actaDispensaConvocatoria?: 'sim' | 'nao' | '';
+    actaDataConvocatoria?: string;     // ISO AAAA-MM-DD, quando não há dispensa
+    actaVotacao?: 'unanimidade' | 'maioria' | 'rejeitada' | '';
+    actaAplicacao?: 'resultados_transitados' | 'reservas_legais' | 'dividendos' | 'outra' | '';
+    actaAplicacaoDetalhe?: string;
+    actaPresencas?: 'todos_presentes' | 'alguns_representados' | 'lista_anexa' | '';
   };
   distribuicao: { salario: boolean; dividendos: boolean; reinvestir: boolean; misto: boolean };
   fiscalAtual: {
@@ -978,6 +989,11 @@ export default function ClientProfile({
         const setVD = (patch: Partial<ClientProfile['viaturasDiag']>) => setSt({ viaturasDiag: { ...st.viaturasDiag, ...patch } });
         const setVDTipo = (patch: Partial<ClientProfile['viaturasDiag']['tipo']>) => setSt({ viaturasDiag: { ...st.viaturasDiag, tipo: { ...st.viaturasDiag.tipo, ...patch } } });
         const setSoc = (patch: Partial<ClientProfile['societaria']>) => setSt({ societaria: { ...st.societaria, ...patch } });
+        const actaDispensa = ((st.societaria.actaDispensaConvocatoria as unknown) === true
+          ? 'sim'
+          : (st.societaria.actaDispensaConvocatoria as unknown) === false
+            ? 'nao'
+            : (st.societaria.actaDispensaConvocatoria ?? '')) as 'sim' | 'nao' | '';
         const setFA = (patch: Partial<ClientProfile['fiscalAtual']>) => setSt({ fiscalAtual: { ...st.fiscalAtual, ...patch } });
         const setDist = (patch: Partial<ClientProfile['distribuicao']>) => setSt({ distribuicao: { ...st.distribuicao, ...patch } });
         const setCont = (patch: Partial<ContabilidadeData>) => setSt({ contabilidade: { ...defaultProfile.contabilidade, ...(st.contabilidade ?? {}), ...patch } });
@@ -1070,6 +1086,72 @@ export default function ClientProfile({
                     }} className={inputClass} placeholder="% capital" />
                   </div>
                 ))}
+              </div>
+            </div>
+
+            <div>
+              <h3 className="text-[13px] font-[800] uppercase tracking-[1px] text-[#0F172A] mb-1">Assembleia Geral / Ata</h3>
+              <p className="text-[11px] text-slate-500 mb-3">Campos usados para redigir a Ata de Assembleia Geral. O que ficar em branco sai na ata como «por indicar» — nunca é inventado.</p>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-4">
+                <div>
+                  <label className={labelClass}>Data da AG</label>
+                  <input type="date" value={st.societaria.actaData ?? ''} onChange={e => setSoc({ actaData: e.target.value })} className={inputClass} />
+                </div>
+                <div>
+                  <label className={labelClass}>Hora da AG</label>
+                  <input type="time" value={st.societaria.actaHora ?? ''} onChange={e => setSoc({ actaHora: e.target.value })} className={inputClass} />
+                </div>
+                <div>
+                  <label className={labelClass}>N.º da ata</label>
+                  <input type="text" value={st.societaria.actaNumero ?? ''} onChange={e => setSoc({ actaNumero: e.target.value })} className={inputClass} placeholder="Ex.: 1/2025" />
+                </div>
+                <div>
+                  <label className={labelClass}>Quem presidiu à AG</label>
+                  <input type="text" list="gerente-socios" value={st.societaria.actaPresidente ?? ''} onChange={e => setSoc({ actaPresidente: e.target.value })} className={inputClass} placeholder="Por omissão: gerente ou 1.º sócio" />
+                </div>
+                <div>
+                  <label className={labelClass}>Dispensa de convocatória</label>
+                  <select value={actaDispensa} onChange={e => setSoc({ actaDispensaConvocatoria: e.target.value as 'sim' | 'nao' | '' })} className={inputClass}>
+                    <option value="">—</option><option value="sim">Sim — sócios dispensaram a convocatória</option><option value="nao">Não — foi convocada</option>
+                  </select>
+                </div>
+                {actaDispensa === 'nao' && (
+                  <div>
+                    <label className={labelClass}>Data da convocatória</label>
+                    <input type="date" value={st.societaria.actaDataConvocatoria ?? ''} onChange={e => setSoc({ actaDataConvocatoria: e.target.value })} className={inputClass} />
+                  </div>
+                )}
+                <div>
+                  <label className={labelClass}>Resultado da votação</label>
+                  <select value={st.societaria.actaVotacao ?? ''} onChange={e => setSoc({ actaVotacao: e.target.value as 'unanimidade' | 'maioria' | 'rejeitada' | '' })} className={inputClass}>
+                    <option value="">—</option><option value="unanimidade">Aprovadas por unanimidade</option><option value="maioria">Aprovadas por maioria</option><option value="rejeitada">Rejeitadas</option>
+                  </select>
+                </div>
+                <div>
+                  <label className={labelClass}>Aplicação do resultado líquido</label>
+                  <select value={st.societaria.actaAplicacao ?? ''} onChange={e => setSoc({ actaAplicacao: e.target.value as 'resultados_transitados' | 'reservas_legais' | 'dividendos' | 'outra' | '' })} className={inputClass}>
+                    <option value="">—</option>
+                    <option value="resultados_transitados">Resultados Transitados (RT)</option>
+                    <option value="reservas_legais">Reserva Legal</option>
+                    <option value="dividendos">Distribuição de dividendos</option>
+                    <option value="outra">Outra aplicação</option>
+                  </select>
+                </div>
+                {st.societaria.actaAplicacao === 'outra' && (
+                  <div className="col-span-2">
+                    <label className={labelClass}>Detalhe da aplicação</label>
+                    <input type="text" value={st.societaria.actaAplicacaoDetalhe ?? ''} onChange={e => setSoc({ actaAplicacaoDetalhe: e.target.value })} className={inputClass} placeholder="Texto que sai na ata" />
+                  </div>
+                )}
+                <div>
+                  <label className={labelClass}>Presenças na AG</label>
+                  <select value={st.societaria.actaPresencas ?? ''} onChange={e => setSoc({ actaPresencas: e.target.value as 'todos_presentes' | 'alguns_representados' | 'lista_anexa' | '' })} className={inputClass}>
+                    <option value="">— (não afirmar presenças)</option>
+                    <option value="todos_presentes">Todos os sócios presentes</option>
+                    <option value="alguns_representados">Sócios presentes e representados</option>
+                    <option value="lista_anexa">Lista de presenças em anexo</option>
+                  </select>
+                </div>
               </div>
             </div>
 
