@@ -16,6 +16,7 @@
 
 import { salarioParamsFromState } from './salario';
 import { rotuloEstadoCivil, rotuloLocalizacao, rotuloTipoSubsidio } from './rotulosDocumento';
+import { imtResumo } from './imtResumo';
 
 export const SIM_VIEWS = [
   'tax', 'vehicle', 'ticket', 'selfss', 'diagnostico',
@@ -86,8 +87,14 @@ export function summarizeSimulacao(tipo: string, state: unknown): string {
     case 'imoveis':
       return `Imóvel ${eur(s.valorImovel)} · ${pick({ comercial: 'uso comercial', habitacao: 'habitação', misto: 'uso misto' }, s.tipoUso, 'uso comercial')}`;
     case 'imt':
-      return `${pick({ hpp: 'Habitação própria', habitacao: 'Habitação', terreno: 'Terreno', outros: 'Outros prédios', rustico: 'Prédio rústico' }, s.tipo, 'Imóvel')} · ` +
-        `${eur(s.valor)} · ${pick({ continente: 'continente', madeira: 'Madeira', acores: 'Açores' }, s.localizacao, 'continente')}`;
+      return `${pick({
+        hpp: 'Habitação própria e permanente (HPP)',
+        habitacao: 'Habitação secundária',
+        rustico: 'Prédio rústico',
+        urbano_outros: 'Prédio urbano — outros fins',
+        outros: 'Outros / genérico',
+      }, s.tipo, 'Imóvel')} · ` +
+        `${eurAgrupado(num(s.valor))} · ${pick({ continente: 'Continente', madeira: 'Madeira', acores: 'Açores' }, s.localizacao, 'Continente')}`;
     case 'salario':
       return `Bruto ${eur(s.salarioBruto)}/mês · ` +
         `${pick({ solteiro: 'solteiro', casado_1titular: 'casado (1 titular)', casado_2titulares: 'casado (2 titulares)' }, s.estadoCivil, 'solteiro')} · ` +
@@ -211,10 +218,9 @@ export function detailSimulacao(tipo: string, state: unknown): { label: string; 
       break;
     }
     case 'imt':
-      add('Valor', num(s.valor));
-      add('Tipo', String(s.tipo ?? '—'));
-      add('Localização', String(s.localizacao ?? '—'));
-      break;
+      // Fonte única (imtResumo): todos os parâmetros em PT-PT, sem códigos
+      // internos e sem o filtro genérico que apagava «0,00 €»/«Não aplicável».
+      return imtResumo(s)?.inputs ?? [];
     case 'imoveis':
       add('Valor imóvel', num(s.valorImovel));
       add('Uso', String(s.tipoUso ?? '—'));
