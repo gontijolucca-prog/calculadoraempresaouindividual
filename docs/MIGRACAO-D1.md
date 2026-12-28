@@ -1,6 +1,9 @@
-# Migração Firestore → Cloudflare D1 — plano técnico
+# Migração Firestore → Cloudflare D1 — plano técnico e estado
 
-> Estado: **plano apenas** (nenhum código de produção alterado; branch `main` em `5296dbe`).
+> Estado (28/12/2026): trabalho em curso no branch **`migracao-d1`**; `main` e produção continuam 100% Firestore (nada foi publicado).
+> **F0 feito** (inventário do backup de 24/12: 18 355 documentos → 18 027 linhas D1, 0 coleções desconhecidas).
+> **F1 feito** (código): `migrations/0001_init.sql` + `0002_change_log_updated_at.sql`, `_d1.ts`, `_d1Fake.ts`, `_idToken.ts` (JWKS com cooldown), `_acessoD1.ts`, `_dbApi.ts` com as rotas reais `api/db/snapshot.ts` e `api/db/ops.ts`, `api/backend.ts`; testes em `functions/*.test.ts`. Schema aplicado em `estudo360-data`; binding `DATA_DB` no Pages fica para o cutover.
+> **F2 feito**: importação real para `estudo360-data` (18 027 linhas), verificação verde e 2.ª importação com 0 alterações; scripts reforçados após revisão independente (o schema ganhou `idx_change_log_updated`, ainda por aplicar em remoto). Evidências em `docs/evidencias/` e notas em `docs/evidencias/d1-notas-20261228.md`. **F3–F7 pendentes.**
 > Versão live congelada para SVAT: tag `v1.0.0-svat` (1.0.0). Nada deste plano vai para produção sem passar pelos critérios da secção 7.
 
 ## Resumo executivo
@@ -303,8 +306,8 @@ Decisões do modelo:
 ### 3.1 Autenticação
 
 - **Firebase Auth fica igual:** login email/password, conta técnica (`signInWithCustomToken`), ID token no header `Authorization: Bearer <idToken>`.
-- **Verificação local do ID token (`functions/_idToken.ts`):** validar RS256 com as chaves públicas do Google (`https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com`, cache em memória pelo `Cache-Control: max-age`), verificando `aud === projeto`, `iss === https://securetoken.google.com/estudo360-app`, `exp/iat/auth_time` e `sub` (uid). Evita uma chamada `accounts:lookup` ao Identity Toolkit por cada pedido de polling (que seriam milhares/dia por aba). `_auth.verifyFirebaseRequest` atual pode ficar como fallback.
-- **Contas técnicas (`employeeOnly`):** além do token, `_acessoD1.ts` confirma `employee_profiles.status === 'active'` e `credentialId`/`gabineteId` iguais aos claims. Revogação passa a valer no pedido seguinte (o token pode continuar válido até 1 h, mas o acesso é negado pela D1).
+- **Verificação local do ID token (`functions/_idToken.ts`):** validar RS256 com as chaves públicas do Google (`https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com`, cache em memória pelo `Cache-Control: max-age`), verificando `aud === projeto`, `iss === https://securetoken.google.com/estudo360-app`, `exp/iat/auth_time` e `sub` (uid). Evita uma chamada `accounts:lookup` ao Identity Toolkit por cada pedido de polling (que seriam milhares/dia por aba). `_auth.verifyFirebaseRequest` atual pode ficar como fallback. Um `kid` desconhecido só força **um** refetch do JWKS a cada 30 s (cooldown) — tokens com `kid` inventado não geram um pedido ao Google por pedido.
+- **Contas técnicas (`employeeOnly`):** além do token, `_dbApi.ts` (rotas `/api/db/snapshot` e `/api/db/ops`) confirma `employee_profiles` com `status === 'active'`, `credential_id` e `gabinete_id` iguais aos claims `credentialId`/`gabineteId` (e só autoriza o gabinete desse claim); caso contrário `403 sem_permissao`. Revogação passa a valer no pedido seguinte (o token pode continuar válido até 1 h, mas o acesso é negado pela D1). `claimsTecnicos()` em `_idToken.ts` extrai os claims.
 - **`_equipaAccess.authContext`:** passa a obter `uid`/`email`/claims do token verificado + D1 (deixa de precisar de `lookupAuthByUid` por pedido; `lookupAuthByEmail/Uid` só nas operações de gestão de contas). `googleAccessToken`/`signInAuthPassword`/`createAuthUser`/`updateAuthUser`/`createEmployeeCustomToken` ficam (Identity Toolkit).
 
 ### 3.2 Autorização multi-gabinete (`functions/_acessoD1.ts`)
@@ -325,7 +328,9 @@ Regras adicionais replicadas:
 
 - `gabineteId` `shared` é sempre recusado; ids têm de casar `^[A-Za-z0-9_-]{1,128}$` (`ID_DOC_RE`); `col` tem de estar na whitelist (`clientes, tarefas, obrigacoes, cofre, colaboradores, documentos, conversas, modelos, envios, tempos, actas, contactosGeral, alertasGeral, ocorrencias, propostas, meta`). **`contabilidade` e `meta` de equipa nunca entram no endpoint genérico de documentos** (contabilidade só via `/api/contabilidade`).
 - `gabinetes`: criar só com `ownerUid === uid`, `id === uid` ou `^gab_[a-z0-9]{8,}$`, e conta não técnica; alterar `members`/`customRoles` só dono ou papel `admin` (um cargo `custom:…` com `gerir-equipa` **não** pode mudar membros nem cargos — a correção de escalada de privilégios de 2026 tem de passar nos testes); remover membro nunca remove o dono.
-- Validação de conteúdo: `isValidGabineteDoc` (≤200 chaves; `titulo<300`, `nome<200`, `segredo<500`, `cipher<800`, `username<300`, `url<500`; `_updatedAt` numérico), `isValidChunkPayload` (≤20/30 empresas), `isValidPublicDeck` no publicar, limites de `texto`/`marcador` nas notas. Valores `undefined` nunca chegam ao JSON; `serverTimestamp` desaparece (o cliente já envia `_updatedAt` numérico; `_updatedAtServer` deixa de ser enviado).
+  - `podeAtualizarEquipa(meta, uid, depois)` compara com a **meta real** (nunca com um "antes" do corpo), por igualdade canónica (ordem das chaves JSON não conta), incluindo `members`, `memberUids` e `customRoles`; qualquer cargo diferente de `admin` (incluindo `custom:…` com `gerir-equipa`) só pode atualizar campos que não sejam da equipa; `ownerUid` só muda com o dono.
+  - `podeRemoverMembro(meta, uid, alvoUid)` exige dono ou papel **atual** `admin` (igual às regras; `gerir-equipa` de cargo personalizado não basta); admin não remove admin.
+- Validação de conteúdo: `isValidGabineteDoc` (≤200 chaves; `titulo<300`, `nome<200`, `segredo<500`, `cipher<800`, `username<300`, `url<500`; `_updatedAt` numérico entre 0 e `MAX_UPDATED_AT_MS` = 2100-01-01 — valores absurdos como `9007199254740991` são rejeitados para não bloquearem o LWW; `updatedAt` numérico tem o mesmo limite), `isValidChunkPayload` (≤20/30 empresas), `isValidPublicDeck` no publicar, limites de `texto`/`marcador` nas notas. Valores `undefined` nunca chegam ao JSON; `serverTimestamp` desaparece (o cliente já envia `_updatedAt` numérico; `_updatedAtServer` deixa de ser enviado).
 - **Nada de confiar no corpo:** o `uid` vem sempre do token; `gabineteId` do corpo só autoriza depois de `podeLer`/`podeEscrever`.
 
 ### 3.3 Endpoints
@@ -335,8 +340,8 @@ Novos ficheiros em `functions/` (Pages Functions, mesmo padrão das existentes: 
 | Método e caminho | Ficheiro | Autenticação | Função |
 |---|---|---|---|
 | `GET /api/backend?gabinete=…` | `api/backend.ts` | opcional (lê `backend_config`; `*` ou id) | Devolve `{backend:'firestore'\|'d1'}`; usado pelo cliente para escolher o motor (cutover/rollback sem rebuild) |
-| `GET /api/db/snapshot?gabinete=&desde=&limit=&cursor=` | `api/db.ts` | Bearer | Sem `desde`: snapshot completo paginado das coleções permitidas (não inclui `contabilidade` nem `empresas`); com `desde=N`: linhas de `change_log` `seq > N` do gabinete, filtradas por permissão, incluindo `op:'delete'`. Devolve `{seq, docs:[{col,id,data,updatedAt,op}], hasMore, reset?}` |
-| `POST /api/db/ops` | `api/db.ts` | Bearer | `{gabineteId, ops:[{kind:'set'\|'delete', col, id, data?}]}` (máx. 50 ops, ≤2 MB). Valida cada op com `_acessoD1`, executa num `db.batch` atómico (upserts/deletes + `change_log` + `seq`), devolve `{ok, seq, resultados:[{col,id,status}]}`. Erros permanentes por op: `403 {erro:'sem_permissao'}` / `400 {erro:'validacao'}` (o cliente mapeia para `permission-denied`/`invalid-argument` e tira da outbox) |
+| `GET /api/db/snapshot?gabinete=&desde=&limit=&cursor=` | `api/db/snapshot.ts` (núcleo em `_dbApi.ts`) | Bearer (contas técnicas validadas contra `employee_profiles`) | Sem `desde`: snapshot completo paginado por `(col,id)` das coleções permitidas (não inclui `contabilidade` nem `empresas`). O `seq` (cursor **global**, `MAX(seq)` de `change_log`) é lido uma só vez na 1.ª página e repetido no cursor opaco das seguintes; alterações durante a paginação chegam no delta `desde=seq`. Cada página é limitada por `limit` (1..500) **e** por 2 MB (`MAX_BYTES_PAGINA_SNAPSHOT`). Com `desde=N`: linhas de `change_log` `seq > N` do gabinete, filtradas por permissão, incluindo `op:'delete'`, com o mesmo limite de bytes e `seq` que nunca recua. Devolve `{seq, docs:[{col,id,data,updatedAt,op}], hasMore, cursor?, reset?}`. Método errado → `405`; `/api/db` ou outra rota → `404` |
+| `POST /api/db/ops` | `api/db/ops.ts` (núcleo em `_dbApi.ts`) | Bearer (idem) | `{gabineteId, ops:[{kind:'set'\|'delete', col, id, data?}]}` (máx. 50 ops, ≤2 MB). Valida a estrutura de todas as ops antes de escrever; permissões por `_acessoD1`; executa num `db.batch` atómico (upserts condicionais por `updated_at` + `change_log` via `changes()>0`); devolve `{ok, seq, resultados:[{col,id,status}]}` com `seq` = cursor **global** (o mesmo do GET). **Contrato de erros:** validação (`400 validacao`) e permissão (`403 sem_permissao`) são all-or-nothing (nada é gravado; o cliente tira essas ops da outbox); `500/503` não garantem escrita (reenvio seguro). A lixeira é reavaliada numa condição SQL atómica no próprio UPDATE; se uma escrita concorrente a bloquear, a op não é gravada e a resposta é `403 {erro:'sem_permissao', conflito:true, resultados}`. Método errado → `405` |
 | `GET /api/gabinetes` | `api/gabinetes.ts` | Bearer | Lista gabinetes do uid (dono + `gab_membros`), com `GabineteMeta` montado (`memberUids`, `members`, `customRoles`) |
 | `GET /api/gabinetes?id=` | `api/gabinetes.ts` | Bearer | `GabineteMeta` (só membros/dono) |
 | `POST /api/gabinetes` | `api/gabinetes.ts` | Bearer | Ações: `garantir_default` (cria `gabinetes/{uid}` se não existir nenhum), `criar` (`gab_…`), `atualizar_cargo`, `remover_membro`, `guardar_cargos`, `garantir_membros` (equivalente a `commitFirestoreFields`) |
@@ -359,8 +364,8 @@ Rate limits (em memória por isolate é best-effort, como no código atual; acre
 
 | Endpoint | Limite sugerido |
 |---|---|
-| `GET /api/db/snapshot` | 120/min por uid (polling 5 s = 12/min), 600/min por IP |
-| `POST /api/db/ops` | 300/min por uid |
+| `GET /api/db/snapshot` | 120/min por uid (polling 5 s = 12/min), 600/min por IP (já implementado em `_dbApi.ts`, best-effort por isolate; 429 `demasiados_pedidos`) |
+| `POST /api/db/ops` | 300/min por uid, 600/min por IP (já implementado em `_dbApi.ts`) |
 | `GET /api/contabilidade` | 120/min por uid |
 | `POST /api/contabilidade` | manter 300/min por IP + 60/min por uid |
 | `/api/gabinetes`, `/api/empresas` | 60/min leitura, 30/min escrita por uid |
@@ -469,21 +474,28 @@ Nunca gravar dados decifrados no repositório. Trabalhar em memória ou em `%TEM
 ### 5.2 Scripts
 
 - **`scripts/inventario-backup.mjs`** — descodifica (em memória) e imprime contagens por coleção/subcoleção, nº de gabinetes, docs por gabinete, contagem de `convites`, `pendingMemberships`, `gabinetes/*/settings/*`, `gabinete/shared`, `empresas/shared`, `pricing`, `_ensaio_restauro`; exporta `docs/evidencias/d1-inventario-AAAAMMDD.json` **só com números**.
-- **`scripts/d1-importar.mjs`** — aceita `--backup <ficheiro.enc>` ou `--dump-fresco` (chama o dump REST) e escreve na D1 via API REST da Cloudflare (`POST /accounts/{account}/d1/database/{id}/query`, params parametrizados) ou gera SQL para `wrangler d1 execute`.
+- **`scripts/d1-importar.mjs`** — aceita `--backup <ficheiro.enc>` ou `--dump-fresco` (chama o dump REST) e escreve na D1 via API REST da Cloudflare (`POST /accounts/{account}/d1/database/{id}/query`, params parametrizados). Exporta `executarImportacao()` (testável com uma API D1 falsa) e o CLI é um wrapper fino.
   - Mapeamento: ver tabela 5.3. Converte valores Firestore → JSON (porta de `fromFirestoreValue` de `_firebaseAdmin.ts`, incluindo `timestampValue`→string ISO, `integerValue`→number).
-  - **Idempotente:** chave primária fixa; `INSERT … ON CONFLICT(…) DO UPDATE SET … WHERE excluded.updated_at >= tabela.updated_at` (para tabelas com `updated_at`); linhas iguais não contam como alteração; correr duas vezes não duplica nem apaga.
-  - **Lotes:** agrupa 20–50 linhas por instrução multi-VALUES; pausa em erro 429; retoma pelo último id processado (registo `import_state` local ou em `meta`).
-  - **Não escreve `change_log` por documento** durante a importação: no fim insere **uma** linha por gabinete (`col='bootstrap'`) com o `seq` máximo, para os clientes saberem que o snapshot mudou.
+  - **Validações antes de escrever:** `count === documents.length` (dump truncado → aborta) e **zero coleções desconhecidas** (aborta com `colecoes_desconhecidas`; não importa parcialmente nem só avisa).
+  - **Idempotente:** chave primária fixa; `INSERT … ON CONFLICT(…) DO UPDATE SET … WHERE excluded.updated_at >= tabela.updated_at` (para tabelas com `updated_at`; `excluded.updated_at >` ou igual com conteúdo diferente); linhas iguais não contam como alteração; correr duas vezes não duplica nem apaga.
+  - **Lotes:** agrupa até ~100 parâmetros por instrução multi-VALUES, 3 lotes em paralelo; retry em 429; sem estado de retoma (repetir é seguro).
+  - **Bootstrap idempotente por gabinete:** não escreve `change_log` por documento; no fim, para cada gabinete cuja **impressão digital** das linhas (hash das tabelas de `TABELAS_BOOTSTRAP`) difere da flag `meta['bootstrap:<gid>']`, insere UMA linha `change_log(col='bootstrap')` (com `WHERE NOT EXISTS` da mesma linha) e atualiza a flag. Não depende de `totalAlteracoes`: uma execução parcial que já aplicou os dados mas falhou antes do bootstrap reemite-o na repetição; repetir o mesmo backup não duplica. `--forcar-bootstrap` força a emissão.
   - `gabinetes`: cria `gabinetes` + `gab_membros` (a partir de `members`/`memberUids`; `memberUids` sem entrada em `members` → papel `contabilista`, como nas regras) + `gab_custom_roles`. Dono/admin conforme `ownerUid`/`id===uid`.
   - `empresas/{gid}` + `empresas/{gid}/chunks/*`: se existirem chunks, usam-se (ordenados por `chunk`/idx); se só existir o doc legado, divide em chunks de 20; `updatedAt` de cada chunk e `max` para `empresa_snapshots`.
   - `contabilidade`: config → `contab_config` (`rev=1`), lançamentos/auditoria/fechos → tabelas respetivas (`rev=1`); `reset=0`.
-  - `ai_suggestions`: ignorar (já em `TICKETS_DB`); `convites`, `pendingMemberships`, `shared`, `_ensaio_restauro`: ignorar mas reportar contagem; se `convites`/`shared` tiverem docs, avisar no relatório para decisão manual.
-- **`scripts/d1-verificar.mjs`** — compara origem (backup decifrado) e D1:
+  - **`--delta --corte <ISO|ms> [--desde-seq N]`:** o corte é obrigatório e o dump tem de ter `exportedAt >= corte` (senão aborta `dump_anterior_ao_corte`). Reconciliação de apagamentos só nas tabelas com coluna `updated_at` e nunca nas **append-only** (`contab_lancamentos`, `contab_auditoria`, `contab_fechos`, `audit_events`, `auth_events`). O `DELETE` leva `AND updated_at <= exportedAt_do_dump` (linhas alteradas depois do dump ficam protegidas); com `--desde-seq N`, linhas de `gab_docs` com `change_log seq > N` também ficam protegidas. Tabelas sem `updated_at` (`gab_membros`, `gab_custom_roles`, `notas_reuniao`, `employee_profiles`, …) não são reconciliadas e ficam reportadas em `delta_reconciliacao` (números apenas).
+  - `ai_suggestions`: ignorar (já em `TICKETS_DB`); `convites`, `pendingMemberships`, `shared`, `_ensaio_restauro`, `notasPainel`: ignorar mas reportar contagem (ver decisões §5.5).
+- **`scripts/d1-verificar.mjs`** — compara origem (backup decifrado) e D1 (exporta `executarVerificacao()`):
+  - valida a integridade do backup (`count === documents.length`); truncado → falha;
   - contagens por tabela e por gabinete/coluna; total esperado = total importado (exceto ignorados);
-  - hash determinístico (SHA-256 de JSON com chaves ordenadas) por tabela pequena e por amostra aleatória de 20 docs por coleção grande (fixtures com seed fixa), sem imprimir conteúdo;
-  - verificações específicas: `cofre` com `cipher` intacto; `contab_lancamentos` com mesmos campos (`id`, `transactionId`, `linhas`, `criadoEm`); `gabinetes.members`/`memberUids`/`customRoles` iguais; `employee_*` presentes;
-  - saída `docs/evidencias/d1-verificacao-AAAAMMDD.json` (contagens + hashes, zero PII).
-- **`.github/workflows/migracao-d1.yml`** — `workflow_dispatch` com input `modo` (`inventario`, `importar`, `verificar`, `delta`), environment protegido (aprovação manual), secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID`, `BACKUP_KEY`, `FIREBASE_SERVICE_ACCOUNT_JSON`. Nunca corre em `push`.
+  - **hash SHA-256 determinístico (JSON canónico) de TODAS as linhas de TODAS as tabelas**, lidas da D1 por páginas ordenadas pela PK (modo `completo`; tabelas vazias → `vazio`), com `linhas_lidas` e modo registados por tabela; a amostra determinística de 20 por coluna de `gab_docs` fica como camada adicional;
+  - verificações específicas: `cofre` com `cipher` intacto; `contab_lancamentos` com mesmos campos (`id`, `transactionId`, `linhas`, `criadoEm`); `gabinetes.members`/`memberUids`/`customRoles` iguais (memberUids sem entrada em `members` contam como contabilista); `employee_*` presentes;
+  - `ok=false` se houver **coleções desconhecidas** na origem (`desconhecidas.total > 0`), mesmo que as tabelas conhecidas batam certo;
+  - saída `docs/evidencias/d1-verificacao-AAAAMMDD.json` (contagens + hashes + modos, zero PII).
+- **`scripts/d1-para-firestore.mjs`** (rollback excecional) — `--desde-seq <N>` obrigatório (ausente/inválido → exit 2); JSON inválido numa linha é ignorado e contado em `resumo.invalidos` (nunca grava `{}`/`[]`); commits Firestore em lotes limitados por 400 escritas **e** 8 MB; retry em 429/5xx/erro de rede; se falhar a meio, o erro traz `enviadas` parciais e o relatório (`--saida`) é sempre gravado com `ok`, `enviadas` e `erro`.
+- **`scripts/lib/d1-rest.mjs`** — cliente REST: retry seletivo (**429 sempre**; 5xx/rede só se a instrução for idempotente — `INSERT` puro lança "resultado incerto" e não repete), `Retry-After` em segundos **ou data HTTP**, espera exponencial com jitter, HTTP 200 sem JSON → erro, `D1_API_BASE` só HTTPS ou `localhost`/`127.0.0.1`.
+- **`migrations/0002_change_log_updated_at.sql`** — índice `idx_change_log_updated ON change_log(updated_at)` (limpeza/auditoria). Aplicado em SQLite de teste; **por aplicar em remoto** (`wrangler d1 migrations apply`).
+- **`.github/workflows/migracao-d1.yml`** — `workflow_dispatch` com inputs `modo` (`inventario`, `importar`, `verificar`, `delta`), `corte` (obrigatório no delta) e `desde_seq` (opcional); environment protegido (aprovação manual); segredos só no `env` dos passos que os usam; wrangler fixado em `4.177.0`. Usa `secrets.D1_API_TOKEN` (token Cloudflare restrito a Account → D1 → Edit) e só cai para `CLOUDFLARE_API_TOKEN` se aquele não existir. Nunca corre em `push`. **Limitação:** `workflow_dispatch` só fica registado para workflows existentes em `main`; enquanto `main` não for tocado, dispara-se por um gatilho temporário removido no fim (foi assim o F0) ou, depois de estar em `main`, `gh workflow run migracao-d1.yml --ref migracao-d1 -f modo=…`.
 
 ### 5.3 Mapeamento Firestore → D1
 
@@ -509,13 +521,22 @@ Nunca gravar dados decifrados no repositório. Trabalhar em memória ou em `%TEM
 | `pricing/{id}` | `pricing_legado` (ou ignorar se vazio) |
 | `ai_suggestions/*` | — (já em `TICKETS_DB`; confirmar contagem) |
 
+### 5.5 Decisões registadas (revisão F0–F2, 28/12/2026)
+
+- **Coleções ignoradas no backup de referência (24/12):** `ai_suggestions` 2 (tickets antigos — vivem em `TICKETS_DB.tickets`; a contagem vs `TICKETS_DB` não foi validada nesta migração e fica para F3/F7, `TICKETS_DB` não é tocada); `convites` 2 (descontinuado, sem leitor no código); `gabinete/shared` 338 e `empresas/shared` 1 (legado só-admin, leitura não migrada); `notasPainel` 1 (sem uso); `pendingMemberships` 0 e `_ensaio_restauro` 0; `empresas_legado_duplicado` 40 (chunks mandam). Todos ficam contados no relatório; uma coleção **não classificada** faz `d1-importar` abortar e `d1-verificar` falhar.
+- **`config/{id}`** (1 doc, tabela de honorários legada) → `pricing_legado` com id `config_<id>` (`config_geral`), porque `pricing/{id}` usava o mesmo id simples.
+- **`pricing_legado`, `notas_reuniao`, `auth_events`, `audit_events`:** sem `updated_at`/append-only → o delta nunca lhes apaga linhas; `migracoes`, `gab_custom_roles`, `gab_membros` também não são reconciliadas (sem relógio).
+- **`_updatedAt`:** máximo aceite `4_102_444_800_000` (2100-01-01 UTC); cima disso → `400 validacao`.
+- **`seq` é global:** snapshot, delta e POST devolvem o mesmo tipo de cursor (posição em `change_log`); nunca recua (delta sem linhas devolve `desde`; `reset` por `sync_floor` devolve pelo menos o piso; POST devolve `MAX(seq)` global).
+- **Token do workflow:** `D1_API_TOKEN` (D1 Edit) continua por criar; a importação real de 28/12 foi feita localmente com a sessão OAuth do wrangler (que não pode criar API tokens — 403/9109) e o artefacto temporário cifrado foi apagado.
+
 ### 5.4 Transição e sincronização delta
 
 1. **Antes do cutover:** importação do backup de referência para `estudo360-data`; verificação; a produção continua 100% Firestore (nada muda para os utilizadores).
 2. **Janela de congelamento (baixo uso, ex. domingo 03:00–04:00 UTC — confirmar com dados de `auth_events`):**
    - ativar modo leitura no cliente novo (flag) e **fechar escritas no Firestore** (publicar `firestore.rules` com `allow write: if false` nas coleções da app; mantém-se Auth).
    - clientes antigos (1.0.0) passam a falhar escritas → mostram erro de sincronização e o `version-checker` deteta build nova e recarrega; operações que fiquem na outbox antiga são drenadas pelo cliente novo (mesma chave `syncOutbox`).
-3. **Dump fresco + delta:** `node scripts/d1-importar.mjs --dump-fresco --delta` — faz dump completo com a conta de serviço, aplica upserts condicionais em D1 e **reconcilia apagamentos**: para cada coleção, ids presentes na D1 e ausentes no dump são apagados (só linhas criadas antes do congelamento; registar lista de ids apagados no log, sem dados). Passar de novo `d1-verificar.mjs` → relatório verde obrigatório.
+3. **Dump fresco + delta:** `node scripts/d1-importar.mjs --dump-fresco --delta --corte <ISO-do-congelamento> [--desde-seq <N>]` — faz dump completo com a conta de serviço, aplica upserts condicionais em D1 e **reconcilia apagamentos com guardas**: só tabelas com `updated_at`, nunca append-only, só linhas com `updated_at <= exportedAt` do dump (e, com `--desde-seq`, sem `change_log seq > N`); aborta se o dump for anterior ao corte. Registar só contagens/hash dos ids apagados. Passar de novo `d1-verificar.mjs` → relatório verde obrigatório.
 4. **Flip:** `UPDATE backend_config SET backend='d1' WHERE gabinete_id='*'` (ou linha por gabinete). Publicar o bundle novo em produção (merge do branch para `main` → workflow `deploy.yml` atual) e/ou configurar `VITE_DATA_BACKEND=d1`; clientes abertos recarregam pelo `version.json`.
 5. **Pós-flip imediato:** a VPS `estudo360-docs` passa a autorizar por `/api/acesso-gabinete`; backups D1 ligados; monitorização 24 h (erros 5xx, 429, `syncOutbox` pendente, D1 rows read/written no dashboard Cloudflare).
 6. **Reverter (excecional, se aparecer problema antes de haver escritas D1):** pôr `backend_config` em `firestore`, republicar `firestore.rules` normais (a partir da tag `v1.0.0-svat`), rollback da Pages para o deployment anterior. Se já houver escritas D1 e for mesmo preciso voltar: `scripts/d1-para-firestore.mjs` exporta as linhas com `seq > seq_cutover` (e as apagadas) e aplica-as via REST à Firestore (script testado em F2 contra o emulador; é o único caminho de rollback depois do ponto de não retorno).
@@ -556,6 +577,8 @@ Comandos de operação a documentar em `docs/DOCUMENTOS-VPS.md` (atualizar no fi
 ### 7.1 Fases
 
 Trabalho numa branch própria (`migracao-d1`) — **o `deploy.yml` publica `main` automaticamente**; nada entra em `main` até F6. Testes de D1 usam base `estudo360-data` local (`wrangler d1 migrations apply --local`) e um gabinete de QA em produção (criado para o efeito).
+
+**Estado em 28/12/2026:** F0 ✅ · F1 ✅ (código + schema; binding `DATA_DB` no Pages fica para o cutover) · F2 ✅ (importação real + verificação + repetição idempotente; scripts reforçados após revisão — ver `docs/evidencias/d1-notas-20261228.md`) · F3–F7 ⏳. A migração `0002` (índice) está testada em SQLite mas ainda não foi aplicada à D1 remota; o workflow no GitHub continua a precisar de `D1_API_TOKEN` para os modos que falam com a D1.
 
 | Fase | Objetivo e entregáveis | Critérios de aceitação | Rollback |
 |---|---|---|---|

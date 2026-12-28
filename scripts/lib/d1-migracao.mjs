@@ -254,6 +254,10 @@ export function resumirMetaGabinete(data) {
     };
   }
   const memberUids = [...new Set([...listaStrings(d.memberUids), ...Object.keys(members)])].sort();
+  // memberUids sem entrada em `members` contam como contabilista (regras / construirPlano).
+  for (const uid of memberUids) {
+    if (!members[uid]) members[uid] = { role: 'contabilista', addedAt: 0, email: '' };
+  }
   const customRoles = {};
   for (const [id, cr] of Object.entries(ehObjeto(d.customRoles) ? d.customRoles : {})) {
     customRoles[id] = {
@@ -811,6 +815,107 @@ export function agruparPorColuna(linhas) {
     mapa.get(l.col).push(l);
   }
   return mapa;
+}
+
+// ── Integridade, delta e bootstrap ─────────────────────────────────────────
+
+/** Tabelas append-only/só-inserção: o delta NUNCA apaga linhas destas tabelas. */
+export const TABELAS_APPEND_ONLY = ['contab_lancamentos', 'contab_auditoria', 'contab_fechos', 'audit_events', 'auth_events'];
+
+/** Tabelas que definem a impressão digital de cada gabinete (para o bootstrap idempotente). */
+export const TABELAS_BOOTSTRAP = [
+  'gabinetes', 'gab_membros', 'gab_custom_roles', 'gab_settings', 'gab_docs',
+  'contab_config', 'contab_lancamentos', 'contab_auditoria', 'contab_fechos',
+  'empresa_snapshots', 'empresa_chunks',
+];
+
+/** Chave primária canónica de uma linha (igual à usada por hashConjunto/selecionarAmostra). */
+export function chavePkLinha(tabela, linha) {
+  if (!TABELAS[tabela]) throw new Error(`tabela_desconhecida:${tabela}`);
+  return chavePk(tabela, linha);
+}
+
+/**
+ * Um backup só pode ser importado/verificado se `count` existir e for igual ao
+ * número de documentos (dump truncado → abortar antes de escrever seja o que for).
+ */
+export function validarIntegridadeBackup(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('backup_invalido: payload em falta');
+  if (!Array.isArray(payload.documents)) throw new Error('backup_invalido: lista de documentos em falta');
+  const count = payload.count;
+  if (typeof count !== 'number' || !Number.isInteger(count) || count < 0) {
+    throw new Error('backup_invalido: campo count ausente ou inválido');
+  }
+  if (count !== payload.documents.length) {
+    throw new Error(`backup_incompleto: count=${count} mas documentos=${payload.documents.length}`);
+  }
+  return { ok: true, total: count };
+}
+
+/**
+ * Impressão digital determinística por gabinete (SHA-256 das linhas das tabelas
+ * que afetam o snapshot do gabinete, ordenadas por PK). Usada como flag em `meta`
+ * (`bootstrap:<gid>`) para emitir UMA linha change_log 'bootstrap' só quando os
+ * dados daquele gabinete mudam — independente de `totalAlteracoes` da execução.
+ */
+export function impressaoDigitalGabinetes(plano) {
+  const porGab = new Map();
+  for (const t of TABELAS_BOOTSTRAP) {
+    const linhas = plano?.tabelas?.[t] || [];
+    for (const l of linhas) {
+      const gid = t === 'gabinetes' ? l.id : l.gabinete_id;
+      if (!gid || gid === 'shared') continue;
+      if (!porGab.has(gid)) porGab.set(gid, new Map());
+      const mapa = porGab.get(gid);
+      if (!mapa.has(t)) mapa.set(t, []);
+      mapa.get(t).push(l);
+    }
+  }
+  const out = {};
+  for (const gid of [...porGab.keys()].sort()) {
+    const mapa = porGab.get(gid);
+    const partes = [];
+    for (const t of TABELAS_BOOTSTRAP) {
+      const linhas = mapa.get(t);
+      if (!linhas || !linhas.length) continue;
+      partes.push(`${t}:${linhas.length}:${hashConjunto(t, linhas)}`);
+    }
+    out[gid] = sha256Hex(partes.join('\n'));
+  }
+  return out;
+}
+
+/**
+ * Decide que linhas da D1 (das tabelas com coluna `updated_at`) podem ser
+ * apagadas na reconciliação de um `--delta`, sem tocar em:
+ *  - tabelas append-only (TABELAS_APPEND_ONLY / meta.imutavel) → motivo 'append_only';
+ *  - tabelas sem coluna de relógio (`updated_at`) → motivo 'sem_guarda_temporal';
+ *  - linhas alteradas depois do dump (`updated_at > opts.dumpMs`);
+ *  - linhas de gab_docs com alteração registada em change_log depois de `opts.desdeSeq`.
+ * Devolve { motivo, apagar: [pkVals...], protegidas, total }.
+ */
+export function planejarReconciliacaoDelta(tabela, existentes, esperadas, opts = {}) {
+  const meta = TABELAS[tabela];
+  if (!meta) throw new Error(`tabela_desconhecida:${tabela}`);
+  if (!(esperadas instanceof Set)) throw new Error('esperadas tem de ser um Set');
+  const total = existentes.length;
+  if (TABELAS_APPEND_ONLY.includes(tabela) || meta.imutavel) {
+    return { motivo: 'append_only', apagar: [], protegidas: 0, total };
+  }
+  if (!meta.updated) return { motivo: 'sem_guarda_temporal', apagar: [], protegidas: 0, total };
+  const dumpMs = Number(opts.dumpMs);
+  if (!Number.isFinite(dumpMs) || dumpMs <= 0) throw new Error('dumpMs inválido');
+  const alterados = opts.alteradosAposSeq instanceof Set ? opts.alteradosAposSeq : null;
+  const apagar = [];
+  let protegidas = 0;
+  for (const row of existentes) {
+    if (esperadas.has(chavePk(tabela, row))) continue;
+    const ts = Number(row[meta.updated]);
+    if (!Number.isFinite(ts) || ts > dumpMs) { protegidas++; continue; }
+    if (alterados && alterados.has(`${row.gabinete_id}\u0001${row.col}\u0001${row.id}`)) { protegidas++; continue; }
+    apagar.push(meta.pk.map((c) => row[c]));
+  }
+  return { motivo: 'ok', apagar, protegidas, total };
 }
 
 // ── SQL de upsert (usado por d1-importar.mjs; testado contra SQLite nos testes) ──

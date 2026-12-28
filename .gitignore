@@ -33,3 +33,7 @@ backups/
 d1-*.sql
 # estado local do wrangler (SQLite de ensaio)
 .wrangler/
+# bases SQLite locais de ensaio/testes
+*.sqlite
+*.sqlite3
+*.db

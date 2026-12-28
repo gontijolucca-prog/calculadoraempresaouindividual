@@ -7,10 +7,26 @@ name: Migracao D1
 # Modos:
 #   inventario — contagens por coleção/subcoleção do backup de referência (só números)
 #   importar   — aplica migrações D1 + importação idempotente do backup de referência
-#   verificar  — contagens + hashes + amostras (origem vs D1) → falha se divergir
-#   delta      — dump fresco (conta de serviço) + upserts + reconciliação + verificação
+#   verificar  — contagens + hash completo por tabelas + verificações específicas → falha se divergir
+#   delta      — dump fresco (conta de serviço) + upserts + reconciliação guardada + verificação
+#                (exige o input `corte`, ISO 8601; opcional `desde_seq`)
 #
-# Pode ser preciso aprovar o environment `migracao-d1` nas definições do repositório.
+# COMO DISPARAR: o GitHub só regista `workflow_dispatch` para workflows que existam no
+# branch por omissão (main). Como esta migração NÃO toca em main:
+#   a) depois de `migracao-d1.yml` chegar a main:
+#        gh workflow run migracao-d1.yml --ref migracao-d1 -f modo=verificar
+#      (pode ser preciso aprovar o environment `migracao-d1` nas definições do repositório);
+#   b) enquanto o workflow só existir em migracao-d1: push de um gatilho temporário
+#      (workflow mínimo + ficheiro de gatilho) que chame este, sempre removido no fim —
+#      foi assim que o inventário F0 correu. Nunca fazer merge de gatilhos em main.
+#
+# Secrets (só nos passos que precisam):
+#   D1_API_TOKEN            token Cloudflare restrito a Account → D1 → Edit (preferido;
+#                           criar em dash.cloudflare.com/profile/api-tokens e `gh secret set D1_API_TOKEN`)
+#   CLOUDFLARE_API_TOKEN    fallback (o token do deploy do Pages NÃO tem D1 → erro 7403)
+#   CLOUDFLARE_ACCOUNT_ID   id da conta Cloudflare
+#   BACKUP_KEY              chave do backup E360B1 (passos que decifram o backup)
+#   FIREBASE_SERVICE_ACCOUNT_JSON  só no dump fresco (modo delta)
 on:
   workflow_dispatch:
     inputs:
@@ -24,6 +40,16 @@ on:
           - importar
           - verificar
           - delta
+      corte:
+        description: 'Só delta: instante de corte/congelamento (ISO 8601, ex. 2026-12-28T03:00:00Z)'
+        required: false
+        default: ''
+        type: string
+      desde_seq:
+        description: 'Só delta (opcional): seq da change_log no cutover (protege linhas alteradas depois)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -39,17 +65,9 @@ jobs:
     timeout-minutes: 45
     environment: migracao-d1
     env:
-      # Token dedicado só à D1 (Account → D1 → Edit). O CLOUDFLARE_API_TOKEN geral é o do
-      # deploy do Pages e NÃO tem permissão D1 (erro 7403); fica só como fallback.
-      CLOUDFLARE_API_TOKEN: ${{ secrets.D1_API_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_HIDE_BANNER: 'true'
       # O id da base não é segredo; usa o secret/var se existir, senão o id da estudo360-data.
       D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID || vars.D1_DATABASE_ID || '555b5d17-8caa-49c1-b348-715e4e935e06' }}
-      BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
-      FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      WRANGLER_HIDE_BANNER: 'true'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -64,10 +82,12 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: Obter backup de referência (release arquivo-backups)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p /tmp/backup
-          gh release download arquivo-backups --pattern 'firestore-backup-*.enc' --dir /tmp/backup --clobber
+          gh release download arquivo-backups --repo "${{ github.repository }}" --pattern 'firestore-backup-*.enc' --dir /tmp/backup --clobber
           ENC=$(ls -1 /tmp/backup/firestore-backup-*.enc | sort | tail -1)
           test -s "$ENC"
           echo "BACKUP_ENC=$ENC" >> "$GITHUB_ENV"
@@ -76,6 +96,7 @@ jobs:
       - name: Dump fresco (modo delta)
         if: github.event.inputs.modo == 'delta'
         env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
           BACKUP_OUT: /tmp/backup/fresco.enc
         run: |
           set -euo pipefail
@@ -85,9 +106,18 @@ jobs:
 
       - name: Aplicar migrações D1 (importar/delta)
         if: github.event.inputs.modo == 'importar' || github.event.inputs.modo == 'delta'
-        run: npx --yes wrangler@4 d1 migrations apply estudo360-data --remote -c wrangler.d1.toml
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.D1_API_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4.177.0 d1 migrations apply estudo360-data --remote -c wrangler.d1.toml
 
       - name: Executar modo
+        env:
+          BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.D1_API_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CORTE: ${{ github.event.inputs.corte }}
+          DESDE_SEQ: ${{ github.event.inputs.desde_seq }}
         run: |
           set -euo pipefail
           DATA=$(date -u +%Y%m%d)
@@ -103,7 +133,10 @@ jobs:
               node scripts/d1-verificar.mjs --backup "$BACKUP_ENC" --saida "docs/evidencias/d1-verificacao-${DATA}.json"
               ;;
             delta)
-              node scripts/d1-importar.mjs --backup /tmp/backup/fresco.enc --delta --saida "docs/evidencias/d1-delta-${DATA}.json"
+              test -n "$CORTE" || { echo "modo delta exige o input corte (ISO 8601)" >&2; exit 2; }
+              EXTRA=()
+              if [ -n "$DESDE_SEQ" ]; then EXTRA=(--desde-seq "$DESDE_SEQ"); fi
+              node scripts/d1-importar.mjs --backup /tmp/backup/fresco.enc --delta --corte "$CORTE" "${EXTRA[@]}" --saida "docs/evidencias/d1-delta-${DATA}.json"
               node scripts/d1-verificar.mjs --backup /tmp/backup/fresco.enc --saida "docs/evidencias/d1-verificacao-${DATA}.json"
               ;;
             *)

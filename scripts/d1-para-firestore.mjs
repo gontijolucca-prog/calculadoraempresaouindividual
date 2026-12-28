@@ -28,7 +28,36 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { configD1, d1Query, d1LerTudo } from './lib/d1-rest.mjs';
+import { configD1, d1Query, d1LerTudo, parseRetryAfter } from './lib/d1-rest.mjs';
+
+/** Objeto JSON válido ou null (nunca inventa {} / [] para conteúdo inválido). */
+export function parseObjetoJson(texto) {
+  if (typeof texto !== 'string' || !texto) return null;
+  try {
+    const v = JSON.parse(texto);
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseListaJson(texto) {
+  if (typeof texto !== 'string' || !texto) return null;
+  try {
+    const v = JSON.parse(texto);
+    return Array.isArray(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** --desde-seq: inteiro >= 0; null se ausente ou inválido (o CLI sai com código 2). */
+export function interpretarDesdeSeq(valor) {
+  if (valor === null || valor === undefined) return null;
+  const s = String(valor).trim();
+  if (!/^\d{1,15}$/.test(s)) return null;
+  return Number(s);
+}
 
 export function toFirestoreValue(valor) {
   if (valor === null || valor === undefined) return { nullValue: null };
@@ -72,7 +101,7 @@ export async function construirEscritasRollback(changeLog, leitor, opts = {}) {
     porChave.set(`${row.gabinete_id}\u0001${row.col}\u0001${row.doc_id}`, row);
   }
   const escritas = [];
-  const resumo = { eventos: changeLog.length, documentos: porChave.size, updates: 0, deletes: 0, ignorados: 0, por_col: {} };
+  const resumo = { eventos: changeLog.length, documentos: porChave.size, updates: 0, deletes: 0, ignorados: 0, invalidos: 0, por_col: {} };
   const addUpdate = (caminho, objeto, col) => {
     escritas.push({ update: { name: nomeDoc(project, caminho), fields: toFirestoreFields(objeto) } });
     resumo.updates++;
@@ -93,17 +122,24 @@ export async function construirEscritasRollback(changeLog, leitor, opts = {}) {
       const { snapshot, chunks } = await leitor.lerEmpresa(gid);
       if (!snapshot) { resumo.ignorados++; continue; }
       const ordenados = chunks.slice().sort((a, b) => Number(a.idx) - Number(b.idx));
+      const validos = [];
       for (const c of ordenados) {
-        let list = [];
-        try { list = JSON.parse(c.list_json); } catch { list = []; }
-        addUpdate(`empresas/${gid}/chunks/${c.idx}`, { list, updatedAt: Number(c.updated_at), chunk: Number(c.idx) }, col);
+        const list = parseListaJson(c.list_json);
+        if (!list) { resumo.invalidos++; continue; } // JSON inválido: nunca gravar lista vazia inventada
+        validos.push({ idx: c.idx, list, updated_at: c.updated_at });
       }
-      if (ordenados.length <= 1) {
-        let list = [];
-        if (ordenados.length === 1) { try { list = JSON.parse(ordenados[0].list_json); } catch { list = []; } }
-        addUpdate(`empresas/${gid}`, { list, updatedAt: Number(snapshot.updated_at) }, col);
-      } else {
+      for (const c of validos) {
+        addUpdate(`empresas/${gid}/chunks/${c.idx}`, { list: c.list, updatedAt: Number(c.updated_at), chunk: Number(c.idx) }, col);
+      }
+      if (ordenados.length === 0) {
+        addUpdate(`empresas/${gid}`, { list: [], updatedAt: Number(snapshot.updated_at) }, col);
+      } else if (ordenados.length === 1 && validos.length === 1) {
+        addUpdate(`empresas/${gid}`, { list: validos[0].list, updatedAt: Number(snapshot.updated_at) }, col);
+      } else if (ordenados.length > 1) {
         addDelete(`empresas/${gid}`, col);
+      } else {
+        // 1 chunk mas com JSON inválido: não se grava o doc legado com dados inventados
+        resumo.invalidos++;
       }
       continue;
     }
@@ -112,24 +148,20 @@ export async function construirEscritasRollback(changeLog, leitor, opts = {}) {
       const base = `gabinete/${gid}/contabilidade/${docId}`;
       let n = 0;
       if (estado.config) {
-        let cfg = {};
-        try { cfg = JSON.parse(estado.config.data); } catch { cfg = {}; }
-        addUpdate(base, cfg, col); n++;
+        const cfg = parseObjetoJson(estado.config.data);
+        if (cfg) { addUpdate(base, cfg, col); n++; } else resumo.invalidos++;
       }
       for (const l of estado.lancamentos || []) {
-        let data = {};
-        try { data = JSON.parse(l.data); } catch { data = {}; }
-        addUpdate(`${base}/lancamentos/${l.id}`, data, col); n++;
+        const data = parseObjetoJson(l.data);
+        if (data) { addUpdate(`${base}/lancamentos/${l.id}`, data, col); n++; } else resumo.invalidos++;
       }
       for (const a of estado.auditoria || []) {
-        let data = {};
-        try { data = JSON.parse(a.data); } catch { data = {}; }
-        addUpdate(`${base}/auditoria/${a.id}`, data, col); n++;
+        const data = parseObjetoJson(a.data);
+        if (data) { addUpdate(`${base}/auditoria/${a.id}`, data, col); n++; } else resumo.invalidos++;
       }
       for (const f of estado.fechos || []) {
-        let data = {};
-        try { data = JSON.parse(f.data); } catch { data = {}; }
-        addUpdate(`${base}/fechos/${f.chave}`, data, col); n++;
+        const data = parseObjetoJson(f.data);
+        if (data) { addUpdate(`${base}/fechos/${f.chave}`, data, col); n++; } else resumo.invalidos++;
       }
       if (!n) resumo.ignorados++;
       continue;
@@ -140,8 +172,8 @@ export async function construirEscritasRollback(changeLog, leitor, opts = {}) {
     if (row.op === 'delete' || !linha) {
       addDelete(caminho, col);
     } else {
-      let data = {};
-      try { data = JSON.parse(linha.data); } catch { data = {}; }
+      const data = parseObjetoJson(linha.data);
+      if (!data) { resumo.invalidos++; continue; } // JSON inválido: abortar esta escrita, nunca gravar {}
       addUpdate(caminho, data, col);
     }
   }
@@ -170,22 +202,89 @@ export function leitorD1(cfg) {
   };
 }
 
-/** Envia as escritas para o Firestore REST em lotes de 400. */
-export async function enviarEscritasFirestore(escritas, cfgFirestore, fetchImpl = fetch) {
+export const FIRESTORE_MAX_WRITES_LOTE = 400;
+export const FIRESTORE_MAX_BYTES_LOTE = 8_000_000; // margem sob o limite de 10 MiB por commit
+
+/** Divide as escritas em lotes limitados por nº de escritas E por bytes do corpo JSON. */
+export function dividirLotesFirestore(escritas, maxWrites = FIRESTORE_MAX_WRITES_LOTE, maxBytes = FIRESTORE_MAX_BYTES_LOTE) {
+  const lotes = [];
+  let lote = [];
+  const baseBytes = Buffer.byteLength('{"writes":[]}', 'utf8');
+  let bytes = baseBytes;
+  for (const w of escritas) {
+    const wBytes = Buffer.byteLength(JSON.stringify(w), 'utf8') + 1; // + vírgula
+    // um único write maior que o orçamento vai sozinho (o servidor decide; não se parte um documento)
+    if (lote.length && (lote.length >= maxWrites || bytes + wBytes > maxBytes)) {
+      lotes.push(lote);
+      lote = [];
+      bytes = baseBytes;
+    }
+    lote.push(w);
+    bytes += wBytes;
+  }
+  if (lote.length) lotes.push(lote);
+  return lotes;
+}
+
+const esperaReal = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Envia as escritas para o Firestore REST (lotes limitados por nº e por bytes),
+ * com retry em 429/5xx/erro de rede. Em falha a meio, o erro lançado traz
+ * `err.enviadas` = quantas escritas já foram confirmadas antes do lote que falhou.
+ */
+export async function enviarEscritasFirestore(escritas, cfgFirestore, fetchImpl = fetch, opts = {}) {
   const { baseUrl, token, project } = cfgFirestore;
   const url = `${baseUrl}/projects/${encodeURIComponent(project)}/databases/(default)/documents:commit`;
+  const maxWrites = opts.maxWrites ?? FIRESTORE_MAX_WRITES_LOTE;
+  const maxBytes = opts.maxBytes ?? FIRESTORE_MAX_BYTES_LOTE;
+  const maxTentativas = opts.maxTentativas ?? 4;
+  const baseMs = opts.esperaBaseMs ?? 500;
+  const jitter = opts.jitter ?? 0.25;
+  const random = opts.random || Math.random;
+  const esperar = opts.espera || esperaReal;
+  const lotes = dividirLotesFirestore(escritas, maxWrites, maxBytes);
   let enviadas = 0;
-  for (let i = 0; i < escritas.length; i += 400) {
-    const lote = escritas.slice(i, i + 400);
-    const res = await fetchImpl(url, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ writes: lote }),
-      signal: AbortSignal.timeout(60_000),
-    });
-    if (!res.ok) {
+  for (let n = 0; n < lotes.length; n++) {
+    const lote = lotes[n];
+    const corpo = JSON.stringify({ writes: lote });
+    let ultimoErro = '';
+    let enviado = false;
+    for (let tentativa = 1; tentativa <= maxTentativas; tentativa++) {
+      let res;
+      try {
+        res = await fetchImpl(url, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: corpo,
+          signal: AbortSignal.timeout(60_000),
+        });
+      } catch (e) {
+        ultimoErro = `rede: ${String(e?.message || e).slice(0, 120)}`;
+        if (tentativa === maxTentativas) break;
+        const ms = baseMs * 2 ** (tentativa - 1);
+        await esperar(ms + Math.floor(random() * ms * jitter));
+        continue;
+      }
+      if (res.ok) { enviado = true; break; }
       const texto = await res.text().catch(() => '');
-      throw new Error(`Firestore commit falhou (HTTP ${res.status}) no lote ${Math.floor(i / 400) + 1}: ${texto.slice(0, 160)}`);
+      if (res.status === 429 || res.status >= 500) {
+        ultimoErro = `HTTP ${res.status}: ${texto.slice(0, 160)}`;
+        if (tentativa === maxTentativas) break;
+        const ra = parseRetryAfter(res.headers?.get?.('Retry-After'));
+        let ms = baseMs * 2 ** (tentativa - 1);
+        if (ra !== null && ra > 0) ms = Math.min(ra, 30_000);
+        await esperar(Math.min(ms + Math.floor(random() * ms * jitter), 30_000));
+        continue;
+      }
+      const err = new Error(`Firestore commit falhou (HTTP ${res.status}) no lote ${n + 1}: ${texto.slice(0, 160)}`);
+      err.enviadas = enviadas;
+      throw err;
+    }
+    if (!enviado) {
+      const err = new Error(`Firestore commit falhou (${ultimoErro}) no lote ${n + 1}`);
+      err.enviadas = enviadas;
+      throw err;
     }
     enviadas += lote.length;
   }
@@ -201,11 +300,28 @@ if (ehCli) {
   };
   const temFlag = (nome) => process.argv.includes(nome);
   const saida = argValor('--saida');
-  const desdeSeq = Number(argValor('--desde-seq'));
-  if (!Number.isInteger(desdeSeq) || desdeSeq < 0) {
-    console.error('Uso: node scripts/d1-para-firestore.mjs --desde-seq <N> [--apply] [--emulador [host]] [--project id]');
+  const desdeSeq = interpretarDesdeSeq(argValor('--desde-seq'));
+  if (desdeSeq === null) {
+    console.error('Uso: node scripts/d1-para-firestore.mjs --desde-seq <N> [--apply] [--emulador [host]] [--project id] [--saida <relatorio.json>]');
     process.exit(2);
   }
+  const emuladorArg = argValor('--emulador');
+  const emulador = temFlag('--emulador') || !!process.env.FIRESTORE_EMULATOR_HOST;
+  const apply = temFlag('--apply');
+  const resultado = {
+    formato: 'rollback-firestore-v1',
+    geradoEm: new Date().toISOString(),
+    desde_seq: desdeSeq,
+    apply,
+    ok: false,
+    resumo: null,
+    enviadas: 0,
+  };
+  const escrever = () => {
+    if (!saida) return;
+    fs.mkdirSync(path.dirname(saida), { recursive: true });
+    fs.writeFileSync(saida, JSON.stringify(resultado, null, 2) + '\n');
+  };
   try {
     const cfg = configD1();
     const changeLog = await d1LerTudo(
@@ -215,12 +331,8 @@ if (ehCli) {
       { pagina: 1000 },
     );
     const { escritas, resumo } = await construirEscritasRollback(changeLog, leitorD1(cfg), { project: argValor('--project') || undefined });
-
-    const emuladorArg = argValor('--emulador');
-    const emulador = temFlag('--emulador') || !!process.env.FIRESTORE_EMULATOR_HOST;
-    const apply = temFlag('--apply');
-    const resultado = { formato: 'rollback-firestore-v1', geradoEm: new Date().toISOString(), desde_seq: desdeSeq, apply, resumo, enviadas: 0 };
-    console.log(`Rollback desde seq > ${desdeSeq}: ${resumo.eventos} evento(s) · ${resumo.documentos} doc(s) · updates=${resumo.updates} deletes=${resumo.deletes} ignorados=${resumo.ignorados}`);
+    resultado.resumo = resumo;
+    console.log(`Rollback desde seq > ${desdeSeq}: ${resumo.eventos} evento(s) · ${resumo.documentos} doc(s) · updates=${resumo.updates} deletes=${resumo.deletes} ignorados=${resumo.ignorados} invalidos=${resumo.invalidos}`);
     if (apply && escritas.length) {
       let cfgFs;
       if (emulador) {
@@ -251,17 +363,20 @@ if (ehCli) {
         const token = (await tr.json()).access_token;
         cfgFs = { baseUrl: 'https://firestore.googleapis.com/v1', token, project: argValor('--project') || sa.project_id };
       }
+      // Se falhar a meio, o erro traz `enviadas` parciais (gravadas no relatório no finally).
       resultado.enviadas = await enviarEscritasFirestore(escritas, cfgFs);
       console.log(`✓ ${resultado.enviadas} escrita(s) aplicada(s) na Firestore.`);
     } else if (!apply) {
       console.log('Simulação: nada foi escrito. Repetir com --apply para aplicar.');
     }
-    if (saida) {
-      fs.mkdirSync(path.dirname(saida), { recursive: true });
-      fs.writeFileSync(saida, JSON.stringify(resultado, null, 2) + '\n');
-    }
+    resultado.ok = true;
   } catch (e) {
-    console.error(`✗ Rollback falhou: ${String(e?.message || e).slice(0, 300)}`);
+    resultado.ok = false;
+    resultado.erro = String(e?.message || e).slice(0, 300);
+    if (typeof e?.enviadas === 'number') resultado.enviadas = e.enviadas;
+    console.error(`✗ Rollback falhou: ${resultado.erro}`);
     process.exitCode = 1;
+  } finally {
+    try { escrever(); } catch { /* não esconder o erro original */ }
   }
 }
