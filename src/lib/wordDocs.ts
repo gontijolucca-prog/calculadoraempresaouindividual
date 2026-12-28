@@ -28,6 +28,12 @@ function fmt(n: number): string {
   return (n < 0 ? '-' : '') + grouped + ',' + dec;
 }
 
+/** Percentagem sem casas decimais desnecessárias: 60 → "60", 12.5 → "12,5". */
+function fmtPct(n: number): string {
+  if (Number.isInteger(n)) return String(n);
+  return fmt(n).replace(/0+$/, '').replace(/,$/, '');
+}
+
 /** Valor com sinal contabilístico: negativo entre parêntesis; 0/indef. → vazio. */
 function val(n: number | null | undefined): string {
   if (typeof n !== 'number' || !Number.isFinite(n) || n === 0) return '';
@@ -93,8 +99,38 @@ function cv(cont: Partial<ContabilidadeData>, key: keyof ContabilidadeData): num
   return typeof v === 'number' && Number.isFinite(v) && v !== 0 ? v : null;
 }
 
+/** Número finito (incluindo 0) ou null. Usado na Ata, onde 0 é um valor real. */
+function num(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
 const MESES_PT = ['janeiro', 'fevereiro', 'mar&ccedil;o', 'abril', 'maio', 'junho',
   'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+const MESES_EXTENSO = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+  'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+/** ISO AAAA-MM-DD → "28 de março de 2025". Vazio/inválido → null (nunca inventa data). */
+function dataPorExtenso(iso: unknown): string | null {
+  if (typeof iso !== 'string') return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (!m) return null;
+  const ano = Number(m[1]), mes = Number(m[2]), dia = Number(m[3]);
+  if (mes < 1 || mes > 12 || dia < 1 || dia > 31) return null;
+  const d = new Date(Date.UTC(ano, mes - 1, dia));
+  if (d.getUTCFullYear() !== ano || d.getUTCMonth() !== mes - 1 || d.getUTCDate() !== dia) return null;
+  return `${dia} de ${MESES_EXTENSO[mes - 1]} de ${ano}`;
+}
+
+/** HH:MM → "18h30". Vazio/inválido → null. */
+function horaPorExtenso(hora: unknown): string | null {
+  if (typeof hora !== 'string') return null;
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hora.trim());
+  if (!m) return null;
+  const hh = Number(m[1]), mm = Number(m[2]);
+  if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+  return `${hh}h${String(mm).padStart(2, '0')}`;
+}
 
 /** Data de hoje por extenso ("5 de junho de 2026") — data de emissão dos documentos. */
 function hojePorExtenso(): string {
@@ -220,15 +256,51 @@ const construirEstilo = () => `
   }
 `;
 
+/**
+ * Preset P1 Jurídico — exclusivo da Ata de Assembleia Geral (não toca nos
+ * restantes documentos, que mantêm o estilo genérico). Margens 25/30 mm,
+ * corpo serifado 11,5 pt/1,45, justificado com hifenização, títulos sans.
+ */
+const construirEstiloActa = () => `
+  @page { size: A4; margin: 25mm 30mm 25mm 30mm; mso-page-orientation: portrait; }
+  * { box-sizing: border-box; }
+  html { background: ${C.white}; }
+  body { font-family: 'Source Serif 4', Georgia, 'Times New Roman', serif; font-size: 11.5pt; line-height: 1.45; color: #1c1c1c; margin: 0; background: ${C.white}; text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+  p { margin: 6pt 0; line-height: 1.45; text-align: justify; hyphens: auto; -webkit-hyphens: auto; orphans: 3; widows: 3; text-wrap: pretty; }
+  .ata-topo { margin: 0 0 6mm; padding-bottom: 3mm; border-bottom: 0.6pt solid ${C.blue}; }
+  .ata-topo img { display: block; max-width: 30mm; max-height: 12mm; object-fit: contain; margin-bottom: 2mm; }
+  .ata-topo-nome { font-family: 'Source Sans 3', Calibri, sans-serif; font-weight: 600; font-size: 9pt; line-height: 1.3; color: #1c1c1c; text-align: left; }
+  .ata-topo-meta { font-family: 'Source Sans 3', Calibri, sans-serif; font-weight: 400; font-size: 8pt; line-height: 1.35; color: ${C.medium}; text-align: left; margin-top: 1pt; }
+  h1.title { font-family: 'Source Sans 3', Calibri, sans-serif; font-weight: 700; font-size: 15.5pt; line-height: 1.2; color: #1c1c1c; margin: 0 0 2mm; padding: 0; border: 0; text-align: left; hyphens: manual; break-after: avoid; page-break-after: avoid; }
+  .ata-sub { font-family: 'Source Serif 4', Georgia, 'Times New Roman', serif; font-size: 11.5pt; color: #1c1c1c; margin: 0 0 6mm; text-align: left; }
+  .nota { font-size: 9.5pt; line-height: 1.4; color: ${C.medium}; margin: 4pt 0; text-align: left; hyphens: manual; }
+  .meta { font-size: 9pt; color: ${C.medium}; }
+  ul.socios, ol.ordem, ol.delib { margin: 4pt 0 8pt 0; padding-left: 6mm; }
+  ul.socios li, ol.ordem li, ol.delib li { margin: 3pt 0; line-height: 1.45; break-inside: avoid; page-break-inside: avoid; }
+  .ata-fecho { break-inside: avoid; page-break-inside: avoid; margin-top: 10pt; }
+  .ata-fecho p { break-inside: avoid; page-break-inside: avoid; }
+  .ata-sigs-title { margin: 14pt 0 0; break-after: avoid; page-break-after: avoid; }
+  table.sigs { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 0; break-inside: avoid; page-break-inside: avoid; }
+  table.sigs tr { break-inside: avoid; page-break-inside: avoid; }
+  table.sigs td.sig-c { width: 50%; vertical-align: top; padding: 20mm 7mm 0 0; text-align: left; break-inside: avoid; page-break-inside: avoid; }
+  table.sigs td.sig-c + td.sig-c { padding: 20mm 0 0 7mm; }
+  .sig-line { border-top: 0.5pt solid #1c1c1c; height: 0; line-height: 0; font-size: 0; margin: 0 0 3pt; }
+  .sig-nome { font-family: 'Source Sans 3', Calibri, sans-serif; font-weight: 600; font-size: 10.5pt; line-height: 1.3; color: #1c1c1c; text-align: left; }
+  .sig-qual { font-family: 'Source Sans 3', Calibri, sans-serif; font-weight: 400; font-size: 9.5pt; line-height: 1.3; color: #333; text-align: left; }
+  .ata-sem-assinaturas { margin-top: 12pt; }
+  .ftr { margin-top: 14pt; padding-top: 4pt; border-top: 0.4pt solid rgba(0,0,0,0.15); color: ${C.medium}; font-family: 'Source Sans 3', Calibri, sans-serif; font-size: 8pt; text-align: left; }
+`;
+
 let C: PaletaPdf = BASE;
 let COR_ATUAL: string = C.blue;
-function wordShell(title: string, body: string): string {
-  return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+function wordShell(title: string, body: string, opts: { ata?: boolean } = {}): string {
+  const ata = !!opts.ata;
+  return `<html${ata ? ' lang="pt-PT"' : ''} xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
 <head>
 <meta charset="utf-8">
 <meta name="ProgId" content="Word.Document">
 <title>${esc(title)}</title>
-<style>${construirEstilo()}</style>
+<style>${ata ? construirEstiloActa() : construirEstilo()}</style>
 </head>
 <body>${body}</body>
 </html>`;
@@ -241,6 +313,27 @@ function marcaEscritorio(c: Ctx): string {
     ? `<img src="${c.office.logoDataUrl}" alt="" style="display:block;max-height:16mm;max-width:52mm;object-fit:contain;margin-bottom:3pt" />`
     : '';
   return `<div style="margin:0 0 7pt">${logo}<b style="color:${C.dark};font-size:9.5pt">${esc(nomeMarcaDocumento(c.office))}</b></div>`;
+}
+
+/** Topo discreto da Ata (P1): logo ≤30 mm ou nome 9 pt 600 + linha de identidade 8 pt. */
+function marcaEscritorioActa(c: Ctx): string {
+  const logo = c.office.logoDataUrl?.startsWith('data:image')
+    ? `<img src="${c.office.logoDataUrl}" alt="" />`
+    : '';
+  const contacto = [c.office.email, c.office.telefone].filter(Boolean).map(esc).join(' · ');
+  const linha = [
+    c.office.nif ? `NIF ${esc(c.office.nif)}` : '',
+    c.cedula ? `Cédula ${esc(c.cedula)}` : '',
+    contacto,
+  ].filter(Boolean).join(' · ');
+  return `<div class="ata-topo">${logo}${logo ? '' : `<div class="ata-topo-nome">${esc(nomeMarcaDocumento(c.office))}</div>`}${linha ? `<div class="ata-topo-meta">${linha}</div>` : ''}</div>`;
+}
+
+/** Rodapé da Ata: só identificação do escritório (nunca a localidade do escritório como local da AG). */
+function rodapeActa(c: Ctx): string {
+  const contacto = [c.office.email, c.office.telefone].filter(Boolean).map(esc).join(' · ');
+  const escritorio = nomeMarcaDocumento(c.office);
+  return `<div class="ftr">${esc(escritorio)}${contacto ? ` · ${contacto}` : ''}</div>`;
 }
 
 function cabecalho(c: Ctx, titulo: string, emEuros = true): string {
@@ -685,45 +778,205 @@ function gerenciaNomes(emp: EmpresaRecord): string {
 export function buildActaAG(emp: EmpresaRecord, office: OfficeSettings): string {
   const c = ctx(emp, office);
   const soc = emp.profile?.societaria;
-  const capital = soc?.capitalSocial ?? 0;
-  const socios = (soc?.socios ?? []).filter(s => s.nome?.trim() || s.percentagem);
-  const presidente = soc?.gerenteNome?.trim() || (socios[0]?.nome?.trim() ?? '');
-  const quota = (pct: number) => capital > 0 && pct ? `&euro; ${fmt(capital * pct / 100)}` : DASH;
-  // Data da AG de aprovação de contas: por defeito o prazo legal (até 3 meses
-  // após o fecho — art. 65.º-A CSC), i.e. 31 de março do ano seguinte. Editável.
-  const dataAG = `31 de mar&ccedil;o de ${c.ano + 1}`;
-  // Resultado líquido a aplicar: contabilidade (818) ou estimativa do Previsão.
-  const { valor: rlValor, estimado: rlEstimado } = resultadoLiquido(c);
-  const rlTxt = rlValor != null ? `&euro; ${fmt(rlValor)}${rlEstimado ? ' <span class="meta">(estimativa Previsão &mdash; confirmar no fecho)</span>' : ''}` : DASH;
+  const socios = (soc?.socios ?? []).filter(s => !!s.nome?.trim());
+
+  // Capital: contabilidade (SAF-T) primeiro, fallback à ficha societária.
+  // Zero na contabilidade é o valor por omissão da ficha normalizada (sem SAF-T),
+  // por isso só conta como capital realizado quando é > 0 — mesma regra do Balanço.
+  const capitalContBruto = num(c.cont.capitalRealizado);
+  const capitalCont = capitalContBruto != null && capitalContBruto > 0 ? capitalContBruto : null;
+  const capitalFichaBruto = num(soc?.capitalSocial);
+  const capitalFicha = capitalFichaBruto != null && capitalFichaBruto > 0 ? capitalFichaBruto : null;
+  const capital = capitalCont ?? capitalFicha ?? 0;
+  const temCapital = capital > 0;
+  const divergenciaCapital = capitalCont != null && capitalFicha != null && Math.abs(capitalCont - capitalFicha) > 0.005;
+  const somaPct = socios.reduce((s, x) => s + (typeof x.percentagem === 'number' && Number.isFinite(x.percentagem) ? x.percentagem : 0), 0);
+  const pctFora = socios.length > 0 && Math.abs(somaPct - 100) > 0.01;
+
+  const presidente = soc?.actaPresidente?.trim() || soc?.gerenteNome?.trim() || socios[0]?.nome?.trim() || '';
+  const presidenteIsSocio = !!presidente && socios.some(s => s.nome.trim().toLowerCase() === presidente.toLowerCase());
+
+  // Data e hora reais da AG — nunca inventar (sem campos → "por indicar").
+  const dataExt = dataPorExtenso(soc?.actaData);
+  const horaExt = dataPorExtenso(soc?.actaData) ? horaPorExtenso(soc?.actaHora) : null;
+
+  // Local: sede/localidade DO CLIENTE, nunca a localidade do escritório.
+  const localCliente = (emp.profile?.localidade || '').trim();
+
+  // Resultado líquido: a contabilidade manda (0 é um número real, não ausência).
+  const rlCont = num(c.cont.resultadoLiquido);
+  const rlRes = rlCont != null ? { valor: rlCont, estimado: false } : resultadoLiquido(c);
+  const rlValor = rlRes.valor;
+  const rlEstimado = rlRes.estimado;
+  const rlEur = rlValor != null ? `&euro; ${fmt(Math.abs(rlValor))}` : null;
+  const rlNota = rlEstimado ? ' <span class="meta">(estimativa Previs&atilde;o &mdash; confirmar no fecho)</span>' : '';
+  const rlDescricao = rlValor == null
+    ? 'Resultado L&iacute;quido do Exerc&iacute;cio (valor por indicar)'
+    : rlValor < 0
+      ? `Resultado L&iacute;quido do Exerc&iacute;cio negativo (preju&iacute;zo) no valor de ${rlEur}`
+      : `Resultado L&iacute;quido do Exerc&iacute;cio no valor de ${rlEur}`;
+  const valorAplicar = rlEur ?? 'valor por indicar';
+
   const linhasSocios = socios.length
-    ? socios.map(s => `<li>${s.nome?.trim() ? esc(s.nome) : FILL}; titular de quota social com valor nominal de ${quota(s.percentagem)}${s.percentagem ? ` (${fmt(s.percentagem)}% do capital)` : ''}.</li>`).join('')
-    : `<li>${FILL}; titular de quota social com valor nominal de ${DASH}.</li>`;
-  const body = `${marcaEscritorio(c)}
-<h1 class="title" style="text-align:center;border:0;color:${C.dark}">ATA N.&ordm; ${FILL}</h1>
+    ? socios.map(s => {
+        const pct = typeof s.percentagem === 'number' && Number.isFinite(s.percentagem) ? s.percentagem : null;
+        const valorNominal = pct != null && temCapital ? ` com valor nominal de &euro; ${fmt(capital * pct / 100)}` : '';
+        const pctTxt = pct != null ? ` (${fmtPct(pct)}% do capital)` : '';
+        return `<li>${esc(s.nome.trim())}; titular de quota social${valorNominal}${pctTxt}.</li>`;
+      }).join('')
+    : '<li>S&oacute;cios por indicar na ficha do cliente.</li>';
+
+  const notas = [
+    divergenciaCapital
+      ? '<p class="nota">Capital conforme &agrave; contabilidade (SAF-T); a ficha indica um valor diferente &mdash; diverg&ecirc;ncia a confirmar.</p>'
+      : '',
+    pctFora
+      ? `<p class="nota">As quotas dos s&oacute;cios somam ${fmtPct(somaPct)}% (devem somar 100%).</p>`
+      : '',
+  ].filter(Boolean).join('\n');
+
+  const numeroAta = (soc?.actaNumero || '').trim();
+  const tituloAta = numeroAta ? `ATA N.&ordm; ${esc(numeroAta)}` : 'ATA DA ASSEMBLEIA GERAL DE S&Oacute;CIOS';
+  const subtituloAta = numeroAta ? '<div class="ata-sub">Ata da Assembleia Geral Ordin&aacute;ria</div>' : '';
+
+  const linhaData = dataExt
+    ? `Data e hora da realiza&ccedil;&atilde;o da AG de s&oacute;cios: ${dataExt}${horaExt ? `, pelas ${horaExt}` : ''}.`
+    : 'Data de realiza&ccedil;&atilde;o da AG de s&oacute;cios: por indicar.';
+  const linhaLocal = `Local da realiza&ccedil;&atilde;o da AG de s&oacute;cios: ${localCliente ? `${esc(localCliente)} &mdash; ` : ''}Sede Social da Entidade.`;
+
+  const resultadoLine = `<p>${rlDescricao} do per&iacute;odo econ&oacute;mico ${c.ano}${rlNota}.</p>`;
+
+  // Dispensa de convocatória — aceita também booleanos legados (true/false).
+  const dispensaRaw = soc?.actaDispensaConvocatoria as unknown;
+  const dispensa = dispensaRaw === true ? 'sim' : dispensaRaw === false ? 'nao' : (dispensaRaw === 'sim' || dispensaRaw === 'nao' ? dispensaRaw : '');
+  let dispensaHtml = '';
+  if (dispensa === 'sim') {
+    dispensaHtml = '<p>Dispensa de formalidades pr&eacute;vias de convocat&oacute;ria: sim (art. 54.&ordm; CSC).</p>';
+  } else if (dispensa === 'nao') {
+    const dataConv = dataPorExtenso(soc?.actaDataConvocatoria);
+    dispensaHtml = `<p>Convocat&oacute;ria: convocada${dataConv ? ` em ${dataConv}` : ''} (art. 54.&ordm; CSC).</p>`;
+  }
+
+  // Votação: só afirma aprovação/rejeição quando o resultado foi escolhido.
+  const votacaoRaw = soc?.actaVotacao;
+  const votacao = votacaoRaw === 'unanimidade' || votacaoRaw === 'maioria' || votacaoRaw === 'rejeitada' ? votacaoRaw : '';
+  // Aplicação do resultado: só menciona destino quando escolhido.
+  const aplicacaoRaw = soc?.actaAplicacao;
+  const aplicacao = aplicacaoRaw === 'resultados_transitados' || aplicacaoRaw === 'reservas_legais' || aplicacaoRaw === 'dividendos' || aplicacaoRaw === 'outra' ? aplicacaoRaw : '';
+  const detalheAplicacao = (soc?.actaAplicacaoDetalhe || '').trim();
+  let aplicacaoFrase = '';
+  if (aplicacao === 'resultados_transitados') {
+    aplicacaoFrase = `transferir o montante total do ${rlDescricao}, para a r&uacute;brica de Resultados Transitados (RT).`;
+  } else if (aplicacao === 'reservas_legais') {
+    aplicacaoFrase = `constituir/refor&ccedil;ar a Reserva Legal no montante de ${valorAplicar}.`;
+  } else if (aplicacao === 'dividendos') {
+    aplicacaoFrase = `distribuir dividendos no montante total de ${valorAplicar}.`;
+  } else if (aplicacao === 'outra') {
+    aplicacaoFrase = detalheAplicacao ? `${esc(detalheAplicacao.replace(/\.+$/, ''))}.` : 'aplica&ccedil;&atilde;o do resultado por indicar.';
+  }
+
+  let deliberacoesHtml = '';
+  if (!votacao) {
+    deliberacoesHtml = '<p><strong>Delibera&ccedil;&otilde;es:</strong> resultado da vota&ccedil;&atilde;o por indicar &mdash; as delibera&ccedil;&otilde;es s&atilde;o redigidas quando o resultado for escolhido.</p>';
+  } else if (votacao === 'rejeitada') {
+    deliberacoesHtml = `<p><strong>Delibera&ccedil;&otilde;es (resultado da vota&ccedil;&atilde;o: rejeitadas):</strong></p>
+<ol class="delib">
+<li>A proposta foi rejeitada.</li>
+<li>A proposta foi rejeitada.</li>
+</ol>`;
+  } else {
+    const resultadoVot = votacao === 'unanimidade' ? 'aprovadas por unanimidade' : 'aprovadas por maioria';
+    const item1 = `Aprovar o Relat&oacute;rio de Gest&atilde;o, as Contas e as Demonstra&ccedil;&otilde;es Financeiras do per&iacute;odo econ&oacute;mico ${c.ano} apresentadas pelo Conselho de Ger&ecirc;ncia.`;
+    const item2Base = `Aprovar a proposta do Conselho de Ger&ecirc;ncia sobre a aplica&ccedil;&atilde;o a dar ao Resultado L&iacute;quido do per&iacute;odo econ&oacute;mico ${c.ano}`;
+    const item2 = aplicacaoFrase
+      ? `${item2Base}, nos termos seguintes: ${aplicacaoFrase}`
+      : `${item2Base}${rlEur ? ` (${rlEur})` : ''}.`;
+    deliberacoesHtml = `<p><strong>Delibera&ccedil;&otilde;es (resultado da vota&ccedil;&atilde;o: ${resultadoVot}):</strong></p>
+<ol class="delib">
+<li>${item1}</li>
+<li>${item2}</li>
+</ol>`;
+  }
+
+  // Presenças: só se afirma quando o utilizador o declarou.
+  const presencasRaw = soc?.actaPresencas;
+  const presencas = presencasRaw === 'todos_presentes' || presencasRaw === 'alguns_representados' || presencasRaw === 'lista_anexa' ? presencasRaw : '';
+  const tituloAssinaturas = presencas === 'todos_presentes'
+    ? 'Os S&oacute;cios presentes'
+    : presencas === 'alguns_representados'
+      ? 'Os S&oacute;cios presentes e representados'
+      : presencas === 'lista_anexa'
+        ? 'Os S&oacute;cios (lista de presen&ccedil;as em anexo)'
+        : 'Os S&oacute;cios';
+  const fechoPresencas = presencas === 'todos_presentes'
+    ? 'Em sinal de plena concord&acirc;ncia, vai a presente ata ser assinada por todos os S&oacute;cios que nela estiveram presentes.'
+    : presencas === 'alguns_representados'
+      ? 'Em sinal de plena concord&acirc;ncia, vai a presente ata ser assinada pelos S&oacute;cios presentes e representados.'
+      : presencas === 'lista_anexa'
+        ? 'Em sinal de plena concord&acirc;ncia, vai a presente ata ser assinada pelos S&oacute;cios indicados na lista de presen&ccedil;as em anexo.'
+        : 'Foi redigida a presente ata, que vai ser assinada pelos intervenientes.';
+
+  // Fecho: local do cliente + a mesma data do corpo (nunca outra data).
+  const localDataFecho = localCliente && dataExt
+    ? `${esc(localCliente)}, ${dataExt}.`
+    : localCliente
+      ? `${esc(localCliente)}.`
+      : dataExt
+        ? `${dataExt}.`
+        : 'Local e data: por indicar.';
+
+  // Assinaturas: uma por sócio (nome + qualidade); presidente não sócio tem linha própria.
+  const assinaturasLista: { nome: string; qualidade: string }[] = socios.map(s => ({
+    nome: s.nome.trim(),
+    qualidade: typeof s.percentagem === 'number' && Number.isFinite(s.percentagem)
+      ? `S&oacute;cio &middot; ${fmtPct(s.percentagem)}%`
+      : 'S&oacute;cio',
+  }));
+  if (presidente && !presidenteIsSocio) assinaturasLista.push({ nome: presidente, qualidade: 'Presidente da Mesa' });
+
+  const celulaAssinatura = (a: { nome: string; qualidade: string }) =>
+    `<td class="sig-c"><div class="sig-line"></div><div class="sig-nome">${esc(a.nome)}</div><div class="sig-qual">${a.qualidade}</div></td>`;
+  let assinaturasHtml = '';
+  if (assinaturasLista.length === 0) {
+    assinaturasHtml = '<p class="ata-sem-assinaturas">Assinaturas: s&oacute;cios por indicar na ficha do cliente.</p>';
+  } else if (assinaturasLista.length === 1) {
+    assinaturasHtml = `<table class="sigs"><tr>${celulaAssinatura(assinaturasLista[0])}</tr></table>`;
+  } else {
+    const linhas: string[] = [];
+    for (let i = 0; i < assinaturasLista.length; i += 2) {
+      const a = assinaturasLista[i];
+      const b = assinaturasLista[i + 1];
+      linhas.push(`<tr>${celulaAssinatura(a)}${b ? celulaAssinatura(b) : '<td class="sig-c"></td>'}</tr>`);
+    }
+    assinaturasHtml = `<table class="sigs">${linhas.join('')}</table>`;
+  }
+
+  const body = `${marcaEscritorioActa(c)}
+<h1 class="title">${tituloAta}</h1>
+${subtituloAta}
 <p>Reuni&atilde;o da Assembleia Geral de S&oacute;cios de <strong>${esc(c.nome)}</strong>${c.nif ? `, NIF ${esc(c.nif)}` : ''}, nos termos previstos no artigo 54.&ordm; do C&oacute;digo das Sociedades Comerciais (CSC).</p>
-<p>Data e hora da realiza&ccedil;&atilde;o da AG de s&oacute;cios: ${dataAG}, pelas ${FILL}.<br>
-Local da realiza&ccedil;&atilde;o da AG de s&oacute;cios: ${c.localEscritorio ? esc(c.localEscritorio) + ' &mdash; ' : ''}Sede Social da Entidade.</p>
+<p>${linhaData}<br>${linhaLocal}</p>
 <p>Quotas de Capital Social subscritas e realizadas pelos S&oacute;cios:</p>
-<ul>${linhasSocios}</ul>
-<p>Totalidade do Capital Social subscrito e realizado pelos S&oacute;cios: ${capital > 0 ? `&euro; ${fmt(capital)}` : DASH}.<br>
-Nome do S&oacute;cio que presidiu &agrave; AG de S&oacute;cios: ${presidente ? esc(presidente) : FILL}.</p>
-<p>Dispensa de formalidades pr&eacute;vias de convocat&oacute;ria (art. 54.&ordm; CSC): ${FILL}.<br>
-Ordem de trabalhos:</p>
-<ul>
+<ul class="socios">${linhasSocios}</ul>
+<p>Totalidade do Capital Social subscrito e realizado pelos S&oacute;cios: ${temCapital ? `&euro; ${fmt(capital)}` : 'por indicar'}.<br>
+Nome do S&oacute;cio que presidiu &agrave; AG de S&oacute;cios: ${presidente ? esc(presidente) : 'por indicar'}.</p>
+${notas}
+${resultadoLine}
+${dispensaHtml}
+<p><strong>Ordem de trabalhos:</strong></p>
+<ol class="ordem">
 <li>Aprecia&ccedil;&atilde;o e vota&ccedil;&atilde;o do Relat&oacute;rio de Gest&atilde;o, das Contas e das Demonstra&ccedil;&otilde;es Financeiras do per&iacute;odo econ&oacute;mico ${c.ano};</li>
 <li>Aprecia&ccedil;&atilde;o e vota&ccedil;&atilde;o da proposta do Conselho de Ger&ecirc;ncia sobre a aplica&ccedil;&atilde;o a dar ao Resultado L&iacute;quido apurado no per&iacute;odo econ&oacute;mico ${c.ano}.</li>
-</ul>
-<p><strong>Delibera&ccedil;&otilde;es (resultado da vota&ccedil;&atilde;o: ${FILL}):</strong></p>
-<ul>
-<li>Aprovar o Relat&oacute;rio de Gest&atilde;o, as Contas e as Demonstra&ccedil;&otilde;es Financeiras do per&iacute;odo econ&oacute;mico ${c.ano} apresentadas pelo Conselho de Ger&ecirc;ncia.</li>
-<li>Aprovar a proposta do Conselho de Ger&ecirc;ncia sobre a aplica&ccedil;&atilde;o a dar ao Resultado L&iacute;quido apurado no per&iacute;odo econ&oacute;mico ${c.ano}, nos termos seguintes: transferir o montante total de Resultado L&iacute;quido do Exerc&iacute;cio, no valor de ${rlTxt}, para a r&uacute;brica de Resultados Transitados (RT).</li>
-</ul>
-<p>E nada mais havendo a tratar, o Presidente da AG de S&oacute;cios deu por finda a presente reuni&atilde;o. Foi redigida esta ata, a qual traduz na &iacute;ntegra as incid&ecirc;ncias ocorridas na AG de S&oacute;cios. Em sinal de plena concord&acirc;ncia, vai a presente ata ser assinada por todos os S&oacute;cios que nela estiveram presentes.</p>
-<p style="margin-top:18pt">${c.localEscritorio ? esc(c.localEscritorio) + ', ' : ''}${dataAG}.</p>
-<p style="margin-top:18pt"><strong>Os S&oacute;cios presentes,</strong></p>
-${(socios.length ? socios : [{ nome: '' }, { nome: '' }]).map(s => `<p style="margin-top:22pt">_______________________________<br>${s.nome?.trim() ? esc(s.nome) : ''}</p>`).join('')}
-${rodape(c)}`;
-  return wordShell(`Ata Assembleia Geral ${c.ano}`, body);
+</ol>
+${deliberacoesHtml}
+<div class="ata-fecho">
+<p>E nada mais havendo a tratar, o Presidente da AG de S&oacute;cios deu por finda a presente reuni&atilde;o. Foi redigida esta ata, a qual traduz na &iacute;ntegra as incid&ecirc;ncias ocorridas na AG de S&oacute;cios. ${fechoPresencas}</p>
+<p class="ata-local-data">${localDataFecho}</p>
+<p class="ata-sigs-title"><strong>${tituloAssinaturas},</strong></p>
+${assinaturasHtml}
+</div>
+${rodapeActa(c)}`;
+  return wordShell(`Ata Assembleia Geral ${c.ano}`, body, { ata: true });
 }
 
 // ─── Registo de tipos de documento (alimenta o radio + o handler) ─────────────
@@ -759,7 +1012,7 @@ export const DOC_TYPES: DocTypeDef[] = [
   },
   {
     id: 'acta', label: 'Ata de Assembleia Geral de Sócios',
-    descricao: 'Sócios, capital social e gerente preenchidos a partir da ficha do cliente.',
+    descricao: 'Sócios, capital e dados da AG (data, n.º, hora, dispensa, votação e aplicação do resultado) preenchidos a partir da ficha do cliente. Campos em falta saem por indicar.',
     fill: 'completo', precisaPrevisão: false,
     build: buildActaAG,
     filename: (e) => `Ata_Assembleia_Geral_${slug(e.nome || '')}`,
@@ -822,12 +1075,11 @@ const FC_KEYS: (keyof ContabilidadeData)[] = [
 export function fillStatusFor(id: DocTypeId, emp: EmpresaRecord, office: OfficeSettings): 'completo' | 'parcial' | 'modelo' {
   const soc = emp.profile?.societaria;
   const cont = (emp.profile?.contabilidade ?? {}) as Partial<ContabilidadeData>;
-  const temSocios = !!(soc?.socios ?? []).filter(s => s.nome?.trim() || s.percentagem).length;
+  const temSocios = (soc?.socios ?? []).some(s => !!s.nome?.trim());
   const temCapital = (soc?.capitalSocial ?? 0) > 0;
   // O builder das Alterações no CP usa capital da contabilidade (capitalRealizado,
   // ex. importado do SAF-T) com fallback à ficha societária — o badge espelha isso.
   const temCapitalCP = cv(cont, 'capitalRealizado') !== null || temCapital;
-  const temGerente = !!soc?.gerenteNome?.trim();
   const temIdent = !!((emp.nome || emp.profile?.nomeCliente) && (emp.nif || emp.profile?.nif));
   const temCC = !!(office.tipo === 'sociedade' ? (office.contabilistaResponsavel || office.nome) : office.nome);
   const previsa = hasPrevisãoData(emp);
@@ -840,8 +1092,26 @@ export function fillStatusFor(id: DocTypeId, emp: EmpresaRecord, office: OfficeS
       return previsa ? 'completo' : 'modelo';
     case 'declaracao':
       return temCC && !!office.cedulaProfissional && temIdent ? 'completo' : (temIdent || temCC) ? 'parcial' : 'modelo';
-    case 'acta':
-      return temSocios && temCapital && temGerente ? 'completo' : (temSocios || temCapital) ? 'parcial' : 'modelo';
+    case 'acta': {
+      // Ata só está "completa" quando os dados da AG estão todos definidos:
+      // sócios + capital + data + número + hora + votação + aplicação + dispensa.
+      const dispensaRaw = soc?.actaDispensaConvocatoria as unknown;
+      const dispensa = dispensaRaw === true ? 'sim' : dispensaRaw === false ? 'nao' : dispensaRaw;
+      const temDispensa = dispensa === 'sim' || dispensa === 'nao';
+      const temData = dataPorExtenso(soc?.actaData) != null;
+      const temHora = horaPorExtenso(soc?.actaHora) != null;
+      const temNumero = !!(soc?.actaNumero || '').trim();
+      const vot = soc?.actaVotacao;
+      const temVotacao = vot === 'unanimidade' || vot === 'maioria' || vot === 'rejeitada';
+      const apl = soc?.actaAplicacao;
+      const temAplicacao = apl === 'resultados_transitados' || apl === 'reservas_legais' || apl === 'dividendos'
+        || (apl === 'outra' && !!(soc?.actaAplicacaoDetalhe || '').trim());
+      const temCapitalAta = temCapitalCP; // contabilidade (SAF-T) primeiro, fallback à ficha
+      const completo = temSocios && temCapitalAta && temData && temNumero && temHora && temVotacao && temAplicacao && temDispensa;
+      if (completo) return 'completo';
+      const algum = temSocios || temCapitalAta || temData || temNumero || temHora || temVotacao || temAplicacao || temDispensa;
+      return algum ? 'parcial' : 'modelo';
+    }
     case 'alteracoes':
       return temCapitalCP ? 'parcial' : 'modelo';
     case 'fluxos':
