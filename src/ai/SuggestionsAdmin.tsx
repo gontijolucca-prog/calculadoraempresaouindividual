@@ -557,7 +557,7 @@ export default function SuggestionsAdmin() {
             const feito = s.status === 'feito';
             return (
               <div key={s.id ?? `local-${i}`} className={`rounded-[16px] border p-4 shadow-sm transition-colors ${feito ? 'bg-slate-50 border-slate-200 opacity-60' : 'bg-white border-slate-200'}`}>
-                <div className="flex items-start gap-3">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-start gap-3">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap mb-1">
                       <span className={`text-[10.5px] font-[800] uppercase tracking-[0.4px] px-2 py-0.5 rounded-full ${feito ? 'bg-slate-200 text-slate-600' : meta.cls}`}>{meta.label}</span>
@@ -594,7 +594,7 @@ export default function SuggestionsAdmin() {
                     </div>
                   </div>
                   {s.id && (
-                    <div className="shrink-0 flex items-center gap-1.5">
+                    <div className="flex sm:shrink-0 flex-wrap items-center gap-1.5">
                       <button type="button" onClick={() => cycle(s)}
                         title="Alternar estado"
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] text-[12px] font-[700] text-[#334155] bg-[#F1F5F9] hover:bg-[#E2E8F0] transition-colors">
