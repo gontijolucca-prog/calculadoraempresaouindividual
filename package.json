@@ -10,6 +10,7 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "test": "for f in src/lib/*.test.ts src/lib/deck/*.test.ts src/lib/contabilidade/*.test.ts functions/*.test.ts; do node --import tsx \"$f\" || exit 1; done",
+    "verificar": "node scripts/verificar-tudo.mjs",
     "audit:segredos": "node scripts/audit-segredos.mjs",
     "audit:pdf-palette": "node scripts/audit-pdf-palette.mjs",
     "migrar:equipa": "node --import tsx scripts/migrar-equipa-credenciais.ts",
