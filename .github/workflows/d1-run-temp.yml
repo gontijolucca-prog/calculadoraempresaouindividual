@@ -1,0 +1,109 @@
+name: D1 temp runner (remover depois)
+
+# TEMPORÁRIO — workaround: o GitHub só regista workflow_dispatch de workflows
+# que existam no branch por omissão (main); não podemos tocar em main nesta
+# ronda. Este runner dispara só quando muda `.github/d1-modo` neste branch e
+# é APAGADO no fim. O workflow definitivo é `migracao-d1.yml` (só dispatch).
+on:
+  push:
+    branches:
+      - migracao-d1
+    paths:
+      - '.github/d1-modo'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: migracao-d1-temp
+  cancel-in-progress: false
+
+jobs:
+  migracao:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID || vars.D1_DATABASE_ID || '555b5d17-8caa-49c1-b348-715e4e935e06' }}
+      BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
+      FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      WRANGLER_HIDE_BANNER: 'true'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Ler modo
+        run: |
+          set -euo pipefail
+          MODO=$(tr -d '[:space:]' < .github/d1-modo)
+          test -n "$MODO"
+          echo "MODO=$MODO" >> "$GITHUB_ENV"
+          echo "Modo: $MODO"
+
+      - name: Obter backup de referência (release arquivo-backups)
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/backup
+          gh release download arquivo-backups --pattern 'firestore-backup-*.enc' --dir /tmp/backup --clobber
+          ENC=$(ls -1 /tmp/backup/firestore-backup-*.enc | sort | tail -1)
+          test -s "$ENC"
+          echo "BACKUP_ENC=$ENC" >> "$GITHUB_ENV"
+          echo "Backup de referência: $(basename "$ENC") ($(stat -c%s "$ENC") bytes)"
+
+      - name: Dump fresco (modo delta)
+        if: env.MODO == 'delta'
+        env:
+          BACKUP_OUT: /tmp/backup/fresco.enc
+        run: |
+          set -euo pipefail
+          node scripts/backup-firestore.mjs
+          test -s /tmp/backup/fresco.enc
+          echo "BACKUP_ENC=/tmp/backup/fresco.enc" >> "$GITHUB_ENV"
+
+      - name: Aplicar migrações D1 (importar/delta)
+        if: env.MODO == 'importar' || env.MODO == 'delta'
+        run: npx --yes wrangler@4 d1 migrations apply estudo360-data --remote -c wrangler.d1.toml
+
+      - name: Executar modo
+        run: |
+          set -euo pipefail
+          DATA=$(date -u +%Y%m%d)
+          mkdir -p docs/evidencias
+          case "$MODO" in
+            inventario)
+              node scripts/inventario-backup.mjs "$BACKUP_ENC" --saida "docs/evidencias/d1-inventario-${DATA}.json"
+              ;;
+            importar)
+              node scripts/d1-importar.mjs --backup "$BACKUP_ENC" --saida "docs/evidencias/d1-importacao-${DATA}.json"
+              ;;
+            verificar)
+              node scripts/d1-verificar.mjs --backup "$BACKUP_ENC" --saida "docs/evidencias/d1-verificacao-${DATA}.json"
+              ;;
+            delta)
+              node scripts/d1-importar.mjs --backup /tmp/backup/fresco.enc --delta --saida "docs/evidencias/d1-delta-${DATA}.json"
+              node scripts/d1-verificar.mjs --backup /tmp/backup/fresco.enc --saida "docs/evidencias/d1-verificacao-${DATA}.json"
+              ;;
+            *)
+              echo "Modo inválido: $MODO" >&2
+              exit 2
+              ;;
+          esac
+
+      - name: Guardar evidências (só números/hashes, sem PII)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: d1-evidencias-${{ env.MODO }}-${{ github.run_id }}
+          path: docs/evidencias/*.json
+          retention-days: 90
+          if-no-files-found: warn
