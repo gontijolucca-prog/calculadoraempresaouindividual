@@ -1,6 +1,6 @@
 // Testes do cliente /api/proposta-ia — contrato, parsing e fallback gracioso.
 // Correr: node --import tsx src/lib/deck/aiProposta.test.ts
-import { parsePropostaResposta, requestPropostaIA, PROPOSTA_IA_ENDPOINT } from './aiProposta';
+import { parsePropostaResposta, requestPropostaIA, compactarCardParaIA, PROPOSTA_IA_ENDPOINT, PROPOSTA_IA_MAX_CARD_CHARS } from './aiProposta';
 import { buildPropostaContexto } from './contexto';
 import { defaultHonorariosConfig } from '../honorarios';
 import type { OfficeSettings } from '../officeSettings';
@@ -23,6 +23,7 @@ const baseReq = { papel: 'gerar' as const, finalidade: 'proposta' as const, temp
 const okCards = parsePropostaResposta({ ok: true, conteudo: { cards: [{ kind: 'cover', title: 'A' }] }, meta: { provider: 'opencode-go', modelo: 'deepseek-v4.1-flash', finalidade: 'proposta' } });
 check('parse lê conteudo.cards', !!okCards && okCards.cards?.length === 1 && okCards.meta?.provider === 'opencode-go' && okCards.meta?.modelo === 'deepseek-v4.1-flash');
 check('parse lê card único', parsePropostaResposta({ ok: true, conteudo: { card: { kind: 'section', title: 'B' } } })?.cards?.length === 1);
+check('parse lê secção do servidor (titulo/itens)', parsePropostaResposta({ ok: true, conteudo: { titulo: 'Diagnóstico', itens: [{ label: 'Setor', value: 'Comércio' }] } })?.cards?.length === 1);
 check('parse lê titulos', parsePropostaResposta({ ok: true, conteudo: { titulos: ['Um', 'Dois', '  ', 'Três'] } })?.titulos.length === 3);
 check('parse ignora ok:false', parsePropostaResposta({ ok: false, erro: 'sem_resposta' }) === null);
 check('parse rejeita lixo', parsePropostaResposta(null) === null && parsePropostaResposta({ ok: true, conteudo: {} }) === null && parsePropostaResposta('x') === null);
@@ -42,9 +43,24 @@ check('pedido devolve cards', !!res && res.cards?.length === 1);
 check('pedido usa /api/proposta-ia', lastUrl === PROPOSTA_IA_ENDPOINT);
 check('pedido leva Bearer token', (lastInit?.headers as Record<string, string>)?.Authorization === 'Bearer token-teste');
 const enviado = JSON.parse(String(lastInit?.body));
-check('corpo leva v:1, papel, finalidade, template e contexto', enviado.v === 1 && enviado.papel === 'gerar' && enviado.finalidade === 'proposta' && enviado.template === 'primeira-pagina' && enviado.contexto?.limites?.maxChars === 6000);
+// Contrato do servidor: papel 'geral', contexto como STRING JSON ≤ 6000 chars.
+check('corpo leva v:1, papel geral, finalidade, template', enviado.v === 1 && enviado.papel === 'geral' && enviado.finalidade === 'proposta' && enviado.template === 'primeira-pagina');
+check('contexto vai como string JSON dentro do limite do servidor', typeof enviado.contexto === 'string' && enviado.contexto.length <= 6000 && JSON.parse(enviado.contexto)?.limites?.maxChars === 6000);
 check('corpo leva instrucao', enviado.instrucao === 'mais curto');
 check('corpo não leva NIF/IBAN/email', !JSON.stringify(enviado).includes('123456789') && !JSON.stringify(enviado).includes('iban'));
+
+const fechoBody = await (async () => {
+  let b: Record<string, unknown> = {};
+  await requestPropostaIA({ ...baseReq, finalidade: 'fecho_contas' as const }, {
+    fetchImpl: (async (_u: RequestInfo | URL, init?: RequestInit) => {
+      b = JSON.parse(String(init?.body));
+      return new Response(JSON.stringify({ ok: true, conteudo: { cards: [{ kind: 'cover', title: 'X' }] } }), { status: 200 });
+    }) as typeof fetch,
+    getToken: async () => 't',
+  });
+  return b;
+})();
+check('finalidade fecho_contas é traduzida para fecho no pedido', fechoBody.finalidade === 'fecho' && JSON.parse(String(fechoBody.contexto)).finalidade === 'fecho');
 
 const reqCard = {
   ...baseReq,
@@ -53,14 +69,27 @@ const reqCard = {
   instrucao: 'mais concreto',
 };
 let cardBody: Record<string, unknown> = {};
-await requestPropostaIA(reqCard, {
+const resCard = await requestPropostaIA(reqCard, {
   fetchImpl: (async (_u: RequestInfo | URL, init?: RequestInit) => {
     cardBody = JSON.parse(String(init?.body));
-    return new Response(JSON.stringify({ ok: true, conteudo: { cards: [{ kind: 'section', title: 'Novo' }] } }), { status: 200 });
+    return new Response(JSON.stringify({ ok: true, conteudo: { titulo: 'Novo', body: 'Texto do servidor', itens: [{ label: 'Ponto' }] } }), { status: 200 });
   }) as typeof fetch,
   getToken: async () => 't',
 });
-check('reescrever_card envia card e papel', cardBody.papel === 'reescrever_card' && (cardBody.card as { id?: string })?.id === 'c1');
+check('reescrever_card envia card e papel card (contrato do servidor)', cardBody.papel === 'card' && (cardBody.card as { id?: string })?.id === 'c1');
+check('secção do servidor vira card com o kind original', resCard?.cards?.[0] !== null && JSON.stringify(resCard?.cards?.[0]).includes('"kind":"section"') && JSON.stringify(resCard?.cards?.[0]).includes('"title":"Novo"'));
+
+// Card grande (>1200 chars) é compactado até caber no limite do servidor.
+const cardGrande = {
+  id: 'c_grande', kind: 'pricing' as const, title: 'Investimento', subtitle: 'Valores mensais',
+  body: 'Descrição longa. '.repeat(20),
+  items: Array.from({ length: 8 }, (_, i) => ({ label: `Serviço incluído número ${i + 1}`, value: `${100 + i} €/mês`, note: 'Nota de apoio detalhada sobre este serviço.'.repeat(2) })),
+};
+check('card grande excede o limite do servidor (pré-condição)', JSON.stringify(cardGrande).length > PROPOSTA_IA_MAX_CARD_CHARS);
+const compacto = compactarCardParaIA(cardGrande);
+check('compactarCardParaIA cabe em ≤1200 chars', JSON.stringify(compacto).length <= PROPOSTA_IA_MAX_CARD_CHARS);
+check('compactarCardParaIA mantém kind, title e pelo menos 1 item', compacto.kind === 'pricing' && compacto.title === 'Investimento' && (compacto.items?.length ?? 0) >= 1);
+check('compactarCardParaIA não altera cards pequenos', JSON.stringify(compactarCardParaIA({ id: 'p', kind: 'cover', title: 'Capa' })) === JSON.stringify({ id: 'p', kind: 'cover', title: 'Capa' }));
 
 const semToken = await requestPropostaIA(baseReq, { fetchImpl: fetchOk, getToken: async () => null });
 check('sem token → null sem chamar rede', semToken === null);

@@ -13,12 +13,12 @@ import type { OfficeSettings } from './lib/officeSettings';
 import { nomeMarcaDocumento } from './lib/marcaDocumento';
 import type { HonorariosConfig } from './lib/honorarios';
 import type { DeckCard, DeckDoc, CardKind } from './lib/deck/types';
-import { newCardId, cleanText } from './lib/deck/types';
+import { newCardId, cleanText, MIN_CARDS } from './lib/deck/types';
 import { buildTemplateCards, type DeckCliente } from './lib/deck/build';
 import { buildCardsFinalidade } from './lib/deck/buildPorFinalidade';
 import { prepareAiCard, prepareAiFinalidade } from './lib/deck/plan';
 import { requestPropostaIA } from './lib/deck/aiProposta';
-import { buildPropostaContexto, type PropostaContexto } from './lib/deck/contexto';
+import { buildContextoEditorProposta, type PropostaContexto } from './lib/deck/contexto';
 import { carregarFechoLocal } from './lib/deck/fechoLocal';
 import { FINALIDADES, resolveFinalidade, type Finalidade } from './lib/deck/finalidades';
 import { TEMPLATE_LIST, resolveTemplateId, type DeckTemplateId } from './lib/deck/templates';
@@ -96,6 +96,18 @@ export default function PropostaEditor({ deck: initial, office, honorarios, clie
   }, [initial]);
 
   // ── autosave ──────────────────────────────────────────────────────────────
+  // O deck mais recente vive num ref para o flush ao sair gravar o último
+  // estado (sem isto, sair dentro dos 800 ms do debounce perdia a edição).
+  const deckRef = useRef(deck);
+  deckRef.current = deck;
+  useEffect(() => () => { saveDeck(deckRef.current); }, []);
+  // Sair grava JÁ (antes de desmontar): a lista de propostas é montada no mesmo
+  // commit em que o editor sai, por isso não pode esperar pela limpeza passiva.
+  const sair = useCallback(() => {
+    saveDeck(deckRef.current);
+    onBack();
+  }, [onBack]);
+
   useEffect(() => {
     setSaved(false);
     const t = setTimeout(() => {
@@ -119,40 +131,52 @@ export default function PropostaEditor({ deck: initial, office, honorarios, clie
 
   const move = useCallback((from: number, to: number) => {
     setDeck((d) => {
-      if (to < 0 || to >= d.cards.length) return d;
+      if (from === to || from < 0 || to < 0 || from >= d.cards.length || to >= d.cards.length) return d;
       const cards = [...d.cards];
       const [c] = cards.splice(from, 1);
       cards.splice(to, 0, c);
       return { ...d, cards, updatedAt: Date.now() };
     });
-    setActive((a) => (a === from ? to : a));
+    // Mantém o slide activo preso ao MESMO card quando outro card passa por ele.
+    setActive((a) => {
+      if (a === from) return to;
+      if (from < a && to >= a) return a - 1;
+      if (from > a && to <= a) return a + 1;
+      return a;
+    });
   }, []);
 
   const addCard = useCallback((kind: CardKind) => {
     const c: DeckCard = { id: newCardId(), kind, ...(KIND_SEED[kind] as object) } as DeckCard;
     setDeck((d) => {
       const cards = [...d.cards];
-      const at = card && card.kind === 'contact' ? cards.length - 1 : cards.length;
+      const ultimo = cards[cards.length - 1];
+      // Novo card entra antes do contacto final (se o contacto for o último).
+      const at = ultimo && ultimo.kind === 'contact' ? cards.length - 1 : cards.length;
       cards.splice(at, 0, c);
       return { ...d, cards, updatedAt: Date.now() };
     });
     setAddOpen(false);
-  }, [card]);
+  }, []);
 
   const removeCard = useCallback((id: string) => {
-    setDeck((d) => {
-      if (d.cards.length <= 3) return d;
-      return { ...d, cards: d.cards.filter((c) => c.id !== id), updatedAt: Date.now() };
-    });
-    setActive((a) => Math.max(0, a - 1));
-  }, []);
+    const idx = deck.cards.findIndex((c) => c.id === id);
+    if (idx < 0 || deck.cards.length <= MIN_CARDS) return;
+    setDeck((d) => (d.cards.length <= MIN_CARDS
+      ? d
+      : { ...d, cards: d.cards.filter((c) => c.id !== id), updatedAt: Date.now() }));
+    // Só recua o activo se o card removido estava antes (ou era) o activo.
+    setActive((a) => (idx <= a ? Math.max(0, a - 1) : a));
+  }, [deck.cards]);
 
   // ── IA (`/api/proposta-ia`, com fallback determinístico) ──────────────────
   const montarContexto = useCallback((): PropostaContexto => {
     const fecho = finalidade === 'fecho_contas' && deck.clienteId
       ? carregarFechoLocal(deck.clienteId).fecho
       : null;
-    return buildPropostaContexto({
+    // Modo privacidade obrigatório: nome, CAE, município, território e
+    // faturação do cliente nunca saem para o modelo (o renderer repõe o nome).
+    return buildContextoEditorProposta({
       finalidade,
       office,
       honorarios,
@@ -287,7 +311,7 @@ export default function PropostaEditor({ deck: initial, office, honorarios, clie
 
       {/* Barra superior */}
       <div className="no-print shrink-0 bg-white border-b border-[#E2E8F0] px-4 py-2.5 flex items-center gap-3 flex-wrap">
-        <button onClick={onBack} className="inline-flex items-center gap-1.5 text-[13px] font-[700] text-[#64748B] hover:text-[#0F172A]">
+        <button onClick={sair} className="inline-flex items-center gap-1.5 text-[13px] font-[700] text-[#64748B] hover:text-[#0F172A]">
           <ArrowLeft className="w-4 h-4" /> Propostas
         </button>
         <input

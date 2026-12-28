@@ -418,11 +418,16 @@ function isValidChunkPayload(data) {
 /** Snapshot público de uma proposta: campos fechados, slug = id do doc, expiração obrigatória. */
 function isPublicDeck(d, slug) {
   return request.auth != null
-      && d.keys().hasOnly(['slug','titulo','cards','tema','clienteNome','escritorio','expiresAt','updatedAt','ownerUid'])
+      && d.keys().hasOnly(['slug','titulo','cards','tema','template','finalidade','clienteNome','escritorio','expiresAt','updatedAt','ownerUid'])
       && d.slug is string && d.slug == slug
       && d.titulo is string && d.titulo.size() > 0 && d.titulo.size() < 300
       && d.cards is list && d.cards.size() > 0 && d.cards.size() <= 14
       && d.tema in ['claro','escuro','brand']
+      // Campos novos (Propostas v2) são opcionais para snapshots antigos, mas
+      // quando presentes têm de ser um dos valores conhecidos — sem isto o
+      // link público perdia o modelo escolhido e caía sempre no fallback.
+      && (!('template' in d) || d.template in ['primeira-pagina','grelha-12','sala-conselho','caderno-projeto','a-mesa','horizonte','riso-razao'])
+      && (!('finalidade' in d) || d.finalidade in ['proposta','fecho_contas','apresentacao'])
       && d.escritorio is map
       && d.expiresAt is timestamp
       && d.updatedAt is number
