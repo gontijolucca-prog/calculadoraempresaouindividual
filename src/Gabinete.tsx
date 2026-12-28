@@ -62,9 +62,12 @@ const GAB_TAB_GUIA: Record<string, ViewKey> = {
   'mapa-controlo': 'gab-mapa-controlo',
   'mapa-rh': 'gab-mapa-rh',
   dashboard: 'gab-dashboard',
+  'visao-geral': 'gab-visao-geral',
   equipa: 'gab-equipa',
+  tarefas: 'gab-tarefas',
   cofre: 'gab-cofre',
   agenda: 'gab-agenda',
+  obrigacoes: 'gab-obrigacoes',
   lixeira: 'gab-lixeira',
 };
 

@@ -11,7 +11,7 @@ export type ViewKey =
   | 'empresas' | 'profile' | 'tax' | 'vehicle' | 'ticket' | 'selfss'
   | 'diagnostico' | 'imoveis' | 'imt' | 'salario' | 'irs' | 'previsa'
   | 'legal' | 'office-settings' | 'historico' | 'exportar' | 'hub'
-  | 'gabinete' | 'gab-equipa' | 'gab-agenda' | 'gab-cofre'
+  | 'gabinete' | 'gab-visao-geral' | 'gab-equipa' | 'gab-agenda' | 'gab-tarefas' | 'gab-obrigacoes' | 'gab-cofre'
   | 'aquisicao' | 'custos' | 'proposta' | 'contabilidade'
   | 'gab-dashboard' | 'gab-mapa-controlo' | 'gab-mapa-rh' | 'gab-mapa-geral' | 'gab-lixeira';
 
@@ -361,12 +361,29 @@ export const GUIAS: Record<ViewKey, Guia> = {
     passos: [
       { titulo: 'Mapa Fiscal', corpo: 'O quadro cruza clientes (linhas) com os meses do ano (colunas). Cada célula guarda uma obrigação: clicar alterna entre vazio, concluído (✓) e não concluído (✕).', alvo: { texto: 'Mapa Fiscal' } },
       { titulo: 'Mapa de contabilidade', corpo: 'Separador próprio, com as 7 fases da contabilidade por cliente e o ano inteiro colorido por fase — do documento em falta ao balancete.', alvo: { texto: 'Mapa de contabilidade' } },
-      { titulo: 'Cofre e equipa', corpo: 'Cada cartão abre uma ferramenta: cofre de senhas, equipa, agenda e mapas. Os filtros e o detalhe de cada uma estão explicados dentro dela.', alvo: { texto: 'Cofre' } },
+      { titulo: 'Cofre e equipa', corpo: 'Cada cartão abre uma ferramenta: cofre de senhas, equipa, tarefas e obrigações. Os filtros e o detalhe de cada uma estão explicados dentro dela.', alvo: { texto: 'Cofre' } },
       { titulo: 'Começar pelo essencial', corpo: 'Esta galeria é a porta de entrada do dia a dia do escritório: o cartão grande no topo abre o Mapa Fiscal, que costuma ser o primeiro quadro do dia. Tudo o que fizeres aqui fica sincronizado para toda a equipa.', alvo: { texto: 'Centro de operação' } },
-      { titulo: 'Todas as funções', corpo: 'Por baixo tens a grelha completa — Mapa Geral, Mapa Fiscal, Mapa de contabilidade, Mapa RH, Equipa, Agenda, Cofre e Lixeira. As tarefas e os lembretes vivem na Agenda. Cada cartão mostra um resumo do que a ferramenta faz antes de entrares.', alvo: { texto: 'Funções do Gabinete' } },
+      { titulo: 'Todas as funções', corpo: 'Por baixo tens a grelha completa — Visão geral do cliente, Mapa Geral, contabilidade, RH, Equipa, Tarefas, Agenda, Obrigações, Cofre e Lixeira. Cada cartão mostra um resumo do que a ferramenta faz antes de entrares.', alvo: { texto: 'Funções do Gabinete' } },
     ],
   },
 
+  'gab-visao-geral': {
+    titulo: 'Visão geral do cliente',
+    intro: 'Ficha 360 do cliente: dados, situação, tarefas, prazos, alertas e histórico — tudo o que precisa para trabalhar com o cliente.',
+    acao: 'Completa a ficha e acompanha as tarefas e prazos.',
+    passos: [
+      { titulo: 'Resumo', corpo: 'Dados do cliente, NIF, CAE, regime e equipa responsável. O cabeçalho da ficha tem ainda os botões PDF (a ficha completa em documento) e Editar — e as abas internas (Visão geral, Tarefas, Documentos, Contactos, Acessos, Obrigações, Histórico, Equipa, Notas) organizam o resto da página.', alvo: { texto: 'Resumo da empresa' } },
+      { titulo: 'Situação', corpo: 'Estado documental, IVA, contabilidade e salários — com dots de estado.', alvo: { texto: 'Situação atual' } },
+      { titulo: 'Alertas', corpo: 'Avisos de documentação e despesas a acompanhar — com o botão para adicionar novos alertas e Resolver quando estiverem tratados.', alvo: { texto: 'Alertas' } },
+      { titulo: 'Obrigações do cliente', corpo: 'O cartão Obrigações lista as obrigações ativas deste cliente (ativas/total) com + Nova para acrescentar uma (ex.: Modelo 30). O que está marcado aqui aparece no Quadro e nos mapas — é daqui que nascem as colunas.', alvo: { texto: 'O que está marcado aparece no Quadro e nos mapas.' } },
+      { titulo: 'IUC e IMI', corpo: 'Cada veículo/prédio no cartão IUC e IMI gera os alertas do ano pelas datas legais: tipo, matrícula ou prédio, mês de aniversário e valor anual. Os valores são os que introduzires — a AT não tem consulta por API — e o Subutilizador AT guarda-se no Cofre.', alvo: { texto: 'IUC e IMI' } },
+      { titulo: 'Tarefas principais', corpo: 'As tarefas deste cliente no topo da ficha, com estado (Por fazer, Em curso, Atrasada, Concluída) e prazo. + Nova cria uma tarefa já ligada ao cliente; Ver todas abre o quadro de tarefas do gabinete.', alvo: { texto: 'Tarefas principais' } },
+      { titulo: 'Próximos prazos', corpo: 'Os vencimentos que se aproximam, separados entre Em atraso e A seguir, com ações por linha: Resolver, Entregue ou Dispensar — e + Alerta para criar um prazo novo sem passar pelas Obrigações.', alvo: { texto: 'Próximos prazos' } },
+      { titulo: 'Orientações à equipa', corpo: 'A faixa Orientações à equipa é a nota permanente do cliente para quem o vai tratar a seguir — contexto, cuidados e estado das coisas. Editar atualiza para toda a equipa.', alvo: { texto: 'Orientações à equipa' } },
+      { titulo: 'Documentos, contactos e acessos', corpo: 'No fundo da ficha: Documentos importantes (ficheiros do cliente, até 25 MB), Contactos (nome, cargo, telefone e email) e Acessos — estes últimos só com permissão de cofre, com atalho para abrir o Cofre.', alvo: { texto: 'Documentos importantes' } },
+      { titulo: 'Histórico de ocorrências', corpo: 'O Histórico / Últimas ocorrências regista o que foi acontecendo com o cliente (+ Ocorrência para registar um contacto, uma entrega ou um problema) — a memória do cliente quando muda de colaborador.', alvo: { texto: 'Histórico / Últimas ocorrências' } },
+    ],
+  },
   'gab-equipa': {
     titulo: 'Equipa do gabinete',
     intro: 'Gere quem trabalha no gabinete: cria o login, define a password inicial e associa a clientes.',
@@ -383,15 +400,44 @@ export const GUIAS: Record<ViewKey, Guia> = {
   },
   'gab-agenda': {
     titulo: 'Agenda',
-    intro: 'Calendário mensal de tudo o que vence: tarefas, lembretes, obrigações fiscais e alertas juntos. Clica num dia para ver o detalhe e criar, editar ou apagar tarefas.',
-    acao: 'Cria uma tarefa ou lembrete com dia e hora e vê-a aparecer no calendário.',
+    intro: 'Calendário mensal de tudo o que vence: tarefas e obrigações fiscais juntas. Clica num dia para ver o detalhe e criar novas tarefas.',
+    acao: 'Navega no calendário e clica num dia com eventos para ver os detalhes.',
     passos: [
-      { titulo: 'Calendário mensal', corpo: 'Vês o mês inteiro (semana de segunda a domingo) com os dias que têm tarefas (âmbar) e obrigações (verde). Cada tarefa mostra a hora quando a tem, e o dia de hoje fica destacado; dias cheios mostram “+N mais”.', alvo: { sel: '[data-guia="agenda-mes"]' } },
-      { titulo: 'Detalhe do dia', corpo: 'Ao clicar num dia, vê à direita todas as tarefas (ordenadas por hora), obrigações e alertas desse dia — com cliente, prioridade/tipo e estado. Cada tarefa tem editar, apagar e marcar como feito; Nova tarefa cria uma para o dia escolhido.', alvo: { sel: '[data-guia="agenda-dia"]' } },
+      { titulo: 'Calendário mensal', corpo: 'Vês o mês inteiro (semana de segunda a domingo) com os dias que têm tarefas (âmbar) e obrigações (verde). O dia de hoje fica destacado e os dias com muito movimento mostram os primeiros itens e “+N mais”.', alvo: { sel: '[data-guia="agenda-mes"]' } },
+      { titulo: 'Detalhe do dia', corpo: 'Ao clicar num dia, vê à direita todas as tarefas, obrigações e alertas desse dia — com cliente, prioridade/tipo e estado. Sem itens, o painel convida a criar uma tarefa para esse dia.', alvo: { sel: '[data-guia="agenda-dia"]' } },
       { titulo: 'Navegação', corpo: 'Muda de mês com as setas ou volta a "Hoje" num clique. A agenda é live — outra colaboradora vê logo o que criares.', alvo: { texto: 'Hoje' } },
       { titulo: 'Legenda', corpo: 'A Legenda fecha a leitura: Tarefas, Obrigações fiscais e Alertas têm cada um a sua cor nos dias do calendário — para distinguires trabalho interno de vencimentos fiscais num olhar.', alvo: { texto: 'Legenda' } },
     ],
   },
+
+
+  'gab-tarefas': {
+    titulo: 'Tarefas',
+    intro: 'O quadro Kanban do gabinete: A fazer / Em curso / Feito / Atrasada. Cada tarefa pode ter cliente, prazo, prioridade e responsável.',
+    acao: 'Crie uma tarefa com prazo e mude-a de coluna — veja como fica instantâneo.',
+    passos: [
+      { titulo: 'A lista por urgência e estado', corpo: 'As tarefas são uma tabela ordenada por urgência e estado — Tarefa, Cliente, Prioridade, Estado, Vencimento, Ação. A linha de estado resume o mês e a contagem; os selos mostram o estado interno (todo, doing, done, atrasada) de cada tarefa.', alvo: { texto: 'Vencimento' } },
+      { titulo: 'Criar tarefa', corpo: 'Nova tarefa abre o formulário: Título*, descrição, Cliente (ou “Sem cliente (gabinete)”), Vencimento, tipo (Tarefa, Obrigação ou Lembrete), prioridade e estado inicial. Guardar tarefa grava no gabinete e aparece logo na lista.', alvo: { texto: 'Nova tarefa' } },
+      { titulo: 'Obrigações automáticas', corpo: 'As obrigações fiscais geradas dos clientes aparecem na lista com o selo Fiscal e prioridade “—”, marcáveis como Entregue — não precisas de as criar à mão.', alvo: { sel: '[data-guia="tarefas-board"]' } },
+      { titulo: 'Pesquisar e filtrar', corpo: 'A pesquisa encontra tarefas por título ou cliente; os seletores filtram por cliente, estado (A fazer, Em curso, Feito, Atrasada) e prioridade (Urgente a Baixa). Sem resultados, o aviso manda limpar os filtros ou criar uma nova tarefa.', alvo: { texto: 'Todas prioridades' } },
+      { titulo: 'Ações por linha e arquivadas', corpo: 'Cada linha muda de estado com os botões Feito, A fazer ou Em curso, e tem editar/apagar. Arquivar tira a tarefa da lista; em Arquivadas (n) podes Restaurar — as arquivadas não contam nos filtros das ativas.', alvo: { texto: 'Arquivar' } },
+    ],
+  },
+
+  'gab-obrigacoes': {
+    titulo: 'Obrigações',
+    intro: 'O calendário fiscal do gabinete: IVA, PPC, IES e Modelo 22 por cliente e por mês — para nunca falhar uma entrega.',
+    acao: 'Navega nos meses e marca uma obrigação como entregue.',
+    passos: [
+      { titulo: 'Mês e cliente', corpo: 'Escolhe o mês no seletor (AAAA-MM) — o contador diz quantos vencimentos há nesse mês — e filtra por cliente. A lista mostra só o mês do vencimento; o período em si vive nos mapas.', alvo: { texto: 'Todos clientes' } },
+      { titulo: 'A tabela de vencimentos', corpo: 'Vencimento, Obrigação, Cliente, Tipo, Estado e Ação. Nas obrigações dos clientes, Entregue confirma a entrega e Dispensar marca ⊘ Não se aplica; nas linhas do calendário fiscal, o selo Referência apenas indica o prazo legal (sem botão).', alvo: { texto: 'Entregue' } },
+      { titulo: 'Calendário fiscal', corpo: 'Cada cliente gera IVA, PPC, Modelo 22 e IES com prazos reais. Aqui vê-se o calendário com vencimento, obrigação, cliente, tipo e estado — dá para filtrar e marcar como entregue.', alvo: { texto: 'Calendário fiscal 2026' } },
+      { titulo: 'De onde vêm os prazos', corpo: 'O calendário inclui as obrigações fiscais nacionais de 2026 importadas do ficheiro events (7).ics; as obrigações de cada cliente são geradas automaticamente ao criar ou editar a ficha. Tudo fica guardado e atualizado ao vivo para a equipa.', alvo: { texto: 'events (7).ics' } },
+    ],
+  },
+
+
+
 
   'gab-cofre': {
     titulo: 'Cofre',
