@@ -1,0 +1,276 @@
+{
+  "formato": "verificacao-d1-v1",
+  "geradoEm": "2026-12-28T10:48:21.488Z",
+  "ok": true,
+  "contagens_iguais": true,
+  "hashes_iguais": true,
+  "tabelas": {
+    "gabinetes": {
+      "esperado": 6,
+      "d1": 6,
+      "ok": true,
+      "modo": "completo",
+      "hash_origem": "5931a657723fb41b90ef820be1e9b342042936e8f85835ef01bab6508f82a464",
+      "hash_d1": "5931a657723fb41b90ef820be1e9b342042936e8f85835ef01bab6508f82a464",
+      "hash_ok": true
+    },
+    "gab_membros": {
+      "esperado": 10,
+      "d1": 10,
+      "ok": true,
+      "modo": "completo",
+      "hash_origem": "c9d87315b2931e32e2e40e13cf6d2c347dcc349e763c97d8250d61c57ccee5f9",
+      "hash_d1": "c9d87315b2931e32e2e40e13cf6d2c347dcc349e763c97d8250d61c57ccee5f9",
+      "hash_ok": true
+    },
+    "gab_custom_roles": {
+      "esperado": 2,
+      "d1": 2,
+      "ok": true,
+      "modo": "completo",
+      "hash_origem": "b77cb67deed55f641fad13e46ad1f2a6d3c1329dd550fe7ab7447aba0bb69d18",
+      "hash_d1": "b77cb67deed55f641fad13e46ad1f2a6d3c1329dd550fe7ab7447aba0bb69d18",
+      "hash_ok": true
+    },
+    "gab_settings": {
+      "esperado": 0,
+      "d1": 0,
+      "ok": true,
+      "modo": "vazio",
+      "hash_ok": true,
+      "hash_origem": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hash_d1": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "gab_docs": {
+      "esperado": 10733,
+      "d1": 10733,
+      "ok": true,
+      "modo": "amostra",
+      "amostra": 20,
+      "encontrados": 20,
+      "hash_origem": "4bbe31d83a547b0ec0b2c947e4e43e954ba6520a14ba120259f2a1d9513f0e4e",
+      "hash_d1": "4bbe31d83a547b0ec0b2c947e4e43e954ba6520a14ba120259f2a1d9513f0e4e",
+      "hash_ok": true
+    },
+    "contab_config": {
+      "esperado": 1,
+      "d1": 1,
+      "ok": true,
+      "modo": "completo",
+      "hash_origem": "d26331c5f19cfdb0c7d0ddab0283448624e02d34634029483cfe3a3204695004",
+      "hash_d1": "d26331c5f19cfdb0c7d0ddab0283448624e02d34634029483cfe3a3204695004",
+      "hash_ok": true
+    },
+    "contab_lancamentos": {
+      "esperado": 2,
+      "d1": 2,
+      "ok": true,
+      "modo": "completo",
+      "hash_origem": "5ee4d28f2d9a3ab91f7d0e68bf02bc33fa7bb9dffc32e6b343ed2191f336f48a",
+      "hash_d1": "5ee4d28f2d9a3ab91f7d0e68bf02bc33fa7bb9dffc32e6b343ed2191f336f48a",
+      "hash_ok": true
+    },
+    "contab_auditoria": {
+      "esperado": 9,
+      "d1": 9,
+      "ok": true,
+      "modo": "completo",
+      "hash_origem": "95d1924b33e07d7419c19ff2ef6cc4e4b2f110105707933f561d04f19f02106f",
+      "hash_d1": "95d1924b33e07d7419c19ff2ef6cc4e4b2f110105707933f561d04f19f02106f",
+      "hash_ok": true
+    },
+    "contab_fechos": {
+      "esperado": 1,
+      "d1": 1,
+      "ok": true,
+      "modo": "completo",
+      "hash_origem": "890cbc5781dcef5b08ac4de55f322a56843bee5b34607e2b4ef7fbe39a8e54cc",
+      "hash_d1": "890cbc5781dcef5b08ac4de55f322a56843bee5b34607e2b4ef7fbe39a8e54cc",
+      "hash_ok": true
+    },
+    "empresa_snapshots": {
+      "esperado": 45,
+      "d1": 45,
+      "ok": true,
+      "modo": "completo",
+      "hash_origem": "9157651a4dfa8e7979445294c320631ca6f7d2694862a1ab83913d83bb421d93",
+      "hash_d1": "9157651a4dfa8e7979445294c320631ca6f7d2694862a1ab83913d83bb421d93",
+      "hash_ok": true
+    },
+    "empresa_chunks": {
+      "esperado": 45,
+      "d1": 45,
+      "ok": true,
+      "modo": "completo",
+      "hash_origem": "e92f55a963b13631455d23934d73d40311945452cecf27190bb852998f0aee00",
+      "hash_d1": "e92f55a963b13631455d23934d73d40311945452cecf27190bb852998f0aee00",
+      "hash_ok": true
+    },
+    "employee_credentials": {
+      "esperado": 4,
+      "d1": 4,
+      "ok": true,
+      "modo": "completo",
+      "hash_origem": "050c0d23e2c11e539262d6dccaa3f896f21ab4c7869b5fa9f379f04d8d40a37f",
+      "hash_d1": "050c0d23e2c11e539262d6dccaa3f896f21ab4c7869b5fa9f379f04d8d40a37f",
+      "hash_ok": true
+    },
+    "employee_login_indexes": {
+      "esperado": 4,
+      "d1": 4,
+      "ok": true,
+      "modo": "completo",
+      "hash_origem": "936135221c8443bf34db86d17abc47510442a45603ea2ac72f4cc4eb9c9663d7",
+      "hash_d1": "936135221c8443bf34db86d17abc47510442a45603ea2ac72f4cc4eb9c9663d7",
+      "hash_ok": true
+    },
+    "employee_profiles": {
+      "esperado": 4,
+      "d1": 4,
+      "ok": true,
+      "modo": "completo",
+      "hash_origem": "93dbf3f45d835fbd3ee26a406afa2d1d0e0f4d6159c5a752bb6898315ad5547e",
+      "hash_d1": "93dbf3f45d835fbd3ee26a406afa2d1d0e0f4d6159c5a752bb6898315ad5547e",
+      "hash_ok": true
+    },
+    "public_propostas": {
+      "esperado": 0,
+      "d1": 0,
+      "ok": true,
+      "modo": "vazio",
+      "hash_ok": true,
+      "hash_origem": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "hash_d1": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "notas_reuniao": {
+      "esperado": 37,
+      "d1": 37,
+      "ok": true,
+      "modo": "completo",
+      "hash_origem": "1dc481413f87edbbdf0f1863b6a8f86e018d43bba5a36fc135ee4b200bf34d14",
+      "hash_d1": "1dc481413f87edbbdf0f1863b6a8f86e018d43bba5a36fc135ee4b200bf34d14",
+      "hash_ok": true
+    },
+    "auth_events": {
+      "esperado": 83,
+      "d1": 83,
+      "ok": true,
+      "modo": "completo",
+      "hash_origem": "93872c7796daba857c71cb7d1b09082fab80d0137a962d45a665a75b4dfd268b",
+      "hash_d1": "93872c7796daba857c71cb7d1b09082fab80d0137a962d45a665a75b4dfd268b",
+      "hash_ok": true
+    },
+    "audit_events": {
+      "esperado": 7025,
+      "d1": 7025,
+      "ok": true,
+      "modo": "amostra",
+      "amostra": 20,
+      "encontrados": 20,
+      "hash_origem": "79694c57d5990ca24bec40b90c7ffcc4f5f6119bb8bd4d02204e9e5dc173c7a2",
+      "hash_d1": "79694c57d5990ca24bec40b90c7ffcc4f5f6119bb8bd4d02204e9e5dc173c7a2",
+      "hash_ok": true
+    },
+    "erros": {
+      "esperado": 10,
+      "d1": 10,
+      "ok": true,
+      "modo": "completo",
+      "hash_origem": "b6e88a45d19b9387e30239c89ae230c9e16aafd1e1a432a728fb214fc9bd6535",
+      "hash_d1": "b6e88a45d19b9387e30239c89ae230c9e16aafd1e1a432a728fb214fc9bd6535",
+      "hash_ok": true
+    },
+    "migracoes": {
+      "esperado": 5,
+      "d1": 5,
+      "ok": true,
+      "modo": "completo",
+      "hash_origem": "647049d1b8b569d3f89827b7b25a864be20b51e4896db5c08027593576d46f0c",
+      "hash_d1": "647049d1b8b569d3f89827b7b25a864be20b51e4896db5c08027593576d46f0c",
+      "hash_ok": true
+    },
+    "pricing_legado": {
+      "esperado": 1,
+      "d1": 1,
+      "ok": true,
+      "modo": "completo",
+      "hash_origem": "57813b981c4beb478fc5a0c6041f9911e997167ed0a367c61242ff533d110c56",
+      "hash_d1": "57813b981c4beb478fc5a0c6041f9911e997167ed0a367c61242ff533d110c56",
+      "hash_ok": true
+    }
+  },
+  "verificacoes": {
+    "gabinetes_meta": {
+      "ok": true,
+      "total_origem": 6,
+      "iguais": 6,
+      "diferentes": 0,
+      "em_falta_na_d1": 0,
+      "a_mais_na_d1": 0
+    },
+    "cofre_cipher": {
+      "ok": true,
+      "docs_cofre": 145,
+      "amostrados": 20,
+      "iguais": 20
+    },
+    "contab_lancamentos_campos": {
+      "ok": true,
+      "docs": 2,
+      "amostrados": 2,
+      "iguais": 2,
+      "campos_ok": 2,
+      "campos": [
+        "id",
+        "transactionId",
+        "linhas",
+        "criadoEm"
+      ]
+    },
+    "employee_tabelas": {
+      "ok": true,
+      "employee_credentials": {
+        "esperado": 4,
+        "d1": 4
+      },
+      "employee_login_indexes": {
+        "esperado": 4,
+        "d1": 4
+      },
+      "employee_profiles": {
+        "esperado": 4,
+        "d1": 4
+      }
+    }
+  },
+  "backup": {
+    "exportadoEm": "2026-12-24T10:10:55.147Z",
+    "totalDocumentos": 18355,
+    "totalLinhasPlano": 18027,
+    "amostra": 20
+  },
+  "ignorados": {
+    "ai_suggestions": 2,
+    "convites": 2,
+    "empresas_legado_duplicado": 40,
+    "empresas_shared": 1,
+    "gabinete_shared": 338,
+    "notasPainel": 1
+  },
+  "desconhecidas": {},
+  "gab_docs_por_coluna": {
+    "ok": true,
+    "grupos_origem": 154,
+    "grupos_d1": 154,
+    "diferentes": 0,
+    "diferentes_por_col": {}
+  },
+  "gab_docs_amostra_por_coluna": {
+    "ok": true,
+    "colunas": 15,
+    "amostrados": 250,
+    "colunas_diferentes": []
+  },
+  "total_esperado": 18027,
+  "total_d1": 18027
+}

@@ -39,7 +39,9 @@ jobs:
     timeout-minutes: 45
     environment: migracao-d1
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      # Token dedicado só à D1 (Account → D1 → Edit). O CLOUDFLARE_API_TOKEN geral é o do
+      # deploy do Pages e NÃO tem permissão D1 (erro 7403); fica só como fallback.
+      CLOUDFLARE_API_TOKEN: ${{ secrets.D1_API_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       # O id da base não é segredo; usa o secret/var se existir, senão o id da estudo360-data.
       D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID || vars.D1_DATABASE_ID || '555b5d17-8caa-49c1-b348-715e4e935e06' }}

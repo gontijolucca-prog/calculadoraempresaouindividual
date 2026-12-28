@@ -1,0 +1,160 @@
+{
+  "formato": "importacao-d1-v1",
+  "ok": true,
+  "modo": "importacao",
+  "fonte": "backup",
+  "geradoEm": "2026-12-28T10:46:50.999Z",
+  "backup": {
+    "exportadoEm": "2026-12-24T10:10:55.147Z",
+    "totalDocumentos": 18355,
+    "totalLinhasPlano": 18027
+  },
+  "contagens_plano": {
+    "gabinetes": 6,
+    "gab_membros": 10,
+    "gab_custom_roles": 2,
+    "gab_settings": 0,
+    "gab_docs": 10733,
+    "contab_config": 1,
+    "contab_lancamentos": 2,
+    "contab_auditoria": 9,
+    "contab_fechos": 1,
+    "empresa_snapshots": 45,
+    "empresa_chunks": 45,
+    "employee_credentials": 4,
+    "employee_login_indexes": 4,
+    "employee_profiles": 4,
+    "public_propostas": 0,
+    "notas_reuniao": 37,
+    "auth_events": 83,
+    "audit_events": 7025,
+    "erros": 10,
+    "migracoes": 5,
+    "pricing_legado": 1
+  },
+  "ignorados": {
+    "ai_suggestions": 2,
+    "convites": 2,
+    "empresas_legado_duplicado": 40,
+    "empresas_shared": 1,
+    "gabinete_shared": 338,
+    "notasPainel": 1
+  },
+  "desconhecidas": {},
+  "tabelas": {
+    "gabinetes": {
+      "linhas": 6,
+      "alteracoes": 6,
+      "lotes": 1
+    },
+    "gab_membros": {
+      "linhas": 10,
+      "alteracoes": 10,
+      "lotes": 1
+    },
+    "gab_custom_roles": {
+      "linhas": 2,
+      "alteracoes": 2,
+      "lotes": 1
+    },
+    "gab_settings": {
+      "linhas": 0,
+      "alteracoes": 0,
+      "lotes": 0
+    },
+    "gab_docs": {
+      "linhas": 10733,
+      "alteracoes": 10733,
+      "lotes": 671
+    },
+    "contab_config": {
+      "linhas": 1,
+      "alteracoes": 1,
+      "lotes": 1
+    },
+    "contab_lancamentos": {
+      "linhas": 2,
+      "alteracoes": 2,
+      "lotes": 1
+    },
+    "contab_auditoria": {
+      "linhas": 9,
+      "alteracoes": 9,
+      "lotes": 1
+    },
+    "contab_fechos": {
+      "linhas": 1,
+      "alteracoes": 1,
+      "lotes": 1
+    },
+    "empresa_snapshots": {
+      "linhas": 45,
+      "alteracoes": 45,
+      "lotes": 2
+    },
+    "empresa_chunks": {
+      "linhas": 45,
+      "alteracoes": 45,
+      "lotes": 2
+    },
+    "employee_credentials": {
+      "linhas": 4,
+      "alteracoes": 4,
+      "lotes": 1
+    },
+    "employee_login_indexes": {
+      "linhas": 4,
+      "alteracoes": 4,
+      "lotes": 1
+    },
+    "employee_profiles": {
+      "linhas": 4,
+      "alteracoes": 4,
+      "lotes": 1
+    },
+    "public_propostas": {
+      "linhas": 0,
+      "alteracoes": 0,
+      "lotes": 0
+    },
+    "notas_reuniao": {
+      "linhas": 37,
+      "alteracoes": 37,
+      "lotes": 3
+    },
+    "auth_events": {
+      "linhas": 83,
+      "alteracoes": 83,
+      "lotes": 6
+    },
+    "audit_events": {
+      "linhas": 7025,
+      "alteracoes": 7025,
+      "lotes": 586
+    },
+    "erros": {
+      "linhas": 10,
+      "alteracoes": 10,
+      "lotes": 1
+    },
+    "migracoes": {
+      "linhas": 5,
+      "alteracoes": 5,
+      "lotes": 1
+    },
+    "pricing_legado": {
+      "linhas": 1,
+      "alteracoes": 1,
+      "lotes": 1
+    }
+  },
+  "total_linhas": 18027,
+  "total_alteracoes": 18027,
+  "bootstrap_change_log": 45,
+  "apagados": {
+    "total": 0,
+    "por_tabela": {},
+    "ids_hash": null
+  },
+  "duracao_ms": 62489
+}
