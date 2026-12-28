@@ -130,7 +130,7 @@ export default function TopMenus({ groups }: { groups: TopMenuGroup[] }) {
               className={cn(
                 'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-[700] transition-colors',
                 g.highlight
-                  ? `border-2 border-dashed border-[var(--accent)] font-[800] ${ativo ? 'bg-[#0F172A] text-white' : 'bg-[var(--accent)]/5 text-[var(--accent)] hover:bg-[var(--accent)]/10'}`
+                  ? 'border-2 border-dashed border-[var(--accent)] bg-[#0F172A] font-[800] text-white hover:bg-[#1e293b]'
                   : ativo ? 'bg-[#0F172A] text-white' : 'text-slate-700 hover:bg-slate-100 hover:text-[#0F172A]',
               )}
             >
