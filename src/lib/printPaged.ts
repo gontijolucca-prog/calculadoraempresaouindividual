@@ -250,7 +250,7 @@ export function buildPageBreakCss(opts: PageBreakCssOpts = {}): string {
       margin: ${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm;
       @bottom-left {
         content: "${footerLeft}";
-        font: 8pt ${fonte}; color: ${cor};
+        font: 8.4pt ${fonte}; color: ${cor};
         vertical-align: top; padding-top: 3mm;
       }
       @bottom-right {
@@ -260,7 +260,7 @@ export function buildPageBreakCss(opts: PageBreakCssOpts = {}): string {
       }${footerRight ? `
       @bottom-center {
         content: "${footerRight}";
-        font: 8pt ${fonte}; color: ${cor};
+        font: 8.4pt ${fonte}; color: ${cor};
         vertical-align: top; padding-top: 3mm;
       }` : ''}${temCabecalho ? `
       @top-left {
@@ -323,6 +323,11 @@ export interface PagedOpts {
   headerRight?: string;
   margins?: PdfPageMargins;
   color?: string;
+  /**
+   * Regra do manual: com uma só página não há «Página X de Y» (só o rodapé
+   * institucional). A numeração só aparece quando o documento tem 2+ páginas.
+   */
+  numerarSoSeMultiplas?: boolean;
   /** Chamado quando o diálogo de impressão é disparado (ou em erro/timeout). */
   onSettled?: () => void;
 }
@@ -463,7 +468,7 @@ export function printViaPaged(printRoot: HTMLElement, opts: PagedOpts): void {
 ${PAGED_CONFIG_SCRIPT}
 <script src="${pagedPolyfillUrl}"></script>
 </body></html>`;
-  runPagedIframe(fullDoc, opts.onSettled);
+  runPagedIframe(fullDoc, opts.onSettled, { numerarSoSeMultiplas: opts.numerarSoSeMultiplas });
 }
 
 /**
@@ -493,7 +498,7 @@ export function printHtmlViaPaged(fullHtml: string, opts: PagedOpts): void {
 ${PAGED_CONFIG_SCRIPT}
 <script src="${pagedPolyfillUrl}"></script>
 </body></html>`;
-  runPagedIframe(fullDoc, opts.onSettled);
+  runPagedIframe(fullDoc, opts.onSettled, { numerarSoSeMultiplas: opts.numerarSoSeMultiplas });
 }
 
 /**
@@ -569,7 +574,11 @@ function imprimirJanela(win: Window): void {
 }
 
 /** Cria um iframe isolado, escreve o documento, espera o paged.js paginar e imprime. */
-function runPagedIframe(fullDoc: string, onSettled?: () => void): void {
+function runPagedIframe(
+  fullDoc: string,
+  onSettled?: () => void,
+  opts?: { numerarSoSeMultiplas?: boolean },
+): void {
   const iframe = criarIframeOculto();
   const doc = iframe.contentDocument!;
   doc.open();
@@ -604,6 +613,13 @@ function runPagedIframe(fullDoc: string, onSettled?: () => void): void {
       override.setAttribute('data-paged-print', '');
       override.textContent = PAGED_PRINT_OVERRIDE_CSS;
       doc.head.appendChild(override);
+      // Uma só página: sem «Página 1 de 1» (só o rodapé institucional).
+      if (opts?.numerarSoSeMultiplas && doc.querySelectorAll('.pagedjs_page').length <= 1) {
+        const semNum = doc.createElement('style');
+        semNum.setAttribute('data-sem-numeracao', '');
+        semNum.textContent = '.pagedjs_margin-bottom-right { display: none !important; }';
+        doc.head.appendChild(semNum);
+      }
       imprimirJanela(win);
     } finally {
       onSettled?.();
