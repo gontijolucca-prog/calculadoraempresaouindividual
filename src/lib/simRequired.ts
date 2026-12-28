@@ -32,9 +32,9 @@ export function getMissingFields(view: SimView | string, state: unknown): string
     case 'imt': {
       const missing: string[] = [];
       if (num(s.valor) <= 0) missing.push('Valor do imóvel');
-      // Para HPP + 1.ª habitação a idade decide o IMT Jovem: sem idade não há
-      // resultado fiável (um campo vazio não pode valer como "jovem").
-      if (s.tipo === 'hpp' && s.primeiraHabitacao && num(s.idadeComprador) <= 0) {
+      // Com HPP + 1.ª habitação a idade decide o IMT Jovem: sem ela não se
+      // pode assumir isenção (0/vazio não é elegível, mas também não é dado).
+      if (s.tipo === 'hpp' && !!s.primeiraHabitacao && num(s.idadeComprador) <= 0) {
         missing.push('Idade do comprador');
       }
       return missing;
