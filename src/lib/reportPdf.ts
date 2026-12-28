@@ -3,11 +3,22 @@
  * Vectorial (texto selecionável), A4/A4 paisagem, logo e cor do escritório,
  * cabeçalho/rodapé.
  *
- * REGRA DE UMA FOLHA: o construtor aceita um `fator` (1 = tamanho normal) que
- * encolhe tipografia e espaçamentos. `save()` reconstrói o documento com
- * fatores cada vez menores até caber numa única página A4. Se nem no piso
- * (0.55) couber, a tabela/matriz é truncada com uma linha "… +N registos",
- * para nunca sair uma segunda folha com uma linha órfã.
+ * Dois modos:
+ *  • Por omissão (uma folha): o construtor aceita um `fator` (1 = tamanho
+ *    normal) que encolhe tipografia e espaçamentos, nunca abaixo de 0,85 nem
+ *    de 8 pt. `save()` reconstrói o documento com fatores decrescentes até
+ *    caber numa única página A4. Se nem no piso (0,85) couber, a tabela/matriz
+ *    é truncada com um aviso explícito ("… mais N …"), para nunca sair uma
+ *    segunda folha com uma linha órfã.
+ *  • Multi-página (`multipagina: true`): paginação real, sem encolher, com
+ *    quebras automáticas em tabelas/matrizes/parágrafos/notas, cabeçalho
+ *    compacto repetido nas páginas 2+ e rodapé "Página X de Y" em todas as
+ *    páginas. Nunca trunca conteúdo nem omite notas.
+ *
+ * Geometria (manual de formatação A4): margens laterais 18 mm, topo 16 mm,
+ * conteúdo até 22 mm do bordo inferior; rodapé (8,5 pt) com linha de base a
+ * 13 mm do bordo, filete 3 mm acima do texto e fundo do texto a ~12,3 mm
+ * (dentro da zona de segurança ≥ 10 mm).
  */
 import { jsPDF } from 'jspdf';
 import { paletaRgb } from './pdfTheme';
@@ -29,18 +40,37 @@ export interface PdfOptions {
   rodape?: string;
   paisagem?: boolean;
   nomeFicheiro?: string;
+  /**
+   * `true` = paginação real (sem encolher nem truncar; cabeçalho compacto nas
+   * páginas 2+ e "Página X de Y" em todas). Por omissão `false`: uma folha,
+   * como até aqui.
+   */
+  multipagina?: boolean;
 }
 
 export interface LinhaTabela { label: string; valor: string }
 
 const MM = {
-  margem: 16,
-  topo: 14,
-  rodape: 12,
+  margem: 18,
+  topo: 16,
+  /**
+   * Filete do rodapé a 18,15 mm do bordo: fica 3 mm acima do topo do texto do
+   * rodapé (8,5 pt, linha de base a 13 mm do bordo → fundo do texto a ~12,3 mm).
+   */
+  rodapeLinha: 18.15,
+  /** Linha de base do texto do rodapé medida a partir do bordo inferior. */
+  rodapeTexto: 13,
+  /** Altura do bloco do cabeçalho compacto (páginas 2+). */
+  topoCompacto: 11,
 };
 
-/** Fatores tentados, do maior para o menor. 0.55 é o piso de legibilidade. */
-const FATORES = [1, 0.95, 0.9, 0.85, 0.8, 0.76, 0.72];
+/** Piso de escala do modo de uma folha (nunca encolhe mais do que isto). */
+const FATOR_MIN = 0.85;
+/** Fatores tentados, do maior para o menor. */
+const FATORES = [1, 0.95, 0.9, 0.85];
+/** Tamanho mínimo absoluto de qualquer texto impresso. */
+const FONTE_MIN = 8;
+const MM_POR_PT = 0.352778;
 
 export function slugFicheiro(s: string): string {
   return (s || 'Estudo360')
@@ -69,13 +99,39 @@ function eur(v: number): string {
 }
 export { eur as formatarEuros };
 
-/** A fonte Helvetica do jsPDF não tem ✓/✕ — troca por texto ASCII legível. */
+/** Número em pt-PT com separador de milhares (ex.: `1 234 567,50`). */
+export function formatarNumero(v: number, casas = 2): string {
+  return new Intl.NumberFormat('pt-PT', {
+    minimumFractionDigits: casas,
+    maximumFractionDigits: casas,
+  }).format(Number.isFinite(v) ? v : 0);
+}
+
+/**
+ * A fonte Helvetica do jsPDF (WinAnsi) não tem estes símbolos — troca por
+ * texto ASCII legível, para nunca sair lixo no PDF.
+ */
 const GLIFOS: Record<string, string> = {
   '✓': 'OK', '✔': 'OK', '✕': 'X', '✖': 'X', '×': 'X',
-  '—': '-', '–': '-', '→': '->', '←': '<-', '•': '-',
+  '—': '-', '–': '-', '‒': '-', '―': '-', '−': '-', '‑': '-',
+  '→': '->', '←': '<-', '•': '-',
+  '⊘': 'N/A', '⌀': 'N/A', '≥': '>=', '≤': '<=', '∞': 'infinito', '≈': '~', '≠': '!=',
 };
+const GLIFOS_RE = /[✓✔✕✖×—–‒―−‑→←•⊘⌀≥≤∞≈≠]/g;
+
 export function sanitizePdf(s: string): string {
-  return String(s ?? '').replace(/[✓✔✕✖×—–→←•]/g, c => GLIFOS[c] ?? c);
+  return String(s ?? '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+    .replace(GLIFOS_RE, c => GLIFOS[c] ?? c);
+}
+
+/** Corta uma linha com `...` visível se exceder `maxW` na fonte atual do doc. */
+function truncarLinha(d: jsPDF, texto: string, maxW: number): string {
+  const t = String(texto ?? '');
+  if (maxW <= 0 || d.getTextWidth(t) <= maxW) return t;
+  let s = t;
+  while (s.length > 1 && d.getTextWidth(`${s}...`) > maxW) s = s.slice(0, -1);
+  return `${s.replace(/\s+$/, '')}...`;
 }
 
 type Operacao =
@@ -96,11 +152,13 @@ export class RelatorioPdf {
   private cor: [number, number, number];
   private pal: ReturnType<typeof paletaRgb>;
   private f: number;
+  private multipagina: boolean;
   private ops: Operacao[] = [];
   private aGravar = false;
   private forcarUmaFolha = false;
   private esgotado = false;
   private notaOmitida = false;
+  private rodapeDesenhado = false;
   private nSec = 0;
 
   constructor(opts: PdfOptions, fator = 1) {
@@ -116,8 +174,10 @@ export class RelatorioPdf {
         logoDataUrl: opts.escritorio?.logoDataUrl || guardado?.logoDataUrl || undefined,
       },
     };
-    this.f = Math.min(1, Math.max(0.72, fator));
-    this.forcarUmaFolha = this.f <= 0.7201;
+    this.multipagina = !!opts.multipagina;
+    // Multi-página nunca encolhe; uma folha encolhe até ao piso de 0,85.
+    this.f = this.multipagina ? 1 : Math.min(1, Math.max(FATOR_MIN, fator));
+    this.forcarUmaFolha = !this.multipagina && this.f <= FATOR_MIN + 0.0001;
     this.doc = new jsPDF({ orientation: opts.paisagem ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
     this.largura = this.doc.internal.pageSize.getWidth();
     this.altura = this.doc.internal.pageSize.getHeight();
@@ -127,38 +187,43 @@ export class RelatorioPdf {
     this.pal = pal;
     const m = /^#?([0-9a-f]{6})$/i.exec(hex);
     this.cor = m
-      ? [parseInt(m[1].slice(0,2),16), parseInt(m[1].slice(2,4),16), parseInt(m[1].slice(4,6),16)]
+      ? [parseInt(m[1].slice(0, 2), 16), parseInt(m[1].slice(2, 4), 16), parseInt(m[1].slice(4, 6), 16)]
       : pal.blue;
     // Metadados: o PDF fica identificável em qualquer leitor (portabilidade).
     try {
       this.doc.setProperties({
-        title: opts.titulo,
-        subject: opts.subtitulo || 'Relatório',
+        title: sanitizePdf(opts.titulo),
+        subject: sanitizePdf(opts.subtitulo || 'Relatório'),
         author: nomeMarcaDocumento(this.opts.escritorio),
         creator: nomeMarcaDocumento(this.opts.escritorio),
         keywords: 'relatório, PDF',
       });
     } catch { /* versões antigas do jsPDF sem setProperties */ }
+    this.doc.setCharSpace(0);
     this.cabecalho();
   }
 
   // ── escala ────────────────────────────────────────────────────────────────
-  private fs(n: number): number { return Math.max(6.4, n * this.f); }
+  private fs(n: number): number { return Math.max(FONTE_MIN, n * this.f); }
   private v(n: number): number { return n * this.f; }
+  private mmDePt(pt: number): number { return pt * MM_POR_PT; }
   private get margem(): number { return MM.margem; }
 
   private cabecalho() {
     const d = this.doc;
     const esc = this.opts.escritorio || {};
-    const nome = nomeMarcaDocumento(esc);
+    const nome = sanitizePdf(nomeMarcaDocumento(esc));
     const hoje = new Intl.DateTimeFormat('pt-PT', { dateStyle: 'long' }).format(new Date());
+    const direita = this.largura - this.margem;
+    const larguraUtil = this.largura - this.margem * 2;
 
     // Fio de topo — assinatura discreta do documento.
     d.setFillColor(...this.cor);
     d.rect(0, 0, this.largura, 1.6, 'F');
 
     // Cabeça: logo do escritório (se existir) ou o NOME do escritório no lugar
-    // da marca — nunca um "360" genérico. Data à direita.
+    // da marca — nunca um "360" genérico. Data à direita, SEM charSpace, para
+    // não sair da margem.
     const logo = String(esc.logoDataUrl || '');
     let logoDesenhado = false;
     if (logo.startsWith('data:image') && !logo.includes('svg')) {
@@ -167,15 +232,23 @@ export class RelatorioPdf {
     }
     const xMarca = logoDesenhado ? this.margem + 16 : this.margem;
 
+    // Data (topo direito) primeiro para medir quanto sobra para o nome.
+    const dataTopo = hoje.toUpperCase();
+    d.setFont('helvetica', 'normal');
+    d.setFontSize(this.fs(8));
+    d.setTextColor(...this.pal.medium);
+    const dataTopoW = d.getTextWidth(dataTopo);
+    d.text(dataTopo, direita, this.y + 4.2, { align: 'right' });
+
     d.setFont('helvetica', 'bold');
     d.setFontSize(this.fs(logoDesenhado ? 9.6 : 11));
     d.setTextColor(...this.pal.dark);
-    d.text(sanitizePdf(nome), xMarca, this.y + (logoDesenhado ? 4.6 : 5.4));
+    const maxNome = Math.max(30, direita - dataTopoW - 6 - xMarca);
+    d.text(truncarLinha(d, nome, maxNome), xMarca, this.y + (logoDesenhado ? 4.6 : 5.4));
     d.setFont('helvetica', 'normal');
-    d.setFontSize(this.fs(6.1));
+    d.setFontSize(this.fs(8));
     d.setTextColor(...this.pal.medium);
-    d.text('DOCUMENTO CONFIDENCIAL', xMarca, this.y + (logoDesenhado ? 8.6 : 9.4), { charSpace: 0.45 });
-    d.text(hoje.toUpperCase(), this.largura - this.margem, this.y + 4.2, { align: 'right', charSpace: 0.45 });
+    d.text('DOCUMENTO CONFIDENCIAL', xMarca, this.y + (logoDesenhado ? 8.6 : 9.4));
 
     this.y += this.v(21);
 
@@ -183,74 +256,116 @@ export class RelatorioPdf {
     d.setFont('times', 'bold');
     d.setFontSize(this.fs(23));
     d.setTextColor(...this.pal.dark);
-    const titulo = d.splitTextToSize(sanitizePdf(this.opts.titulo), this.largura - this.margem * 2);
-    d.text(titulo, this.margem, this.y);
-    this.y += titulo.length * this.v(8.6) + 1.5;
+    const titulo = d.splitTextToSize(sanitizePdf(this.opts.titulo), larguraUtil) as string[];
+    const lhTitulo = this.mmDePt(this.fs(23)) * 1.15;
+    d.text(titulo, this.margem, this.y, { lineHeightFactor: 1.15 });
+    this.y += titulo.length * lhTitulo + 1.5;
 
     if (this.opts.subtitulo) {
       d.setFont('helvetica', 'normal');
       d.setFontSize(this.fs(9));
       d.setTextColor(...this.pal.medium);
-      const sub = d.splitTextToSize(sanitizePdf(this.opts.subtitulo), this.largura - this.margem * 2);
-      d.text(sub, this.margem, this.y);
-      this.y += sub.length * this.v(4.4) + 1;
+      const sub = d.splitTextToSize(sanitizePdf(this.opts.subtitulo), larguraUtil) as string[];
+      const lhSub = Math.max(this.v(4.4), this.mmDePt(this.fs(9)) * 1.2);
+      d.text(sub, this.margem, this.y, { lineHeightFactor: 1.2 });
+      this.y += sub.length * lhSub + 1;
     }
 
-    // Faixa de identificação: cliente, NIF e emissão em colunas.
+    // Faixa de identificação: cliente, NIF e emissão em colunas medidas a
+    // partir da margem direita (nada sai da mancha útil).
     const yBase = this.y + this.v(3);
     d.setDrawColor(...this.cor);
     d.setLineWidth(0.5);
-    d.line(this.margem, yBase, this.largura - this.margem, yBase);
-    const xNif = this.margem + 108;
-    const xData = this.margem + 140;
+    d.line(this.margem, yBase, direita, yBase);
+    const xData = direita - 46;
+    const xNif = xData - 30;
     const rotulo = (txt: string, x: number) => {
       d.setFont('helvetica', 'bold');
-      d.setFontSize(this.fs(5.9));
+      d.setFontSize(this.fs(8));
       d.setTextColor(...this.pal.medium);
-      d.text(txt, x, yBase + this.v(4.2), { charSpace: 0.5 });
+      d.text(txt, x, yBase + this.v(4.2));
     };
     rotulo('CLIENTE / EMPRESA', this.margem);
     rotulo('NIF', xNif);
     rotulo('EMITIDO', xData);
+
+    const larguraNome = Math.max(30, xNif - this.margem - 6);
     d.setFont('helvetica', 'bold');
     d.setFontSize(this.fs(9.2));
     d.setTextColor(...this.pal.dark);
-    const larguraNome = 100;
-    const nomeLinhas = d.splitTextToSize(sanitizePdf(this.opts.cliente || '—'), larguraNome);
-    d.text(nomeLinhas.length > 1 ? `${String(nomeLinhas[0]).replace(/\s+$/, '')}...` : nomeLinhas[0], this.margem, yBase + this.v(9));
-    d.text(sanitizePdf(this.opts.nif || '—'), xNif, yBase + this.v(9));
+    const nomeCliente = sanitizePdf(this.opts.cliente || '—');
+    d.text(truncarLinha(d, nomeCliente, larguraNome), this.margem, yBase + this.v(9));
+
+    const nif = sanitizePdf(this.opts.nif || '—');
+    d.text(truncarLinha(d, nif, xData - xNif - 4), xNif, yBase + this.v(9));
+
     d.setFont('helvetica', 'normal');
     d.setFontSize(this.fs(8));
-    d.text(sanitizePdf(hoje), xData, yBase + this.v(9));
+    d.setTextColor(...this.pal.dark);
+    d.text(truncarLinha(d, sanitizePdf(hoje), direita - xData), xData, yBase + this.v(9));
+
     d.setDrawColor(...this.pal.line);
     d.setLineWidth(0.3);
-    d.line(this.margem, yBase + this.v(11.6), this.largura - this.margem, yBase + this.v(11.6));
+    d.line(this.margem, yBase + this.v(11.6), direita, yBase + this.v(11.6));
     this.y = yBase + this.v(15);
+  }
+
+  /** Cabeçalho compacto das páginas 2+ (multi-página). */
+  private cabecalhoCompacto() {
+    const d = this.doc;
+    const nome = sanitizePdf(nomeMarcaDocumento(this.opts.escritorio || {}));
+    const direita = this.largura - this.margem;
+    const larguraUtil = this.largura - this.margem * 2;
+    const yLinha = MM.topo + 3.4;
+
+    d.setFillColor(...this.cor);
+    d.rect(0, 0, this.largura, 1.2, 'F');
+
+    d.setFont('helvetica', 'bold');
+    d.setFontSize(this.fs(9));
+    d.setTextColor(...this.pal.dark);
+    d.text(truncarLinha(d, nome, larguraUtil * 0.58), this.margem, yLinha);
+
+    d.setFont('helvetica', 'normal');
+    d.setFontSize(this.fs(8));
+    d.setTextColor(...this.pal.medium);
+    const maxDir = Math.max(20, larguraUtil * 0.42 - 6);
+    d.text(truncarLinha(d, sanitizePdf(this.opts.titulo), maxDir), direita, yLinha, { align: 'right' });
+
+    d.setDrawColor(...this.pal.line);
+    d.setLineWidth(0.3);
+    d.line(this.margem, MM.topo + 5.6, direita, MM.topo + 5.6);
+    this.y = MM.topo + MM.topoCompacto;
   }
 
   private cabecaDePagina(): number {
     return MM.topo + this.v(4);
   }
   private limiteInferior(): number {
-    // Deixa espaço real para o rodapé (linha a 288 mm e texto a 293 mm).
-    return this.altura - 24;
+    // Margem inferior de 22 mm: o conteúdo termina acima do filete do rodapé
+    // (a 18,15 mm do bordo) com folga, como nos presets do manual A4.
+    return this.altura - 22;
   }
 
   private novaPagina() {
     this.doc.addPage();
-    this.y = this.cabecaDePagina();
+    if (this.multipagina) this.cabecalhoCompacto();
+    else this.y = this.cabecaDePagina();
   }
 
   /**
-   * Garante espaço. No piso de escala (`forcarUmaFolha`) nunca abre página:
-   * devolve `false` e o chamador trunca/resume. Acima do piso pagina (serve só
-   * para medir; a versão final é reconstruída e não terá 2.ª página).
+   * Garante espaço. Em multi-página abre sempre uma nova página (com cabeçalho
+   * compacto). No modo de uma folha: acima do piso pagina (serve só para medir;
+   * a versão final é reconstruída); no piso devolve `false` e o chamador
+   * trunca/resume com aviso explícito.
    */
   private garantirAltura(h: number): boolean {
     if (this.y + h <= this.limiteInferior()) return true;
-    if (this.forcarUmaFolha) return false;
-    this.novaPagina();
-    return true;
+    if (this.multipagina || !this.forcarUmaFolha) {
+      this.novaPagina();
+      return true;
+    }
+    return false;
   }
 
   // ── API (registada para poder ser reproduzida noutra escala) ─────────────
@@ -276,7 +391,7 @@ export class RelatorioPdf {
   }
   espaco(mm: number): this {
     if (!this.aGravar) this.ops.push({ m: 'espaco', a: [mm] });
-    this.y += this.v(mm);
+    this.y = Math.min(this.y + this.v(mm), this.limiteInferior());
     return this;
   }
 
@@ -297,6 +412,7 @@ export class RelatorioPdf {
       vistos.add(chave);
       return true;
     }).slice(0, 3);
+    if (!lista.length) return this;
     const largura = this.largura - this.margem * 2;
     const col = largura / lista.length;
     const altura = this.v(20);
@@ -308,18 +424,28 @@ export class RelatorioPdf {
 
     lista.forEach((item, i) => {
       const x = this.margem + col * i;
+      const maxW = Math.max(12, col - (i > 0 ? 8 : 4));
       if (i > 0) {
         d.setDrawColor(...this.pal.line);
         d.line(x - 4, this.y + this.v(3), x - 4, this.y + altura - this.v(2));
       }
       d.setFont('helvetica', 'bold');
-      d.setFontSize(this.fs(5.9));
+      d.setFontSize(this.fs(8));
       d.setTextColor(...this.pal.medium);
-      d.text(String(item.label).toUpperCase().slice(0, 28), x, this.y + this.v(5), { charSpace: 0.5 });
+      const rotulo = sanitizePdf(String(item.label).toUpperCase());
+      d.text(truncarLinha(d, rotulo, maxW), x, this.y + this.v(5));
+      // O valor encolhe (nunca abaixo de 8 pt) até caber na coluna; se mesmo
+      // assim não couber, corta com "..." visível — nunca sai da mancha útil.
+      const valor = sanitizePdf(String(item.valor ?? ''));
       d.setFont('times', 'bold');
-      d.setFontSize(this.fs(18));
+      let fsVal = this.fs(18);
+      d.setFontSize(fsVal);
+      while (fsVal > FONTE_MIN && d.getTextWidth(valor) > maxW) {
+        fsVal = Math.max(FONTE_MIN, fsVal - 0.5);
+        d.setFontSize(fsVal);
+      }
       d.setTextColor(...this.pal.dark);
-      d.text(sanitizePdf(item.valor), x, this.y + this.v(14.2));
+      d.text(truncarLinha(d, valor, maxW), x, this.y + this.v(14.2));
     });
 
     this.y += altura;
@@ -332,18 +458,22 @@ export class RelatorioPdf {
 
   private _seccao(titulo: string): this {
     if (this.esgotado) return this;
-    if (!this.garantirAltura(this.v(14))) return this;
+    // Em multi-página exige espaço para o título + primeira linha do bloco
+    // seguinte (evita títulos órfãos no fim da página).
+    const needed = this.multipagina ? this.v(14) + this.v(10) : this.v(14);
+    if (!this.garantirAltura(needed)) return this;
     const d = this.doc;
     this.nSec += 1;
     const numero = String(this.nSec).padStart(2, '0');
     d.setFont('helvetica', 'bold');
-    d.setFontSize(this.fs(7));
+    d.setFontSize(this.fs(8));
     d.setTextColor(...this.cor);
     d.text(numero, this.margem, this.y + this.v(2.8));
     d.setFontSize(this.fs(8.4));
     d.setTextColor(...this.pal.dark);
-    // Micro-rótulo com tracking: hierarquia editorial, sem mudar a paleta.
-    d.text(titulo.toUpperCase(), this.margem + 8, this.y + this.v(2.8), { charSpace: 0.7 });
+    const maxTitulo = this.largura - this.margem - (this.margem + 8);
+    const txt = truncarLinha(d, sanitizePdf(titulo.toUpperCase()), maxTitulo);
+    d.text(txt, this.margem + 8, this.y + this.v(2.8));
     this.y += this.v(5.4);
     // Filete que arranca no número e vai até à margem direita.
     d.setDrawColor(...this.pal.line);
@@ -364,18 +494,21 @@ export class RelatorioPdf {
     for (let i = 0; i < linhas.length; i++) {
       const linha = linhas[i];
       const ehTotal = /^(total|soma|resultado|valor final|a pagar|a receber)/i.test(String(linha.label).trim());
-      const valorLongo = d.getTextWidth(sanitizePdf(linha.valor || '—')) > largura * 0.42;
-      const linhasValor = valorLongo
-        ? d.splitTextToSize(sanitizePdf(linha.valor || '—'), largura - 5) as string[]
-        : d.splitTextToSize(sanitizePdf(linha.valor || '—'), largura * 0.42) as string[];
-      const linhasLabel = d.splitTextToSize(sanitizePdf(linha.label), valorLongo ? largura - 5 : largura * 0.54) as string[];
+      d.setFont('helvetica', ehTotal ? 'bold' : 'normal');
+      d.setFontSize(this.fs(8.8));
+      const textoValor = sanitizePdf(linha.valor || '—');
+      const textoLabel = sanitizePdf(linha.label);
+      const valorLongo = d.getTextWidth(textoValor) > largura * 0.42;
+      const linhasValor = d.splitTextToSize(textoValor, valorLongo ? largura - 5 : largura * 0.42) as string[];
+      const linhasLabel = d.splitTextToSize(textoLabel, valorLongo ? largura - 5 : largura * 0.54) as string[];
       const h = valorLongo
         ? Math.max(alturaLinha, (linhasLabel.length + linhasValor.length) * this.v(4.2) + this.v(2.4))
         : Math.max(alturaLinha, Math.max(linhasValor.length, linhasLabel.length) * this.v(4.2) + this.v(3));
       if (!this.garantirAltura(h)) {
+        // Só acontece no modo de uma folha, no piso de escala.
         const faltam = linhas.length - i;
         d.setFont('helvetica', 'italic');
-        d.setFontSize(this.fs(6.8));
+        d.setFontSize(this.fs(8));
         d.setTextColor(...this.pal.medium);
         const yNota = Math.min(this.y + this.v(3.6), this.limiteInferior() - 2);
         d.text(`… mais ${faltam} linha(s); restantes secções não couberam numa folha A4.`, this.margem + 2.5, yNota);
@@ -400,8 +533,8 @@ export class RelatorioPdf {
       if (!cabecalhoTabela && !valorLongo && linhasLabel.length === 1 && !ehTotal) {
         d.setFont('helvetica', 'normal');
         d.setFontSize(this.fs(8.8));
-        const fimRotulo = this.margem + 2.5 + d.getTextWidth(String(linha.label));
-        const inicioValor = this.largura - this.margem - 2.5 - Math.min(d.getTextWidth(String(linha.valor || '')), largura * 0.42) - 2;
+        const fimRotulo = this.margem + 2.5 + d.getTextWidth(textoLabel);
+        const inicioValor = this.largura - this.margem - 2.5 - Math.min(d.getTextWidth(textoValor), largura * 0.42) - 2;
         if (inicioValor - fimRotulo > 6) {
           d.setDrawColor(...this.pal.line);
           d.setLineWidth(0.15);
@@ -414,19 +547,22 @@ export class RelatorioPdf {
       d.setTextColor(...(ehTotal || cabecalhoTabela ? this.pal.dark : this.pal.medium));
       if (cabecalhoTabela) {
         d.setFontSize(this.fs(6.2));
-        d.text(String(linhasLabel).toUpperCase(), this.margem + 2.5, this.y + this.v(4.4), { charSpace: 0.5 });
+        // (o piso de 8 pt garante legibilidade; o rótulo é curto)
+        d.text(linhasLabel.length === 1 ? String(linhasLabel[0]).toUpperCase() : linhasLabel, this.margem + 2.5, this.y + this.v(4.4), { lineHeightFactor: 1.2 });
         d.setFontSize(this.fs(8.6));
       } else {
-        d.text(linhasLabel, this.margem + 2.5, this.y + this.v(4.4));
+        d.setFontSize(this.fs(8.8));
+        d.text(linhasLabel, this.margem + 2.5, this.y + this.v(4.4), { lineHeightFactor: 1.2 });
       }
       d.setFont('helvetica', 'bold');
       d.setTextColor(...this.pal.dark);
       if (valorLongo) {
         d.setFont('helvetica', 'normal');
         d.setFontSize(this.fs(7.6));
-        d.text(linhasValor, this.largura - this.margem - 2.5, this.y + this.v(4.4) + linhasLabel.length * this.v(4.2), { align: 'right' });
+        d.text(linhasValor, this.largura - this.margem - 2.5, this.y + this.v(4.4) + linhasLabel.length * this.v(4.2), { align: 'right', lineHeightFactor: 1.2 });
       } else {
-        d.text(linhasValor, this.largura - this.margem - 2.5, this.y + this.v(4.4), { align: 'right' });
+        d.setFontSize(this.fs(8.8));
+        d.text(linhasValor, this.largura - this.margem - 2.5, this.y + this.v(4.4), { align: 'right', lineHeightFactor: 1.2 });
       }
       d.setDrawColor(...this.pal.line);
       d.setLineWidth(0.2);
@@ -441,61 +577,94 @@ export class RelatorioPdf {
     if (this.esgotado) return this;
     if (linhas.length === 0) return this._paragrafo('Sem linhas para apresentar.');
     const d = this.doc;
+    const multi = this.multipagina;
     const largura = this.largura - this.margem * 2;
     const cols = Math.max(1, cabecalho.length);
     const colWidths = cols >= 5
       ? [largura * 0.20, largura * 0.18, ...Array(Math.max(0, cols - 2)).fill(largura * 0.62 / Math.max(1, cols - 2))]
       : [largura * 0.34, ...Array(Math.max(0, cols - 1)).fill(largura * 0.66 / Math.max(1, cols - 1))];
     const xCols = colWidths.map((_, i) => this.margem + colWidths.slice(0, i).reduce((sum, w) => sum + w, 0));
-    const alturaLinha = this.v(7.6);
-    let cortadas = 0;
+
+    const fsCab = this.fs(multi ? 7.4 : 6.8);
+    const fsCel = this.fs(multi ? 7.6 : 6.6);
+    const lhCel = this.mmDePt(fsCel) * 1.2;
+    const lhCab = this.mmDePt(fsCab) * 1.2;
+    const alturaMin = this.v(7.6);
+    const padCel = 2.0;
+
+    d.setFont('helvetica', 'bold');
+    d.setFontSize(fsCab);
+    const headerLines = cabecalho.map((c, i) => {
+      const lst = d.splitTextToSize(sanitizePdf(c), Math.max(4, colWidths[i] - 2)) as string[];
+      return lst.length ? lst : [''];
+    });
+    // Cabeçalho e células nunca são cortados em silêncio: o texto quebra em
+    // tantas linhas quantas as necessárias e a linha da matriz cresce.
+    const maxCab = Math.max(1, ...headerLines.map((l) => l.length));
+    const alturaCab = Math.max(alturaMin, maxCab * lhCab + 2.6);
+
     const desenharCabecalho = () => {
       d.setFillColor(...this.pal.dark);
-      d.rect(this.margem, this.y, largura, alturaLinha, 'F');
+      d.rect(this.margem, this.y, largura, alturaCab, 'F');
       d.setTextColor(...this.pal.white);
       d.setFont('helvetica', 'bold');
-      d.setFontSize(this.fs(6.8));
-      cabecalho.forEach((c, i) => {
+      d.setFontSize(fsCab);
+      headerLines.forEach((lst, i) => {
         const align = i < 2 ? 'left' : 'center';
         const x = i < 2 ? xCols[i] + 1.5 : xCols[i] + colWidths[i] / 2;
-        d.text(d.splitTextToSize(sanitizePdf(c), colWidths[i] - 2)[0] || sanitizePdf(c), x, this.y + this.v(4), { align });
+        d.text(lst, x, this.y + 3.6, { align, lineHeightFactor: 1.2 });
       });
-      this.y += alturaLinha;
+      this.y += alturaCab;
     };
+
     desenharCabecalho();
-    d.setFont('helvetica', 'normal');
-    d.setFontSize(this.fs(6.6));
-    linhas.forEach((linha, idx) => {
+    let cortadas = 0;
+    const total = linhas.length;
+    for (let idx = 0; idx < total; idx++) {
+      const linha = linhas[idx];
+      const celulas: string[][] = [];
+      let maxLinhas = 1;
+      for (let i = 0; i < cols; i++) {
+        d.setFont('helvetica', i < 2 ? 'bold' : 'normal');
+        d.setFontSize(fsCel);
+        let lst = d.splitTextToSize(sanitizePdf(linha[i] ?? ''), Math.max(4, colWidths[i] - 2)) as string[];
+        if (!lst.length) lst = [''];
+        celulas.push(lst);
+        maxLinhas = Math.max(maxLinhas, lst.length);
+      }
+      const alturaLinha = Math.max(alturaMin, maxLinhas * lhCel + padCel);
       if (this.y + alturaLinha > this.limiteInferior()) {
-        // Nunca abre 2.ª folha: conta o que falta e resume no fim.
-        cortadas = linhas.length - idx;
-        return;
+        if (multi) {
+          // Nova página com o cabeçalho da matriz repetido no topo.
+          this.novaPagina();
+          desenharCabecalho();
+        } else {
+          // Uma folha: conta o que falta e resume no fim (aviso explícito).
+          cortadas = total - idx;
+          break;
+        }
       }
       if (idx % 2 === 1) {
         d.setFillColor(...this.pal.pale);
         d.rect(this.margem, this.y, largura, alturaLinha, 'F');
       }
-      linha.slice(0, cols).forEach((cell, i) => {
-        const tom = i === 0 ? this.pal.dark : this.pal.medium;
-        d.setTextColor(...tom);
+      celulas.forEach((texto, i) => {
         d.setFont('helvetica', i < 2 ? 'bold' : 'normal');
+        d.setFontSize(fsCel);
+        d.setTextColor(...(i === 0 ? this.pal.dark : this.pal.medium));
         const align = i < 2 ? 'left' : 'center';
         const x = i < 2 ? xCols[i] + 1.5 : xCols[i] + colWidths[i] / 2;
-        const texto = d.splitTextToSize(sanitizePdf(cell || ''), colWidths[i] - 2).slice(0, 2);
-        d.text(texto.length ? texto : [''], x, this.y + this.v(3.4), {
-          align,
-          lineHeightFactor: 1.05,
-        });
+        d.text(texto, x, this.y + 3.5, { align, lineHeightFactor: 1.2 });
       });
       d.setDrawColor(...this.pal.line);
       d.setLineWidth(0.15);
       d.line(this.margem, this.y + alturaLinha, this.largura - this.margem, this.y + alturaLinha);
       this.y += alturaLinha;
-    });
+    }
     if (cortadas > 0) {
       this.esgotado = true;
       d.setFont('helvetica', 'italic');
-      d.setFontSize(this.fs(6.8));
+      d.setFontSize(this.fs(8));
       d.setTextColor(...this.pal.medium);
       d.text(`… mais ${cortadas} registo(s) na aplicação (não cabiam numa folha A4).`, this.margem + 1.5, this.y + this.v(3.6));
       this.y += this.v(6);
@@ -505,6 +674,7 @@ export class RelatorioPdf {
   }
 
   private _paragrafo(texto: string): this {
+    if (this.esgotado) return this;
     const d = this.doc;
     d.setFont('helvetica', 'normal');
     d.setFontSize(this.fs(8.8));
@@ -520,19 +690,22 @@ export class RelatorioPdf {
     if (cortadas > 0) {
       this.esgotado = true;
       d.setFont('helvetica', 'italic');
-      d.setFontSize(this.fs(6.6));
+      d.setFontSize(this.fs(8));
       d.setTextColor(...this.pal.medium);
       d.text(`… ${cortadas} linha(s) de texto não cabiam nesta folha A4.`, this.margem, Math.min(this.y + this.v(3), this.limiteInferior() - 2));
-      this.y = Math.min(this.y + this.v(5), this.altura - 16);
+      this.y = Math.min(this.y + this.v(5), this.limiteInferior() - 2);
     }
     this.y += this.v(2);
     return this;
   }
 
   private _nota(texto: string): this {
+    if (this.esgotado) return this;
     const d = this.doc;
+    const fsNota = this.fs(7.8);
+    if (this.multipagina) return this._notaMulti(texto, fsNota);
     d.setFont('helvetica', 'normal');
-    d.setFontSize(this.fs(7.8));
+    d.setFontSize(fsNota);
     const linhas = d.splitTextToSize(sanitizePdf(texto), this.largura - this.margem * 2 - 8) as string[];
     const h = linhas.length * this.v(4.2) + this.v(5);
     if (!this.garantirAltura(h)) { this.notaOmitida = true; return this; }
@@ -542,35 +715,104 @@ export class RelatorioPdf {
     d.line(this.margem, this.y, this.margem, this.y + h);
     d.roundedRect(this.margem, this.y, this.largura - this.margem * 2, h, 1.5, 1.5, 'F');
     d.setTextColor(...this.pal.dark);
+    d.setFont('helvetica', 'normal');
+    d.setFontSize(fsNota);
     d.setCharSpace(0);
-    d.text(linhas, this.margem + 3.5, this.y + this.v(4.4), { lineHeightFactor: 1.35 });
+    const lhFactor = this.v(4.2) / Math.max(0.1, this.mmDePt(fsNota));
+    d.text(linhas, this.margem + 3.5, this.y + this.v(4.4), { lineHeightFactor: lhFactor });
     this.y += h + this.v(4);
     return this;
   }
 
+  /**
+   * Nota em multi-página: nunca é omitida. Se não couber no espaço restante,
+   * passa inteira para a página seguinte; se for maior do que uma página,
+   * divide-se em caixas consecutivas sem cortar linhas.
+   */
+  private _notaMulti(texto: string, fsNota: number): this {
+    const d = this.doc;
+    const largura = this.largura - this.margem * 2;
+    d.setFont('helvetica', 'normal');
+    d.setFontSize(fsNota);
+    const linhas = d.splitTextToSize(sanitizePdf(texto), largura - 8) as string[];
+    if (!linhas.length) return this;
+    const lh = this.mmDePt(fsNota) * 1.35;
+    const padTopo = 4.2;
+    const desc = this.mmDePt(fsNota) * 0.23;
+    const padBase = 2.2;
+    const alturaBloco = (n: number) => padTopo + Math.max(0, n - 1) * lh + desc + padBase;
+    const capacidade = () => Math.max(1, Math.floor((this.limiteInferior() - this.y - padTopo - desc - padBase) / lh) + 1);
+
+    const capMax = Math.floor((this.limiteInferior() - (MM.topo + MM.topoCompacto) - padTopo - desc - padBase) / lh) + 1;
+    let i = 0;
+    // Se a nota inteira cabe numa página nova mas não no resto desta, muda de página.
+    if (linhas.length <= capMax && capacidade() < linhas.length) this.novaPagina();
+    while (i < linhas.length) {
+      let cap = capacidade();
+      if (cap < 1) {
+        // O bloco anterior pode ter deixado o cursor abaixo do limite (ex.: o
+        // espaçamento no fim de uma tabela): abre página antes de desenhar.
+        this.novaPagina();
+        cap = Math.max(1, capacidade());
+      }
+      // Evita deixar uma única linha órfã no fundo da página.
+      const restantes = linhas.length - i;
+      if (cap < restantes && restantes - cap === 1 && cap > 1) cap -= 1;
+      const n = Math.min(restantes, cap);
+      const h = alturaBloco(n);
+      d.setFillColor(...this.pal.pale);
+      d.setDrawColor(...this.pal.blue);
+      d.setLineWidth(0.7);
+      d.line(this.margem, this.y, this.margem, this.y + h);
+      d.roundedRect(this.margem, this.y, largura, h, 1.5, 1.5, 'F');
+      d.setTextColor(...this.pal.dark);
+      d.setFont('helvetica', 'normal');
+      d.setFontSize(fsNota);
+      d.setCharSpace(0);
+      d.text(linhas.slice(i, i + n), this.margem + 3.5, this.y + padTopo, { lineHeightFactor: 1.35 });
+      this.y += h + this.v(4);
+      i += n;
+      if (i < linhas.length) this.novaPagina();
+    }
+    return this;
+  }
+
   private rodapes() {
+    if (this.rodapeDesenhado) return;
     const d = this.doc;
     const total = d.getNumberOfPages();
     const escritorio = nomeMarcaDocumento(this.opts.escritorio);
-    const notaBase = this.opts.rodape
-      || `Cálculos indicativos — confirme com o seu Contabilista Certificado.${this.notaOmitida ? ' Nota legal omitida por falta de espaço.' : ''}`;
+    let notaBase = this.opts.rodape
+      || `Cálculos indicativos — confirme com o seu Contabilista Certificado.${(!this.multipagina && this.notaOmitida) ? ' Nota legal omitida por falta de espaço.' : ''}`;
+    notaBase = sanitizePdf(notaBase);
+    const fsRod = this.fs(8.5); // 8,5–9 pt no manual; nunca abaixo de 8 pt
+    const yLinha = this.altura - MM.rodapeLinha;
+    const yTexto = this.altura - MM.rodapeTexto;
+    const direita = this.largura - this.margem;
+
     for (let p = 1; p <= total; p++) {
       d.setPage(p);
       d.setDrawColor(...this.pal.line);
       d.setLineWidth(0.3);
-      d.line(this.margem, this.altura - 12, this.largura - this.margem, this.altura - 12);
-      d.setFont('helvetica', 'normal');
-      d.setFontSize(6.6);
-      d.setTextColor(...this.pal.medium);
-      d.text(sanitizePdf(notaBase), this.margem, this.altura - 7.5, { maxWidth: 118 });
+      d.line(this.margem, yLinha, direita, yLinha);
+
+      const rotuloPagina = `Página ${p} de ${total}`;
       d.setFont('helvetica', 'bold');
-      d.setTextColor(...this.cor);
-      d.text(String(p), this.largura - this.margem - 6, this.altura - 7.5, { align: 'right' });
+      d.setFontSize(fsRod);
+      const wPag = d.getTextWidth(rotuloPagina);
+      d.setTextColor(...this.pal.dark);
+      d.text(rotuloPagina, direita, yTexto, { align: 'right' });
+
+      // Esquerda: nota de rodapé (ou nome do escritório se o chamador não der nota).
+      // Nunca invade o bloco "Página X de Y"; se for maior, corta com "..." visível.
+      const maxEsq = Math.max(20, direita - wPag - 8 - this.margem);
       d.setFont('helvetica', 'normal');
+      d.setFontSize(fsRod);
       d.setTextColor(...this.pal.medium);
-      d.text(`/ ${total}`, this.largura - this.margem, this.altura - 7.5, { align: 'right' });
-      d.text(sanitizePdf(escritorio), this.largura - this.margem - 14, this.altura - 7.5, { align: 'right' });
+      const textoEsq = truncarLinha(d, notaBase || sanitizePdf(escritorio), maxEsq);
+      d.text(textoEsq, this.margem, yTexto);
     }
+    this.rodapeDesenhado = true;
   }
 
   /** Reproduz as operações neste documento (usado na procura do fator certo). */
@@ -584,17 +826,24 @@ export class RelatorioPdf {
         case 'paragrafo': this._paragrafo(op.a[0]); break;
         case 'nota': this._nota(op.a[0]); break;
         case 'destaques': this._destaques(op.a[0]); break;
-        case 'espaco': this.y += this.v(op.a[0]); break;
+        case 'espaco':
+          this.y = Math.min(this.y + this.v(op.a[0]), this.limiteInferior());
+          break;
       }
     }
     this.aGravar = false;
   }
 
   /**
-   * Grava sempre uma folha A4: tenta fatores decrescentes até caber.
-   * Devolve o fator usado (para testes/telemetria).
+   * Em multi-página devolve o próprio documento (já paginado, 1 folha de
+   * escala). No modo de uma folha: tenta fatores decrescentes até caber numa
+   * página A4. Devolve o doc, o fator usado e o nº de páginas.
    */
   private escolherParaUmaFolha(): { doc: jsPDF; fator: number; paginas: number } {
+    if (this.multipagina) {
+      this.rodapes();
+      return { doc: this.doc, fator: 1, paginas: this.doc.getNumberOfPages() };
+    }
     let doc = this.doc;
     let fator = this.f;
     let paginas = this.numeroPaginas;
@@ -612,6 +861,11 @@ export class RelatorioPdf {
 
   save(nome?: string): number {
     const base = nome || this.opts.nomeFicheiro || this.opts.titulo || 'documento';
+    if (this.multipagina) {
+      this.rodapes();
+      this.doc.save(`${slugFicheiro(base)}.pdf`);
+      return 1;
+    }
     const { doc, fator } = this.escolherParaUmaFolha();
     doc.save(`${slugFicheiro(base)}.pdf`);
     return fator;
@@ -628,7 +882,7 @@ export class RelatorioPdf {
     return this.escolherParaUmaFolha().paginas;
   }
 
-  /** Fator de escala usado para caber numa folha (para testes). */
+  /** Fator de escala usado (1 em multi-página; para testes). */
   fatorFinal(): number {
     return this.escolherParaUmaFolha().fator;
   }
@@ -643,6 +897,25 @@ export class RelatorioPdf {
   get numeroPaginas(): number {
     return this.doc.getNumberOfPages();
   }
+}
+
+/**
+ * Helper documentado para MAPAS e quadros (matrizes longas: Quadro Resumo,
+ * Mapa de Controlo, Mapa de RH, Dashboard):
+ *
+ *   const pdf = criarRelatorioMapa({ titulo: 'Quadro Resumo de Obrigações',
+ *     subtitulo: '…', escritorio: escritorioPdf(), paisagem: true,
+ *     nomeFicheiro: 'Quadro-Resumo-2026' });
+ *   pdf.matriz(cabecalho, linhas);  // cabeçalho repetido em cada página
+ *   pdf.nota('…');                  // nunca omitida
+ *   pdf.save();                     // rodapé "Página X de Y" em todas
+ *
+ * Em multi-página `matriz` nunca trunca linhas e repete o cabeçalho da matriz
+ * no topo de cada página nova; o cabeçalho compacto do escritório e o rodapé
+ * com numeração também se repetem.
+ */
+export function criarRelatorioMapa(opts: Omit<PdfOptions, 'multipagina'>): RelatorioPdf {
+  return new RelatorioPdf({ ...opts, multipagina: true });
 }
 
 export default RelatorioPdf;
