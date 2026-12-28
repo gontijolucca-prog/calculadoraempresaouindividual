@@ -22,6 +22,8 @@ import type { ClientProfile } from './ClientProfile';
 import { printViaPaged, printHtmlViaPaged, printSinglePage, PDF_MARGINS } from './lib/printPaged';
 import { defaultPreviSaState, type PreviSaState } from './previSaState';
 import { calculate } from './lib/previsaCalc';
+import { can } from './lib/permissions';
+import type { GabineteRole } from './lib/gabinetes';
 
 /**
  * Exportar documentos — escolhe a empresa (dropdown) e o documento, pré-visualiza
@@ -96,7 +98,7 @@ const FILL_BADGE: Record<string, { txt: string; cls: string }> = {
   pacote:   { txt: 'Pacote',     cls: 'text-[var(--accent)] bg-[var(--accent)]/10 border-[var(--accent)]/20' },
 };
 
-export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão, onGoToOfficeSettings, currentEmpresaId, initialDocId }: {
+export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão, onGoToOfficeSettings, currentEmpresaId, initialDocId, role }: {
   office: OfficeSettings;
   honorarios: HonorariosConfig;
   onOpenPrevisão?: (empresaId: string) => void;
@@ -105,7 +107,10 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
   currentEmpresaId?: string | null;
   /** Documento a pré-selecionar (vindo do dropdown "Relatórios" da sidebar). */
   initialDocId?: string | null;
+  /** Cargo no gabinete: só quem vê contabilidade pode exportar documentos. */
+  role?: GabineteRole | null;
 }) {
+  const podeExportar = !!role && (can(role, 'ver-contabilidade') || can(role, 'editar-contabilidade'));
   const [empresas, setEmpresas] = useState<EmpresaRecord[]>(() => empresasUnicas(listEmpresas()));
   // Pré-seleção: 1.º a empresa ativa ("a trabalhar"), 2.º a última escolhida
   // neste ecrã (sobrevive a refresh), 3.º a primeira da lista.
@@ -330,7 +335,7 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
   const previsaRes = useMemo(() => (isPrevisão ? calculate(previsaState) : null), [isPrevisão, previsaState]);
   const [downloadingPrevisão, setDownloadingPrevisão] = useState(false);
   const handleDownloadPrevisão = async () => {
-    if (!emp || downloadingPrevisão) return;
+    if (!podeExportar || !emp || downloadingPrevisão) return;
     setDownloadingPrevisão(true);
     try {
       const { downloadPrevisãoPdf } = await import('./lib/previsaPdf');
@@ -403,7 +408,7 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
   }, [docId]);
 
   const handleDownloadWord = () => {
-    if (!emp || pkg) return;
+    if (!podeExportar || !emp || pkg) return;
     const doc = iframeRef.current?.contentDocument;
     const html = doc ? serializeEditedDoc(doc) : docHtml;
     // Evita descarregar um .doc vazio se a folha ainda não renderizou.
@@ -430,7 +435,7 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
   // marca + «Página X de Y» e cabeçalho compacto a partir da página 2. Nunca
   // imprime a aplicação (nem cai para window.print() da janela principal).
   const handlePrintWord = () => {
-    if (!emp || pkg || printingPkg || isPrevisão) return;
+    if (!podeExportar || !emp || pkg || printingPkg || isPrevisão) return;
     const doc = iframeRef.current?.contentDocument;
     const html = doc ? serializeEditedDoc(doc) : docHtml;
     if (!html || !html.trim()) {
@@ -461,7 +466,7 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
   // documento para sempre (aconteceu com Proposta → Minuta).
   const ultimoPrintRef = useRef(0);
   const handlePrintPkg = () => {
-    if (!isPkg(docId)) return;
+    if (!podeExportar || !isPkg(docId)) return;
     const agora = Date.now();
     if (printingPkg && agora - ultimoPrintRef.current < 2500) return;
     const root = pkgWrapRef.current?.querySelector(`#${PKG_ROOT_ID[docId]}`) as HTMLElement | null;
@@ -515,6 +520,12 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
             <p className="text-[13px] text-slate-500 font-[500]">Escolha a empresa e o documento, edite na folha e descarregue ou imprima.</p>
           </div>
         </div>
+
+        {!podeExportar && (
+          <div className="mt-4 rounded-[12px] border border-amber-200 bg-amber-50 px-4 py-3 text-[12.5px] font-[600] text-amber-900 no-print">
+            Sem permissão para exportar documentos. Só quem tem acesso à contabilidade pode descarregar ou imprimir relatórios.
+          </div>
+        )}
 
         {/* Aviso: sem as Definições do Escritório, os documentos saem com o
             branding genérico "Estudo 360" em vez do nome/logo do escritório. */}
@@ -709,7 +720,7 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
                   <button
                     type="button"
                     onClick={handleDownloadPrevisão}
-                    disabled={!emp || downloadingPrevisão}
+                    disabled={!podeExportar || !emp || downloadingPrevisão}
                     className="w-full flex items-center justify-center gap-2 px-4 py-3.5 rounded-[12px] text-[14px] font-[800] text-white bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed transition-all"
                   >
                     {downloadingPrevisão ? <Loader2 className="w-4.5 h-4.5 animate-spin" /> : <FileText className="w-4.5 h-4.5" />}
@@ -720,7 +731,7 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
                     <button
                       type="button"
                       onClick={pkg ? handlePrintPkg : handlePrintWord}
-                      disabled={!emp || printingPkg}
+                      disabled={!podeExportar || !emp || printingPkg}
                       className={`w-full flex items-center justify-center gap-2 px-4 rounded-[12px] font-[800] active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed transition-all ${
                         pkg
                           ? 'py-3.5 text-[14px] text-white bg-[var(--accent)] hover:bg-[var(--accent-strong)]'
@@ -753,7 +764,7 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
                   <button
                     type="button"
                     onClick={handleDownloadPrevisão}
-                    disabled={!emp || downloadingPrevisão}
+                    disabled={!podeExportar || !emp || downloadingPrevisão}
                     className="shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-[10px] text-[12.5px] font-[800] text-white bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed transition-all shadow-[0_2px_10px_-4px_rgba(5,150,105,0.5)]"
                   >
                     {downloadingPrevisão ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
@@ -763,7 +774,7 @@ export default function ExportarRelatorio({ office, honorarios, onOpenPrevisão,
                   <button
                     type="button"
                     onClick={pkg ? handlePrintPkg : handlePrintWord}
-                    disabled={!emp || printingPkg}
+                    disabled={!podeExportar || !emp || printingPkg}
                     className="shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-[10px] text-[12.5px] font-[800] text-white bg-[var(--accent)] hover:bg-[var(--accent-strong)] active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed transition-all shadow-[0_2px_10px_-4px_rgba(6,119,255,0.6)]"
                   >
                     {printingPkg ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />}

@@ -1914,7 +1914,7 @@ function AppContent() {
           />
         )}
         {view === 'exportar' && (
-          <ExportarRelatorio office={officeSettings} honorarios={honorariosConfig} currentEmpresaId={currentEmpresaId} initialDocId={relatorioDocPreselect} onOpenPrevisão={(empId) => navigateClient(empId, 'previsa')} onGoToOfficeSettings={() => setView('office-settings')} />
+          <ExportarRelatorio office={officeSettings} honorarios={honorariosConfig} currentEmpresaId={currentEmpresaId} initialDocId={relatorioDocPreselect} onOpenPrevisão={(empId) => navigateClient(empId, 'previsa')} onGoToOfficeSettings={() => setView('office-settings')} role={gabRole} />
         )}
         {view === 'legal' && (
           <Suspense fallback={<ViewLoading />}>
@@ -1945,6 +1945,7 @@ function AppContent() {
             onOfficeChange={setOfficeSettings}
             honorarios={honorariosConfig}
             onHonorariosChange={setHonorariosConfig}
+            role={gabRole}
           />
         )}
         {view === 'proposta' && (
