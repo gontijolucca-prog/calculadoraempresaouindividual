@@ -138,14 +138,14 @@ export default function TopBarGlobal({ title, subtitle, onGo, onOpenMenu, nav, a
             <>
               <button
                 onClick={clearActiveGabineteAndReload}
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-full border-2 border-dashed border-[var(--accent)] bg-[var(--accent)]/5 px-3 py-1.5 text-xs font-[800] text-[var(--accent)] hover:bg-[var(--accent)]/10 transition-colors"
                 title="Trocar de gabinete"
               >
                 {(nome || 'Escolher gabinete').slice(0, 28)} · Trocar
               </button>
               <button
                 onClick={clearActiveGabineteAndReload}
-                className="sm:hidden inline-flex items-center gap-1 rounded-full border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-700"
+                className="sm:hidden inline-flex items-center gap-1 rounded-full border-2 border-dashed border-[var(--accent)] bg-[var(--accent)]/5 px-2.5 py-1 text-[11px] font-[800] text-[var(--accent)]"
                 title={`Gabinete: ${nome || 'escolher'} — trocar`}
               >
                 {(nome || 'Gabinete').slice(0, 12)} · Trocar
