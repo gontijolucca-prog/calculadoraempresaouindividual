@@ -4,7 +4,7 @@
  * background. Se o servidor rejeitar (permission-denied, rede), a operação fica
  * numa outbox local com repetição manual/automática — nada se perde em silêncio.
  */
-import { loadFromStorage, saveToStorage } from './storage';
+import { loadFromStorage, saveToStorageIfChanged, peekStorage } from './storage';
 
 export interface OutboxOp {
   id: string;
@@ -38,14 +38,29 @@ function emit(): void {
   }
 }
 
+// Outbox em memória: evita JSON.parse do localStorage em cada snapshot. Se
+// outra aba alterar a chave (o texto bruto muda), volta a ler do storage.
+let queueMemo: OutboxOp[] | null = null;
+let queueMemoRaw: string | null = null;
 function readQueue(): OutboxOp[] {
-  return loadFromStorage<OutboxOp[]>(QUEUE_KEY, []);
+  const raw = peekStorage(QUEUE_KEY);
+  if (queueMemo && raw === queueMemoRaw) return queueMemo;
+  const parsed = loadFromStorage<OutboxOp[]>(QUEUE_KEY, []);
+  queueMemo = Array.isArray(parsed) ? parsed : [];
+  queueMemoRaw = raw;
+  return queueMemo;
 }
 function writeQueue(q: OutboxOp[]): void {
   // O limite protege o localStorage, mas não pode ser silencioso: ficam as 200
   // operações mais recentes e o utilizador é avisado de que houve descarte.
-  if (q.length > 200) lastError = `Demasiadas alterações pendentes (${q.length}); foram mantidas as 200 mais recentes.`;
-  saveToStorage(QUEUE_KEY, q.slice(-200));
+  let next = q;
+  if (q.length > 200) {
+    lastError = `Demasiadas alterações pendentes (${q.length}); foram mantidas as 200 mais recentes.`;
+    next = q.slice(-200);
+  }
+  queueMemo = next;
+  saveToStorageIfChanged(QUEUE_KEY, next);
+  queueMemoRaw = peekStorage(QUEUE_KEY);
 }
 
 // ——— helpers puros (testáveis) ———
@@ -79,7 +94,7 @@ export function endWrite(error?: unknown): void {
 }
 export function clearSyncError(): void { lastError = null; emit(); }
 /** Limpa a fila de operações que o servidor recusou (ex.: após migração). */
-export function clearOutbox(): void { saveToStorage(QUEUE_KEY, []); clearSyncError(); }
+export function clearOutbox(): void { writeQueue([]); clearSyncError(); }
 
 export function enqueueOp(op: Omit<OutboxOp, 'id' | 'at' | 'tries'>): void {
   writeQueue(upsertOp(readQueue(), { ...op, id: opId(), at: Date.now(), tries: 0 }));

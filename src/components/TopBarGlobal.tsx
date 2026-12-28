@@ -26,9 +26,15 @@ export default function TopBarGlobal({ title, subtitle, onGo, onOpenMenu, nav, a
   const cofre = useGabineteCofre();
   const alertas = useGabineteAlertas();
   const [sync, setSync] = useState(() => getSyncSnapshot());
-  const [nome, setNome] = useState<string | null>(() => {
-    try { return loadOfficeSettings()?.nome?.trim() || null; } catch { return null; }
+  // Lê as definições do escritório UMA vez por montagem (não em cada render).
+  const [marcaInicial] = useState(() => {
+    try {
+      const s = loadOfficeSettings();
+      return { nome: s?.nome?.trim() || null, logoUrl: s?.logoDataUrl || '/logo.svg' };
+    } catch { return { nome: null, logoUrl: '/logo.svg' }; }
   });
+  const [nome, setNome] = useState<string | null>(marcaInicial.nome);
+  const logoUrl = marcaInicial.logoUrl;
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -38,9 +44,6 @@ export default function TopBarGlobal({ title, subtitle, onGo, onOpenMenu, nav, a
   const [passwordError, setPasswordError] = useState('');
   const [passwordSuccess, setPasswordSuccess] = useState('');
 
-  const logoUrl = (() => {
-    try { return loadOfficeSettings()?.logoDataUrl || '/logo.svg'; } catch { return '/logo.svg'; }
-  })();
   useEffect(() => subscribeSync(() => setSync(getSyncSnapshot())), []);
   useEffect(() => {
     let vivo = true;
@@ -89,7 +92,7 @@ export default function TopBarGlobal({ title, subtitle, onGo, onOpenMenu, nav, a
   };
 
   return (
-    <div data-testid="topbar-global" className="sticky top-0 z-30 border-b border-zinc-200 bg-white/85 backdrop-blur print:hidden">
+    <div data-testid="topbar-global" className="sticky top-0 z-30 border-b border-zinc-200 bg-white print:hidden">
       <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           {onOpenMenu && (
@@ -177,7 +180,7 @@ export default function TopBarGlobal({ title, subtitle, onGo, onOpenMenu, nav, a
         </div>
       </div>
       {nav && (
-        <div className="hidden md:block border-t border-zinc-100 bg-white/70">
+        <div className="hidden md:block border-t border-zinc-100 bg-white">
           <div className="mx-auto flex max-w-[1400px] items-center px-4 sm:px-6">{nav}</div>
         </div>
       )}

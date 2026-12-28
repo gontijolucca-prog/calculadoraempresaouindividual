@@ -16,9 +16,13 @@ import { fundirFichas } from './gabineteMerge';
 import { logAudit } from './audit';
 import { beginWrite, endWrite, enqueueOp, listOps, dropOp, bumpTries, saveOps, clearSyncError, mergeQueueAfterFlush } from './sync';
 import { tarefaFromAssunto, type AssuntoLegacy } from './gabineteSelectors';
+import { createSharedStore, type SharedStore } from './sharedStore';
+import {
+  CALENDARIO_LOCAL_KEY,
+  registosCalendario2026, mesclarCalendarioLocal, criarSemeadorCalendario,
+} from './gabineteCalendario';
 import type { CofreCipher } from './cofreCrypto';
 import { gruposCofreDuplicadas, type CofreGrupoDuplicado } from './cofreDedupe';
-import { CALENDARIO_FISCAL_2026 } from './calendarioFiscal2026';
 import {
   readCache, writeCache, colPath, newId, notificarAtualizacaoLocal, queueSet, queueRemove, safeDeleteDoc,
 } from './gabineteInfra';
@@ -406,80 +410,34 @@ export function newObrigacaoId(): string { return newId('obr'); }
 // pertencem a uma empresa e não devem ser confundidas com uma obrigação
 // operacional gerada para um cliente. Ficam na mesma coleção para aparecerem
 // na Agenda existente, mas com origem própria e sem ações "Entregue/Dispensar".
-const CALENDARIO_FISCAL_CLIENTE_ID = '__calendario_fiscal_2026__';
-const CALENDARIO_FISCAL_MARKER_ID = 'calendario-fiscal-2026';
-const CALENDARIO_LOCAL_KEY = 'calendario-fiscal-2026-local';
-const CALENDARIO_FISCAL_VERSION = 1;
-
 /**
- * Semeia, uma vez, as 312 obrigações CF_ de 2026 no Gabinete. Os IDs são
- * determinísticos, por isso a operação é idempotente. O marker evita 312
- * escritas em cada arranque; a batch (312 + marker = 313 writes) cabe no
- * limite de 500 operações do Firestore.
- *
- * O cache local é preenchido primeiro para a Agenda funcionar offline. Se a
- * rede falhar, a próxima abertura tenta novamente até o marker ficar gravado.
+ * Semeia, uma vez por sessão, as 312 obrigações CF_ de 2026 no cache local.
+ * Referência nacional: fica SÓ no cache local (não gasta escritas no Firestore).
+ * O semeador idempotente evita repetir o trabalho em cada montagem do hook.
  */
+let calendarioLocalMemo: Obrigacao[] | null = null;
+function lerCalendarioLocal(): Obrigacao[] {
+  if (!calendarioLocalMemo) {
+    calendarioLocalMemo = loadFromStorage<Obrigacao[]>(CALENDARIO_LOCAL_KEY, []) ?? [];
+  }
+  return calendarioLocalMemo;
+}
+const semearCalendario = criarSemeadorCalendario({
+  gerar: () => registosCalendario2026(Date.now()),
+  lerCache: () => listObrigacoesCache(),
+  gravarCache: (lista) => saveObrigacoesCache(lista),
+  gravarLocal: (lista) => {
+    calendarioLocalMemo = lista;
+    saveToStorage(CALENDARIO_LOCAL_KEY, lista);
+  },
+});
 export async function seedCalendarioFiscal2026(): Promise<void> {
-  const now = Date.now();
-  const current = listObrigacoesCache();
-  const currentIds = new Set(current.map((item) => item.id));
-  const allRecords: (Obrigacao & { _updatedAt: number })[] = CALENDARIO_FISCAL_2026.map((event) => ({
-    id: event.id,
-    tipo: event.tipo,
-    titulo: event.titulo,
-    descricao: 'Referência do calendário fiscal nacional 2026.',
-    clienteId: CALENDARIO_FISCAL_CLIENTE_ID,
-    clienteNome: 'Calendário fiscal 2026',
-    periodo: event.data.slice(0, 7),
-    vencimento: (() => {
-      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(event.data);
-      return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime() : new Date(`${event.data}T00:00:00`).getTime();
-    })(),
-    estado: 'pendente',
-    origem: 'calendario_fiscal',
-    createdAt: now,
-    updatedAt: now,
-    _updatedAt: now,
-  }));
-  // Guarda numa chave própria: o snapshot do Firestore substitui o cache da
-  // coleção e apagava estes eventos locais a cada atualização.
-  saveToStorage(CALENDARIO_LOCAL_KEY, allRecords);
-  // Repor o vencimento corrigido (meio-dia local) nos que já existiam.
-  const byId = new Map(allRecords.map((item) => [item.id, item]));
-  let mudou = false;
-  const atualizadas = current.map((item) => {
-    const novo = byId.get(item.id);
-    if (!novo || (item as { origem?: string }).origem !== 'calendario_fiscal') return item;
-    if (item.vencimento === novo.vencimento && item.periodo === novo.periodo) return item;
-    mudou = true;
-    return { ...item, vencimento: novo.vencimento, periodo: novo.periodo };
-  });
-  const missing = allRecords.filter((item) => !currentIds.has(item.id));
-  if (missing.length > 0 || mudou) saveObrigacoesCache([...atualizadas, ...missing]);
-  // Referência nacional: fica SÓ no cache local. Antes eram 313 escritas por
-  // gabinete (312 eventos + marcador), o que esgotava a quota gratuita do
-  // Firestore e fazia falhar convites/colaboradores em silêncio.
+  await semearCalendario();
 }
 
 /** Junta o calendário local (não gravado) aos registos vindos do Firestore. */
 function comCalendarioLocal(items: Obrigacao[]): Obrigacao[] {
-  const locais = loadFromStorage<Obrigacao[]>(CALENDARIO_LOCAL_KEY, []) ?? [];
-  // O calendário local é a versão atual (datas corrigidas). Substitui os
-  // registos de calendário antigos que já estejam no Firestore.
-  const extras = locais.filter((o) => o.origem === 'calendario_fiscal');
-  const baseSemCalendario = items.filter((o) => o.origem !== 'calendario_fiscal');
-  // Se o utilizador marcou/dispensou/apagou uma referência no servidor, isso
-  // vale mais do que o modelo estático: dispensar voltava a aparecer.
-  const fundo = items.filter((o) => o.origem === 'calendario_fiscal');
-  const finais = extras.map((e) => {
-    const srv = fundo.find((s) => s.id === e.id);
-    if (srv && ((srv.updatedAt || 0) > (e.updatedAt || 0) || srv.deletedAt || srv.estado === 'dispensada' || srv.estado === 'entregue')) return srv;
-    return e;
-  });
-  return finais.length || baseSemCalendario.length !== items.length
-    ? [...baseSemCalendario, ...finais]
-    : items;
+  return mesclarCalendarioLocal(items, lerCalendarioLocal());
 }
 
 // ─── CRUD — Cofre ────────────────────────────────────────────────────────────
@@ -883,54 +841,72 @@ export function getAlertasVencidos(cli: GabineteCliente, diasAviso = 30): { tipo
 // e mantém o callback com o cache. Quando a rede voltar, o snapshot atualiza sozinho.
 
 function makeSubscriber<T>(col: string, mapFn?: (d: unknown) => T) {
+  // Uma loja por coleção/caminho do gabinete ativo: vários hooks (TopBar,
+  // Gabinete, etc.) partilham o MESMO onSnapshot enquanto houver pelo menos
+  // um subscritor.
+  const stores = new Map<string, SharedStore<T[]>>();
   return (cb: (items: T[]) => void): Unsubscribe => {
-    // emite cache imediatamente (sem flash vazio)
-    try { cb(readCache<T>(col, [])); } catch {}
-    // tenta live
-    try {
-      const q = query(collection(db, colPath(col)), orderBy('_updatedAt', 'desc'));
-      const unsub = onSnapshot(q, (snap) => {
-        const items: T[] = [];
-        snap.forEach(docSnap => {
-          const data = docSnap.data() as T;
-          // remove campo interno _updatedAtServer se vier
-          items.push(mapFn ? mapFn(data) : data);
-        });
-        // Snapshot VAZIO vindo da cache local (offline/quota) não é verdade do
-        // servidor: escrevê-lo apagava a cache e a coleção aparecia vazia até
-        // voltar a rede. Só aceitamos vazio quando veio mesmo do servidor.
-        if (snap.empty && snap.metadata?.fromCache) {
-          const local = readCache<T>(col, []);
-          if (local.length > 0) { cb(local); return; }
-        }
-        // O snapshot é a verdade do servidor, mas não pode apagar escritas que
-        // ainda estão na outbox (quota/rede): funde-as por id antes de gravar.
-        const pendentes = listOps().filter((op) => op.path === colPath(col));
-        let finais = items;
-        if (pendentes.length > 0) {
-          const porId = new Map<string, T>();
-          for (const it of items) {
-            const id = (it as unknown as { id?: string }).id;
-            if (id) porId.set(String(id), it);
-          }
-          for (const op of pendentes) {
-            if (op.kind === 'delete') porId.delete(op.docId);
-            else if (op.data) porId.set(op.docId, { ...(op.data as T), id: op.docId } as T);
-          }
-          finais = [...porId.values()];
-        }
-        writeCache(col, finais as unknown as T[]);
-        cb(finais);
-      }, (err) => {
-        console.warn(`[gabinete] onSnapshot ${col} erro:`, err);
-        // mantém cache
-      });
-      return unsub;
-    } catch (e) {
-      console.warn(`[gabinete] subscribe ${col} sem Firestore (offline/demo):`, e);
-      return () => {};
-    }
+    const path = colPath(col);
+    let store = stores.get(path);
+    if (!store) { store = createSharedStore<T[]>(); stores.set(path, store); }
+    return store.subscribe((emit) => startCollectionListener(col, path, mapFn, emit), cb);
   };
+}
+
+function startCollectionListener<T>(
+  col: string,
+  path: string,
+  mapFn: ((d: unknown) => T) | undefined,
+  emit: (items: T[]) => void,
+): Unsubscribe {
+  // emite cache imediatamente (sem flash vazio)
+  try { emit(readCache<T>(col, [])); } catch {}
+  // tenta live
+  try {
+    const q = query(collection(db, path), orderBy('_updatedAt', 'desc'));
+    const unsub = onSnapshot(q, (snap) => {
+      const items: T[] = [];
+      snap.forEach(docSnap => {
+        const data = docSnap.data() as T;
+        // remove campo interno _updatedAtServer se vier
+        items.push(mapFn ? mapFn(data) : data);
+      });
+      // Snapshot VAZIO vindo da cache local (offline/quota) não é verdade do
+      // servidor: escrevê-lo apagava a cache e a coleção aparecia vazia até
+      // voltar a rede. Só aceitamos vazio quando veio mesmo do servidor.
+      if (snap.empty && snap.metadata?.fromCache) {
+        const local = readCache<T>(col, []);
+        if (local.length > 0) { emit(local); return; }
+      }
+      // O snapshot é a verdade do servidor, mas não pode apagar escritas que
+      // ainda estão na outbox (quota/rede): funde-as por id antes de gravar.
+      const pendentes = listOps().filter((op) => op.path === path);
+      let finais = items;
+      if (pendentes.length > 0) {
+        const porId = new Map<string, T>();
+        for (const it of items) {
+          const id = (it as unknown as { id?: string }).id;
+          if (id) porId.set(String(id), it);
+        }
+        for (const op of pendentes) {
+          if (op.kind === 'delete') porId.delete(op.docId);
+          else if (op.data) porId.set(op.docId, { ...(op.data as T), id: op.docId } as T);
+        }
+        finais = [...porId.values()];
+      }
+      // Só escreve o cache local se o conteúdo mudou (o snapshot pode chegar
+      // repetido e re-serializar a coleção inteira é caro).
+      writeCache(col, finais as unknown as T[]);
+      emit(finais);
+    }, (err) => {
+      console.warn(`[gabinete] onSnapshot ${col} erro:`, err);
+      // mantém cache
+    });
+    return unsub;
+  } catch (e) {
+    console.warn(`[gabinete] subscribe ${col} sem Firestore (offline/demo):`, e);
+    return () => {};
+  }
 }
 
 export const subscribeClientes = makeSubscriber<GabineteCliente>('clientes');

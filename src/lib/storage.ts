@@ -56,6 +56,23 @@ export function saveToStorage<T>(key: string, value: T): boolean {
   }
 }
 
+/**
+ * Grava só se o conteúdo serializado mudou. Evita reescrever caches grandes
+ * (e disparar eventos `storage` noutras abas) quando o snapshot é igual.
+ */
+export function saveToStorageIfChanged<T>(key: string, value: T): boolean {
+  if (typeof window === 'undefined' || !window.localStorage) return false;
+  try {
+    const next = JSON.stringify({ v: SCHEMA_VERSION, data: value } satisfies Envelope<T>);
+    const storageKey = STORAGE_PREFIX + key;
+    if (window.localStorage.getItem(storageKey) === next) return true;
+    window.localStorage.setItem(storageKey, next);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function clearStorage(key: string): void {
   if (typeof window === 'undefined' || !window.localStorage) return;
   try {
