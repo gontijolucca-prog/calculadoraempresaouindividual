@@ -8,16 +8,123 @@
 import {
   calcTicketSavings, calcSelfSSContribution, calculateIRC, coefFromProfile,
 } from './pt2026';
-import { calcSalarioLiquido } from './salario';
+import { calcSalarioLiquido, salarioParamsFromState } from './salario';
 import { simular, toSimState, type IRSState } from './irs';
 import { compararEnquadramentos } from './fiscal';
 import { raiFromPrevisão, totalRendimentosClasse7, totalGastosClasse6 } from './previsaCalc';
 
 const eur = (n: number) =>
   new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number.isFinite(n) ? n : 0);
+/** Euros com separador de milhares também em 4 dígitos ("1 614,30 €") — resultado do salário. */
+const eurSalario = (n: number) =>
+  new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: true }).format(Number.isFinite(n) ? n : 0);
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+const pct1 = (v: number): string => `${((Number.isFinite(v) ? v : 0) * 100).toFixed(1).replace('.', ',')}%`;
+const taxaPct = (fracao: number): string =>
+  `${new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 2 }).format(Number.isFinite(fracao) ? fracao * 100 : 0)} %`;
 
 type Profileish = { beneficioJovem?: boolean; idade?: number; nrDependentes?: number; atividadePrincipal?: string };
+
+export interface LinhaSimulacao { label: string; valor: string }
+
+/**
+ * Salário líquido detalhado — MESMO motor e MESMOS parâmetros do ecrã
+ * (salarioParamsFromState → calcSalarioLiquido). Composição mensal, encargos
+ * do empregador e perspectiva anual; as linhas "Total — …" saem em negrito no
+ * PDF (prefixo reconhecido pelo motor de relatórios).
+ */
+function resultadoSalario(state: unknown): LinhaSimulacao[] {
+  const s = (state ?? {}) as Record<string, unknown>;
+  if (num(s.salarioBruto) <= 0) return [];
+  const p = salarioParamsFromState(s);
+  const r = calcSalarioLiquido(p);
+  const linhas: LinhaSimulacao[] = [];
+
+  // ── Composição mensal ────────────────────────────────────────────────
+  linhas.push({ label: 'Salário bruto', valor: eurSalario(r.salarioBruto) });
+  if (p.duodecimos) {
+    linhas.push({ label: 'Duodécimos férias/Natal (2/12)', valor: `+ ${eurSalario((r.salarioBruto * 2) / 12)}` });
+  }
+  linhas.push({ label: 'SS Trabalhador (11%)', valor: `- ${eurSalario(r.ssTrabalhador)}` });
+  const retLabel = r.retencaoOficial && r.tabelaRetencao
+    ? `Retenção IRS — Tabela ${r.tabelaRetencao}`
+    : 'Retenção IRS (estimativa)';
+  linhas.push({ label: retLabel, valor: `- ${eurSalario(r.retencaoIRS)}` });
+  if (r.irsJovemIsencao > 0) {
+    linhas.push({ label: 'IRS Jovem (isenção mensal)', valor: `+ ${eurSalario(r.irsJovemIsencao)}` });
+  }
+  if (r.subsidioAlimentacaoIsento > 0) {
+    linhas.push({ label: 'Subsídio de alimentação isento', valor: `+ ${eurSalario(r.subsidioAlimentacaoIsento)}` });
+  }
+  if (r.subsidioAlimentacaoTributavel > 0) {
+    linhas.push({ label: 'Subsídio de alimentação tributável', valor: `+ ${eurSalario(r.subsidioAlimentacaoTributavel)}` });
+  }
+  linhas.push({ label: 'Total — Salário líquido mensal', valor: eurSalario(r.salarioLiquido) });
+  linhas.push({
+    label: 'Taxa efetiva de desconto',
+    valor: pct1(p.salarioBruto > 0 ? (r.ssTrabalhador + r.retencaoIRS) / p.salarioBruto : 0),
+  });
+  linhas.push({
+    label: `Acerto anual estimado (${r.acertoEstimado >= 0 ? 'a pagar' : 'a receber'})`,
+    valor: eurSalario(Math.abs(r.acertoEstimado)),
+  });
+  linhas.push({ label: 'Nota', valor: 'A retenção mensal não é o IRS final — o acerto faz-se na declaração anual.' });
+  if (!r.retencaoOficial) {
+    linhas.push({ label: 'Aviso', valor: 'Retenção estimada — região sem tabelas oficiais publicadas para 2026.' });
+  }
+
+  // ── Custo para o empregador ──────────────────────────────────────────
+  linhas.push({ label: 'Salário bruto (custo empregador)', valor: eurSalario(r.salarioBruto) });
+  linhas.push({ label: 'SS Patronal (23,75%)', valor: `+ ${eurSalario(r.ssPatronal)}` });
+  if (r.seguroTrabalho > 0) {
+    linhas.push({ label: `Seguro de acidentes de trabalho (${taxaPct(p.taxaSeguroTrabalho)})`, valor: `+ ${eurSalario(r.seguroTrabalho)}` });
+  }
+  linhas.push({ label: 'Subtotal custo salarial', valor: eurSalario(r.custoSalarial) });
+  if (r.subsidioAlimentacao > 0) {
+    linhas.push({ label: 'Subsídio de alimentação (total)', valor: `+ ${eurSalario(r.subsidioAlimentacao)}` });
+  }
+  linhas.push({ label: 'Total — Custo Total Mensal', valor: eurSalario(r.custoEmpregadorReal) });
+  linhas.push({ label: 'Total — Custo Total Anual', valor: eurSalario(r.totalAnual) });
+
+  // ── Perspectiva anual ────────────────────────────────────────────────
+  linhas.push({ label: 'Bruto anual', valor: eurSalario(r.brutoAnual) });
+  linhas.push({ label: 'SS anual', valor: `- ${eurSalario(r.ssAnual)}` });
+  linhas.push({ label: 'IRS retido anual', valor: `- ${eurSalario(r.retencaoAnual)}` });
+  linhas.push({ label: 'Total — Líquido anual', valor: eurSalario(r.salarioLiquidoAnual) });
+
+  return linhas;
+}
+
+/**
+ * Três números-chave para a faixa de destaques: distintos (nunca repetir
+ * rótulo), com valor numérico, dando prioridade a líquidos/totais/custos.
+ * Devolve 0–3 itens; o PDF só desenha a faixa com pelo menos 2.
+ */
+export function escolherDestaques(resultados: LinhaSimulacao[]): LinhaSimulacao[] {
+  const vistos = new Set<string>();
+  const comValor = resultados.filter((r) => {
+    const chave = String(r.label).trim().toLowerCase();
+    if (!/\d/.test(r.valor) || !chave || vistos.has(chave)) return false;
+    vistos.add(chave);
+    return true;
+  });
+  const preferidos = comValor.filter((r) => /l[ií]quido|total|diferen|poupan|custo|mensalidade|imposto|resultado/i.test(r.label));
+  const pool = preferidos.length >= 3 ? preferidos : [...preferidos, ...comValor];
+  return pool.slice(0, 3);
+}
+
+/** Destaques específicos do salário — 3 cartões com métricas distintas. */
+export function destaquesSalario(state: unknown): LinhaSimulacao[] {
+  const s = (state ?? {}) as Record<string, unknown>;
+  if (num(s.salarioBruto) <= 0) return [];
+  const r = calcSalarioLiquido(salarioParamsFromState(s));
+  const itens: LinhaSimulacao[] = [
+    { label: 'Líquido mensal', valor: eurSalario(r.salarioLiquido) },
+    { label: 'Custo empregador mensal', valor: eurSalario(r.custoEmpregadorReal) },
+    { label: 'Custo total anual', valor: eurSalario(r.totalAnual) },
+  ];
+  return escolherDestaques(itens);
+}
 
 /** ENI vs Lda — MESMO motor do simulador (compararEnquadramentos): o histórico
  *  mostra os mesmos números que o ecrã, sem cópia própria do cálculo. */
@@ -62,23 +169,8 @@ export function resultSimulacao(tipo: string, state: unknown, profile?: Profilei
         const r = calcTicketSavings(num(s.employees), num(s.ticketValue), num(s.daysPerMonth), num(s.months));
         return [{ label: 'Poupança SS/ano', valor: eur(r.savings) }, { label: 'Custo dedutível', valor: eur(r.custoDedutivelEmpresa) }];
       }
-      case 'salario': {
-        if (num(s.salarioBruto) <= 0) return [];
-        const r = calcSalarioLiquido({
-          salarioBruto: num(s.salarioBruto), estadoCivil: s.estadoCivil ?? 'solteiro',
-          nrDependentes: num(s.nrDependentes), localizacao: s.localizacao ?? 'continente',
-          duodecimos: !!s.duodecimos, subsidioAlimentacaoDiario: num(s.subsidioAlimentacaoDiario),
-          tipoSubsidio: s.tipoSubsidio ?? 'cartao', diasSubsidio: num(s.diasSubsidio) || 22,
-          irsJovem: !!s.irsJovem, anosAtividade: num(s.anosAtividade), idade: num(s.idade) || 30,
-          // O estado guarda a taxa em %, o cálculo espera fração (1 → 0,01).
-          taxaSeguroTrabalho: (num(s.taxaSeguroTrabalho) || 0) / 100,
-          deficiente: !!s.deficiente,
-        });
-        return [
-          { label: 'Líquido mensal', valor: eur(r.salarioLiquido) },
-          { label: 'Custo empregador', valor: eur(r.custoEmpregadorReal ?? r.custoEmpregador) },
-        ];
-      }
+      case 'salario':
+        return resultadoSalario(state);
       case 'irs': {
         // Mesmo motor do ecrã (simular), não o cálculo simplificado antigo:
         // o relatório tem de mostrar os mesmos números que o simulador.

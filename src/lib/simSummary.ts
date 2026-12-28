@@ -14,6 +14,9 @@
  * prioridade sobre o derivado aqui.
  */
 
+import { salarioParamsFromState } from './salario';
+import { rotuloEstadoCivil, rotuloLocalizacao, rotuloTipoSubsidio } from './rotulosDocumento';
+
 export const SIM_VIEWS = [
   'tax', 'vehicle', 'ticket', 'selfss', 'diagnostico',
   'imoveis', 'imt', 'salario', 'irs', 'previsa',
@@ -47,6 +50,15 @@ const eur = (n: unknown): string => {
     style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2,
   }).format(v);
 };
+
+/** Euros com separador de milhares também em 4 dígitos ("2 500,00 €") — parâmetros de salário. */
+const eurAgrupado = (n: number): string =>
+  new Intl.NumberFormat('pt-PT', {
+    style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: true,
+  }).format(Number.isFinite(n) ? n : 0);
+
+const taxaPct = (fracao: number): string =>
+  `${new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 2 }).format(Number.isFinite(fracao) ? fracao * 100 : 0)} %`;
 
 const pick = <T,>(map: Record<string, T>, key: unknown, fallback: T): T =>
   (typeof key === 'string' && key in map ? map[key] : fallback);
@@ -168,12 +180,36 @@ export function detailSimulacao(tipo: string, state: unknown): { label: string; 
       add('Tipo', pick({ servicos: 'Serviços', bens: 'Bens' }, s.tipoRendimento, '—'));
       add('Regime', pick({ general: 'Geral', simplified: 'Simplificado' }, s.regime, '—'));
       break;
-    case 'salario':
-      add('Bruto/mês', num(s.salarioBruto));
-      add('Estado civil', String(s.estadoCivil ?? '—').replace(/_/g, ' '));
-      add('Dependentes', String(num(s.nrDependentes)));
-      add('Subs. alimentação', num(s.subsidioAlimentacaoDiario));
+    case 'salario': {
+      // Parâmetros completos e legíveis (os mesmos que alimentam o cálculo).
+      const p = salarioParamsFromState(s);
+      out.push({ label: 'Bruto mensal (€)', valor: eurAgrupado(p.salarioBruto) });
+      add('Estado civil', rotuloEstadoCivil(p.estadoCivil));
+      add('Dependentes', String(p.nrDependentes));
+      add('Localização', rotuloLocalizacao(p.localizacao));
+      add('Duodécimos', p.duodecimos ? 'Sim — 12 recibos/ano' : 'Não — 14 recibos/ano');
+      if (p.subsidioAlimentacaoDiario > 0) {
+        add(
+          'Subsídio de alimentação',
+          `${eurAgrupado(p.subsidioAlimentacaoDiario)}/dia × ${p.diasSubsidio} ${p.diasSubsidio === 1 ? 'dia' : 'dias'} · ${rotuloTipoSubsidio(p.tipoSubsidio)}`,
+        );
+      }
+      if (p.irsJovem) {
+        const partes: string[] = [];
+        if (p.idade > 0) partes.push(`${p.idade} anos`);
+        partes.push(`${p.anosAtividade} ${p.anosAtividade === 1 ? 'ano' : 'anos'} de atividade`);
+        add('IRS Jovem', `Sim — ${partes.join(', ')}`);
+      } else {
+        add('IRS Jovem', 'Não');
+      }
+      add('Seguro de acidentes de trabalho', taxaPct(p.taxaSeguroTrabalho));
+      if (p.deficiente) add('Titular com deficiência', 'Sim');
+      if ((p.dependentesDeficientes ?? 0) > 0) {
+        add('Dependentes com deficiência', String(p.dependentesDeficientes));
+      }
+      if (p.conjugeDeficiente) add('Cônjuge com deficiência', 'Sim');
       break;
+    }
     case 'imt':
       add('Valor', num(s.valor));
       add('Tipo', String(s.tipo ?? '—'));
