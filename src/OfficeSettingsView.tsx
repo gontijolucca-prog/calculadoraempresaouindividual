@@ -116,7 +116,8 @@ export default function OfficeSettingsView({ office, onOfficeChange, honorarios,
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-1 mb-6 border-b border-[#E2E8F0]" role="tablist">
+        {/* flex-wrap: em telemóvel (390px) as 3 abas não cabiam numa linha e "Cópia de segurança" ficava cortada. */}
+        <div className="flex flex-wrap gap-x-1 mb-6 border-b border-[#E2E8F0]" role="tablist">
           <TabButton active={tab === 'escritorio'} onClick={() => setTab('escritorio')} icon={Building2}>Dados do Escritório</TabButton>
           <TabButton active={tab === 'honorarios'} onClick={() => setTab('honorarios')} icon={Calculator}>Tabela de Honorários</TabButton>
           <TabButton active={tab === 'backup'} onClick={() => setTab('backup')} icon={DatabaseBackup}>Cópia de segurança</TabButton>
@@ -140,7 +141,7 @@ function TabButton({ active, onClick, icon: Icon, children }: { active: boolean;
       role="tab"
       aria-selected={active}
       onClick={onClick}
-      className={`flex items-center gap-2 px-4 py-2.5 text-[13px] font-[700] border-b-2 -mb-px transition-colors ${
+      className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2.5 text-[12px] sm:text-[13px] font-[700] border-b-2 -mb-px transition-colors ${
         active
           ? 'text-[#0F172A] border-[var(--accent)]'
           : 'text-[#64748B] border-transparent hover:text-[#0F172A]'

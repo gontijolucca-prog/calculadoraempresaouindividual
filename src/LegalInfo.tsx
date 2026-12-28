@@ -299,21 +299,24 @@ export default function LegalInfo({ onBack, clientProfile, vehicleState, ticketS
   return (
     <motion.div className="h-full bg-[#F5F7FA] overflow-y-auto" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: [0.32, 0.72, 0, 1] }}>
       {/* Header */}
-      <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-[#E2E8F0] px-6 md:px-10 py-4 flex items-center gap-4">
+      <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-[#E2E8F0] px-4 sm:px-6 md:px-10 py-3 sm:py-4 flex flex-wrap items-center gap-x-4 gap-y-2">
         <button
           onClick={onBack}
-          className="flex items-center gap-2 text-[13px] font-[700] text-[#475569] hover:text-[var(--accent)] transition-colors px-3 py-2 rounded-[8px] hover:bg-[#FDF2F2]"
+          className="flex shrink-0 items-center gap-2 text-[13px] font-[700] text-[#475569] hover:text-[var(--accent)] transition-colors px-2 sm:px-3 py-2 rounded-[8px] hover:bg-[#FDF2F2]"
         >
           <ArrowLeft size={16} />
           Voltar
         </button>
-        <div className="h-6 w-px bg-[#E2E8F0]" />
-        <div>
-          <h1 className="text-[18px] font-[800] text-[#0F172A]">Base Legal & Referências</h1>
-          <p className="text-[11px] font-[600] text-[var(--accent)] uppercase tracking-[1px]">Legislação • Taxas • Limites • OE 2026</p>
+        <div className="hidden sm:block h-6 w-px bg-[#E2E8F0]" />
+        {/* Em mobile o h1 apanha o clamp global de index.css (22,4px): por isso fica numa linha própria
+            (basis-full), com espaço para "Base Legal & Referências" não partir em 3 linhas como antes.
+            Linha 1 = Voltar + badge; linha 2 = título + subtítulo. */}
+        <div className="order-3 min-w-0 basis-full sm:order-none sm:flex-1 sm:basis-auto">
+          <h1 className="whitespace-nowrap text-[18px] font-[800] text-[#0F172A]">Base Legal & Referências</h1>
+          <p className="whitespace-nowrap text-[10px] sm:text-[11px] font-[600] text-[var(--accent)] uppercase tracking-[1px]">Legislação • Taxas • Limites • OE 2026</p>
         </div>
-        <div className="ml-auto flex items-center gap-3">
-          <span className="text-[11px] font-[700] bg-emerald-100 text-emerald-700 px-3 py-1.5 rounded-full">
+        <div className="order-2 ml-auto flex shrink-0 items-center gap-3 sm:order-none">
+          <span className="whitespace-nowrap text-[11px] font-[700] bg-emerald-100 text-emerald-700 px-3 py-1.5 rounded-full">
             ✓ Revisão 26/10/2026
           </span>
         </div>

@@ -420,9 +420,13 @@ export function Dashboard({ clientes, tarefas, obrigacoes, cofre, onGo, canEdit 
             </thead>
             <tbody>
               {showVazio ? (
-                <tr><td colSpan={13} className="px-4 py-16 text-center">
-                  <div className="text-zinc-500 text-sm">Nenhum cliente corresponde aos filtros.</div>
-                  <div className="text-zinc-400 text-xs mt-1">Crie clientes na carteira ou limpe os filtros.</div>
+                <tr><td colSpan={13} className="p-0">
+                  {/* A tabela é mais larga que o telemóvel (13 colunas): o texto fica
+                      preso à esquerda do viewport visível para não aparecer cortado. */}
+                  <div className="sticky left-0 w-[calc(100vw-2rem)] max-w-full lg:static lg:w-full px-4 py-16 text-center">
+                    <div className="text-zinc-500 text-sm">Nenhum cliente corresponde aos filtros.</div>
+                    <div className="text-zinc-400 text-xs mt-1">Crie clientes na carteira ou limpe os filtros.</div>
+                  </div>
                 </td></tr>
               ) : clientesFiltrados.map(cli => {
                 const isExpanded = expanded.has(cli.id);

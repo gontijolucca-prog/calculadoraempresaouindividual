@@ -472,7 +472,7 @@ export function MapaRHView({ clientes, obrigacoes, canEdit = true }: { clientes:
         </div>
       </div>
 
-      <p className="text-[11px] text-zinc-500 px-1">Mapa de controlo por gabinete isolado: cada célula guarda uma obrigação (clica para alternar: — → ✓ → ⊘ → —). Filtros por cliente, gestor, grupo e trimestre. Cores vivas por fase da contabilidade.</p>
+      <p className="text-[11px] text-zinc-500 px-1">Mapa de RH por gabinete isolado: cada célula guarda o estado de uma obrigação de RH (clica para alternar: — → ✓ → ⊘ → —). Linhas por pilar de RH, colunas por mês. Filtros por cliente, gestor, grupo, trimestre e estado.</p>
 
       {showPilaresRH && (
         <PilaresEditor mapa="rh" clientes={clientes} onClose={() => setShowPilaresRH(false)} onChanged={() => { setPilaresRaw(getMapaRHPilares()); }} />

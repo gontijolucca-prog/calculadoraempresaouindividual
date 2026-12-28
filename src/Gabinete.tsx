@@ -507,7 +507,7 @@ function AgendaView({ tarefas, obrigacoes, alertas, clientes, activeEmpresaId, a
         <div className="lg:col-span-2 bg-white rounded-2xl border border-zinc-200 p-4">
           <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-bold text-zinc-500 mb-2">{weekDays.map(w=> <div key={w} className="py-2">{w}</div>)}</div>
           <div className="grid grid-cols-7 gap-1">
-            {Array.from({length: startMon}).map((_,i)=> <div key={'e'+i} className="h-[84px]" />)}
+            {Array.from({length: startMon}).map((_,i)=> <div key={'e'+i} className="min-h-[84px]" />)}
             {Array.from({length: daysInMonth}).map((_,i)=> {
               const d = i+1;
               const ev = eventsByDay[d];
@@ -517,7 +517,7 @@ function AgendaView({ tarefas, obrigacoes, alertas, clientes, activeEmpresaId, a
               const hoje = new Date();
               const isToday = hoje.getFullYear()===anoCur && hoje.getMonth()+1===mesCur && hoje.getDate()===d;
               return (
-                <button key={d} onClick={()=>setSel(d)} className={`h-[84px] rounded-xl border text-left p-2 flex flex-col gap-1 transition ${isSel ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow' : isToday ? 'bg-blue-50 border-blue-200' : 'bg-white border-zinc-200 hover:bg-zinc-50'}`}>
+                <button key={d} onClick={()=>setSel(d)} className={`min-h-[84px] rounded-xl border text-left p-2 flex flex-col gap-1 transition ${isSel ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow' : isToday ? 'bg-blue-50 border-blue-200' : 'bg-white border-zinc-200 hover:bg-zinc-50'}`}>
                   <span className={`text-sm font-bold ${isSel ? 'text-white' : isToday ? 'text-[var(--accent)]' : 'text-zinc-900'}`}>{d}</span>
                   {count>0 && (
                     <div className="space-y-0.5">
