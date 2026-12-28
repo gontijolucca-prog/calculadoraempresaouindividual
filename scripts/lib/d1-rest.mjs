@@ -8,19 +8,23 @@
  *   D1_DATABASE_ID         id da base (por omissão: estudo360-data)
  */
 export const D1_DATABASE_ID_PADRAO = '555b5d17-8caa-49c1-b348-715e4e935e06';
+export const D1_API_BASE_PADRAO = 'https://api.cloudflare.com/client/v4';
 
 export function configD1(env = process.env) {
   const token = String(env.CLOUDFLARE_API_TOKEN || '').trim();
   const accountId = String(env.CLOUDFLARE_ACCOUNT_ID || '').trim();
   const dbId = String(env.D1_DATABASE_ID || '').trim() || D1_DATABASE_ID_PADRAO;
+  // Override só para ensaios locais (servidor falso da API D1); por omissão, API Cloudflare.
+  const baseUrl = String(env.D1_API_BASE || '').trim().replace(/\/+$/, '') || D1_API_BASE_PADRAO;
   if (!token) throw new Error('CLOUDFLARE_API_TOKEN em falta');
   if (!accountId) throw new Error('CLOUDFLARE_ACCOUNT_ID em falta');
   if (!dbId) throw new Error('D1_DATABASE_ID em falta');
-  return { token, accountId, dbId };
+  return { token, accountId, dbId, baseUrl };
 }
 
 export function urlD1(cfg) {
-  return `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(cfg.accountId)}/d1/database/${encodeURIComponent(cfg.dbId)}/query`;
+  const base = String(cfg.baseUrl || D1_API_BASE_PADRAO).replace(/\/+$/, '');
+  return `${base}/accounts/${encodeURIComponent(cfg.accountId)}/d1/database/${encodeURIComponent(cfg.dbId)}/query`;
 }
 
 const espera = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
