@@ -13,7 +13,7 @@ import type { OfficeSettings } from './officeSettings';
 import type { ContabilidadeData } from '../ClientProfile';
 import type { PreviSaState } from '../previSaState';
 import { defaultPreviSaState } from '../previSaState';
-import { impostoEstimado } from './previsaCalc';
+import { impostoEstimado, totalGastosClasse6, totalRendimentosClasse7 } from './previsaCalc';
 import { PDF_COLORS as BASE, paletaPdf, type PaletaPdf } from './pdfTheme';
 import { nomeMarcaDocumento } from './marcaDocumento';
 
@@ -93,6 +93,31 @@ function cv(cont: Partial<ContabilidadeData>, key: keyof ContabilidadeData): num
   return typeof v === 'number' && Number.isFinite(v) && v !== 0 ? v : null;
 }
 
+/**
+ * Há dados de contabilidade reais? O perfil por omissão é um bloco de zeros
+ * com `saftImportado:false` (profileDefaults) — isso significa «sem dados».
+ * Com SAF-T importado ou pelo menos um valor preenchido, os zeros passam a
+ * ser zeros reais (0,00) e não «sem dados».
+ */
+function temDadosContab(cont: Partial<ContabilidadeData>): boolean {
+  if (cont.saftImportado === true) return true;
+  return Object.values(cont).some(v => typeof v === 'number' && Number.isFinite(v) && v !== 0);
+}
+
+/** Valor de contabilidade que preserva zeros reais: ausente → null; 0 real → 0. */
+function valorContab(cont: Partial<ContabilidadeData>, key: keyof ContabilidadeData): number | null {
+  const v = cont[key];
+  if (typeof v !== 'number' || !Number.isFinite(v)) return null;
+  if (v === 0 && !temDadosContab(cont)) return null;
+  return v;
+}
+
+/** Formata um valor do Balanço: 0 real → «0,00»; negativo → «(…)»; ausente → ''. */
+function valNum(n: number | null | undefined): string {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return '';
+  return n < 0 ? `(${fmt(-n)})` : fmt(n);
+}
+
 const MESES_PT = ['janeiro', 'fevereiro', 'mar&ccedil;o', 'abril', 'maio', 'junho',
   'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
@@ -109,16 +134,27 @@ function hojePorExtenso(): string {
  * Devolve também a origem, para o documento assinalar estimativas.
  */
 function impostoPeriodo(c: Ctx): { valor: number | null; estimado: boolean } {
-  const real = cv(c.cont, 'impostoRendimento');
+  // Zero real (ex.: conta 812 sem imposto) conta como valor; ausente → estimar.
+  const real = valorContab(c.cont, 'impostoRendimento');
   if (real != null) return { valor: real, estimado: false };
-  const est = impostoEstimado(c.prev);
-  return { valor: est != null && est !== 0 ? est : null, estimado: est != null && est !== 0 };
+  // Previsão: se há rendimentos/gastos mas o utilizador não ligou «calcular
+  // RAI» nem indicou um RAI manual (c701), o motor tem de usar o RAI calculado
+  // (o mesmo que a DR mostra) — senão assumia RAI = 0 e imposto = 0.
+  const raiManual = !c.prev.useRaiCalc && Number.isFinite(c.prev.c701_rai) && c.prev.c701_rai !== 0;
+  const est = impostoEstimado(raiManual || c.prev.useRaiCalc ? c.prev : { ...c.prev, useRaiCalc: true });
+  if (est == null) return { valor: null, estimado: false };
+  return { valor: est, estimado: true };
 }
 
 /** Resultado líquido do período: contabilidade (818) ou RAI − imposto (estimado). */
 function resultadoLiquido(c: Ctx): { valor: number | null; estimado: boolean } {
-  const real = cv(c.cont, 'resultadoLiquido');
+  const real = valorContab(c.cont, 'resultadoLiquido');
   if (real != null) return { valor: real, estimado: false };
+  // Só há estimativa se o Previsão tiver dados de rendimentos/gastos ou RAI manual.
+  const temPrev = totalRendimentosClasse7(c.prev) !== 0
+    || totalGastosClasse6(c.prev) !== 0
+    || (Number.isFinite(c.prev.c701_rai) && c.prev.c701_rai !== 0);
+  if (!temPrev) return { valor: null, estimado: false };
   const { valor: imposto } = impostoPeriodo(c);
   const rai = drLinhas(c.prev).rai;
   if (imposto != null && Number.isFinite(rai)) return { valor: rai - imposto, estimado: true };
@@ -168,6 +204,17 @@ const construirEstilo = () => `
   .office-meta { color: ${C.medium}; font-size: 8.5pt; margin: 0 0 6pt; }
   .doc-control { display: flex; justify-content: space-between; gap: 8pt; margin: 0 0 8pt; padding: 3.5pt 6pt; background: ${C.light}; border: 0.5pt solid ${C.line}; color: ${C.medium}; font-size: 8.5pt; break-inside: avoid; page-break-inside: avoid; }
   .doc-control b { color: ${C.dark}; }
+  .aviso { margin: 0 0 8pt; padding: 5pt 8pt; background: #FFF8E6; border-left: 2pt solid #B7791F; color: #5A4300; font-size: 8.6pt; line-height: 1.35; break-inside: avoid; page-break-inside: avoid; }
+  .aviso b { color: #5A4300; }
+  /* Balanço: 28 linhas + aviso + notas + assinaturas têm de caber numa folha A4
+     (preset P2). Compacção cirúrgica só neste documento. */
+  .doc-balanco .em-euros { margin-bottom: 5pt; }
+  .doc-balanco .doc-control { margin-bottom: 6pt; }
+  .doc-balanco .aviso { margin-bottom: 6pt; padding: 4pt 8pt; }
+  .doc-balanco table.dr td, .doc-balanco table.dr th { padding: 1.2pt 4pt; }
+  .doc-balanco .meta { margin: 5pt 0 0; font-size: 8.5pt; line-height: 1.35; }
+  .doc-balanco .sigs { margin-top: 8pt; }
+  .doc-balanco .sigs .c { padding-top: 12pt; }
   h1.title { font-family: Georgia, 'Times New Roman', serif; font-weight: 700; color: ${C.dark}; font-size: 18pt; line-height: 1.15; margin: 4pt 0 3pt; padding-bottom: 5pt; border-bottom: 0.8pt solid ${C.blue}; break-after: avoid; page-break-after: avoid; break-inside: avoid; }
   .em-euros { text-align: right; color: ${C.blue}; font-size: 9pt; font-weight: bold; margin: 2pt 0 8pt; }
   .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5pt; margin: 0 0 9pt; break-inside: avoid; page-break-inside: avoid; }
@@ -461,45 +508,87 @@ ${rodape(c)}`;
 
 /** Corpo do Balanço — partilhado pelo documento próprio e pelo pacote DF. */
 function buildBalancoBody(c: Ctx, comQuebra = true): string {
-  // Preenchido a partir da contabilidade (perfil); totais calculados.
+  // Preenchido a partir da contabilidade (perfil/SAF-T); totais calculados.
+  // Zero real (0,00) ≠ ausente (—): ver valorContab().
   const k = c.cont;
   const z = (v: number | null) => v ?? 0;
-  const aft = cv(k, 'ativoFixoTangivel'), intang = cv(k, 'ativoIntangivel'), invFin = cv(k, 'investimentosFinanceiros');
-  const inv = cv(k, 'inventarios'), cli = cv(k, 'clientes'), eoepA = cv(k, 'estadoOutrosAtivo'),
-        outrosA = cv(k, 'outrosAtivosCorrentes'), caixa = cv(k, 'caixaDepositos');
-  const cap = cv(k, 'capitalRealizado'), resRT = cv(k, 'reservasResultadosTransitados'), outrasV = cv(k, 'outrasVariacoesCapital');
+  const vk = (key: keyof ContabilidadeData) => valorContab(k, key);
+  const aft = vk('ativoFixoTangivel'), intang = vk('ativoIntangivel'), invFin = vk('investimentosFinanceiros');
+  const inv = vk('inventarios'), cli = vk('clientes'), eoepA = vk('estadoOutrosAtivo'),
+        outrosA = vk('outrosAtivosCorrentes'), caixa = vk('caixaDepositos');
+  const cap = vk('capitalRealizado'), resRT = vk('reservasResultadosTransitados'), outrasV = vk('outrasVariacoesCapital');
   const rlResB = resultadoLiquido(c);
   const rl = rlResB.valor;
   const rlNotaB = rlResB.estimado ? ' <span class="meta">(estimativa Previsão)</span>' : '';
-  const fin = cv(k, 'financiamentosObtidos'), forn = cv(k, 'fornecedores'), eoepP = cv(k, 'estadoOutrosPassivo'), outrosP = cv(k, 'outrosPassivos');
-  const anyAsset = [aft, intang, invFin, inv, cli, eoepA, outrosA, caixa].some(x => x != null);
-  const anyCP = [cap, resRT, rl, outrasV].some(x => x != null);
-  const anyPass = [fin, forn, eoepP, outrosP].some(x => x != null);
-  const totalAtivo = anyAsset ? [aft, intang, invFin, inv, cli, eoepA, outrosA, caixa].reduce((s, x) => s + z(x), 0) : null;
-  const totalCP = anyCP ? [cap, resRT, rl, outrasV].reduce((s, x) => s + z(x), 0) : null;
-  const totalPass = anyPass ? [fin, forn, eoepP, outrosP].reduce((s, x) => s + z(x), 0) : null;
+  const fin = vk('financiamentosObtidos'), prov = vk('provisoes'), forn = vk('fornecedores'),
+        eoepP = vk('estadoOutrosPassivo'), outrosP = vk('outrosPassivos');
+  const linhasAtivo = [aft, intang, invFin, inv, cli, eoepA, outrosA, caixa];
+  const linhasCP = [cap, resRT, outrasV, rl];
+  const linhasPass = [prov, fin, forn, eoepP, outrosP];
+  const anyAsset = linhasAtivo.some(x => x != null);
+  const anyCP = linhasCP.some(x => x != null);
+  const anyPass = linhasPass.some(x => x != null);
+  const totalAtivo = anyAsset ? linhasAtivo.reduce((s, x) => s + z(x), 0) : null;
+  const totalCP = anyCP ? linhasCP.reduce((s, x) => s + z(x), 0) : null;
+  const totalPass = anyPass ? linhasPass.reduce((s, x) => s + z(x), 0) : null;
   const totalCPPass = (totalCP != null || totalPass != null) ? z(totalCP) + z(totalPass) : null;
+
   // Coluna do ano anterior: saldos de ABERTURA do SAF-T (= fecho do ano anterior).
   const a = c.contAb;
-  const aftA = cv(a, 'ativoFixoTangivel'), intangA = cv(a, 'ativoIntangivel'), invFinA = cv(a, 'investimentosFinanceiros');
-  const invA = cv(a, 'inventarios'), cliA = cv(a, 'clientes'), eoepAA = cv(a, 'estadoOutrosAtivo'),
-        outrosAA = cv(a, 'outrosAtivosCorrentes'), caixaA = cv(a, 'caixaDepositos');
-  const capA = cv(a, 'capitalRealizado'), resRTA = cv(a, 'reservasResultadosTransitados'),
-        outrasVA = cv(a, 'outrasVariacoesCapital'), rlA = cv(a, 'resultadoLiquido');
-  const finA = cv(a, 'financiamentosObtidos'), fornA = cv(a, 'fornecedores'), eoepPA = cv(a, 'estadoOutrosPassivo'), outrosPA = cv(a, 'outrosPassivos');
-  const anyAssetA = [aftA, intangA, invFinA, invA, cliA, eoepAA, outrosAA, caixaA].some(x => x != null);
-  const anyCPA = [capA, resRTA, rlA, outrasVA].some(x => x != null);
-  const anyPassA = [finA, fornA, eoepPA, outrosPA].some(x => x != null);
-  const totalAtivoA = anyAssetA ? [aftA, intangA, invFinA, invA, cliA, eoepAA, outrosAA, caixaA].reduce((s, x) => s + z(x), 0) : null;
-  const totalCPA = anyCPA ? [capA, resRTA, rlA, outrasVA].reduce((s, x) => s + z(x), 0) : null;
-  const totalPassA = anyPassA ? [finA, fornA, eoepPA, outrosPA].reduce((s, x) => s + z(x), 0) : null;
+  const va = (key: keyof ContabilidadeData) => valorContab(a, key);
+  const aftA = va('ativoFixoTangivel'), intangA = va('ativoIntangivel'), invFinA = va('investimentosFinanceiros');
+  const invA = va('inventarios'), cliA = va('clientes'), eoepAA = va('estadoOutrosAtivo'),
+        outrosAA = va('outrosAtivosCorrentes'), caixaA = va('caixaDepositos');
+  const capA = va('capitalRealizado'), resRTA = va('reservasResultadosTransitados'),
+        outrasVA = va('outrasVariacoesCapital'), rlA = va('resultadoLiquido');
+  const finA = va('financiamentosObtidos'), provA = va('provisoes'), fornA = va('fornecedores'),
+        eoepPA = va('estadoOutrosPassivo'), outrosPA = va('outrosPassivos');
+  const linhasAtivoA = [aftA, intangA, invFinA, invA, cliA, eoepAA, outrosAA, caixaA];
+  const linhasCPA = [capA, resRTA, outrasVA, rlA];
+  const linhasPassA = [provA, finA, fornA, eoepPA, outrosPA];
+  const anyAssetA = linhasAtivoA.some(x => x != null);
+  const anyCPA = linhasCPA.some(x => x != null);
+  const anyPassA = linhasPassA.some(x => x != null);
+  const totalAtivoA = anyAssetA ? linhasAtivoA.reduce((s, x) => s + z(x), 0) : null;
+  const totalCPA = anyCPA ? linhasCPA.reduce((s, x) => s + z(x), 0) : null;
+  const totalPassA = anyPassA ? linhasPassA.reduce((s, x) => s + z(x), 0) : null;
   const totalCPPassA = (totalCPA != null || totalPassA != null) ? z(totalCPA) + z(totalPassA) : null;
+  const temAbertura = anyAssetA || anyCPA || anyPassA;
+
+  // Célula numérica: valor (inclui 0 real) ou traço de «sem dados» — nunca vazia.
+  const cel = (v: number | null) => (v != null ? valNum(v) : DASH);
   const brow = (label: string, v: number | null, tot = false, vAnt: number | null = null) =>
-    `<tr class="${tot ? 'tot' : ''}"><td class="${tot ? '' : 'ind'}">${label}</td><td class="num"></td><td class="num">${v != null ? val(v) : (tot ? '' : DASH)}</td><td class="num">${vAnt != null ? val(vAnt) : ''}</td></tr>`;
+    `<tr class="${tot ? 'tot' : ''}"><td class="${tot ? '' : 'ind'}">${label}</td><td class="num"></td><td class="num">${cel(v)}</td><td class="num">${cel(vAnt)}</td></tr>`;
   const bsec = (label: string) => `<tr class="tot"><td colspan="4" class="sec">${label}</td></tr>`;
-  return `<div class="${comQuebra ? 'pgbreak' : ''}">${cabecalho(c, `Balan&ccedil;o em 31 de dezembro de ${c.ano}`)}
+
+  // Aviso visível quando o balanço não fecha (nunca apresentar totais que não
+  // reconciliam em silêncio).
+  let aviso = '';
+  if (totalAtivo != null || totalCPPass != null) {
+    if (totalAtivo == null || totalCPPass == null) {
+      const conhecido = totalAtivo != null
+        ? `o ativo soma ${valNum(totalAtivo)} mas o capital pr&oacute;prio e o passivo n&atilde;o t&ecirc;m dados`
+        : `o capital pr&oacute;prio e o passivo somam ${valNum(totalCPPass)} mas o ativo n&atilde;o tem dados`;
+      aviso = `<div class="aviso"><b>Balan&ccedil;o incompleto.</b> ${conhecido} &mdash; n&atilde;o &eacute; poss&iacute;vel confirmar que fecha.</div>`;
+    } else {
+      const dif = totalAtivo - totalCPPass;
+      if (Math.abs(dif) >= 0.005) {
+        aviso = `<div class="aviso"><b>Balan&ccedil;o n&atilde;o fecha.</b> Total do ativo ${valNum(totalAtivo)} &ne; capital pr&oacute;prio e passivo ${valNum(totalCPPass)} &mdash; diferen&ccedil;a de ${valNum(Math.abs(dif))}. Confirmar os saldos antes de entregar.</div>`;
+      }
+    }
+  }
+
+  const notaAnoAnt = temAbertura
+    ? `a coluna de ${c.anoAnt} vem dos saldos de abertura do SAF-T`
+    : `ano anterior (${c.anoAnt}) n&atilde;o dispon&iacute;vel &mdash; n&atilde;o foi importado nem preenchido (coluna assinalada com &mdash;)`;
+  const notaLiq = rlResB.estimado && rl != null
+    ? `<p class="meta">Nota: o resultado l&iacute;quido do per&iacute;odo &eacute; uma estimativa do Previs&atilde;o (RAI &minus; imposto estimado) &mdash; substituir pelo valor da conta 818 no fecho.</p>`
+    : '';
+  const conteudo = `<div class="doc-balanco">${cabecalho(c, `Balan&ccedil;o em 31 de dezembro de ${c.ano}`)}
+${aviso}
 <table class="dr">
-<tr><th style="text-align:left;width:52%">Rubricas</th><th class="num" style="width:9%">Notas</th><th class="num" style="width:19.5%">${c.ano}</th><th class="num" style="width:19.5%">${c.anoAnt}</th></tr>
+<thead><tr><th style="text-align:left;width:52%">Rubricas</th><th class="num" style="width:9%">Notas</th><th class="num" style="width:19.5%">${c.ano}</th><th class="num" style="width:19.5%">${c.anoAnt}</th></tr></thead>
+<tbody>
 ${bsec('ATIVO')}
 ${bsec('Ativo n&atilde;o corrente')}
 ${brow('Ativos fixos tang&iacute;veis', aft, false, aftA)}
@@ -520,15 +609,21 @@ ${brow('Outras varia&ccedil;&otilde;es no capital pr&oacute;prio', outrasV, fals
 ${brow('Resultado l&iacute;quido do per&iacute;odo' + rlNotaB, rl, false, rlA)}
 ${brow('Total do capital pr&oacute;prio', totalCP, true, totalCPA)}
 ${bsec('Passivo')}
+${brow('Provis&otilde;es', prov, false, provA)}
 ${brow('Financiamentos obtidos', fin, false, finA)}
 ${brow('Fornecedores', forn, false, fornA)}
 ${brow('Estado e outros entes p&uacute;blicos', eoepP, false, eoepPA)}
 ${brow('Outros passivos', outrosP, false, outrosPA)}
 ${brow('Total do passivo', totalPass, true, totalPassA)}
 ${brow('Total do capital pr&oacute;prio e do passivo', totalCPPass, true, totalCPPassA)}
+</tbody>
 </table>
-<p class="meta">Nota: Balan&ccedil;o preenchido a partir da contabilidade (perfil do cliente / SAF-T)${anyAssetA || anyCPA || anyPassA ? `; a coluna de ${c.anoAnt} vem dos saldos de abertura do SAF-T` : ''}; rubricas sem contrapartida no SAF-T permanecem em branco.</p>
-${rodape(c)}</div>`;
+<p class="meta">Nota: Balan&ccedil;o preenchido a partir da contabilidade (perfil do cliente / SAF-T); ${notaAnoAnt}; rubricas sem dados ficam assinaladas com &mdash;.</p>
+${notaLiq}
+${assinaturas()}</div>${rodape(c)}`;
+  // Documento próprio: o rodapé fica o último elemento do body (sem wrapper
+  // depois dele). No pacote DF: quebra de página antes do balanço.
+  return comQuebra ? `<div class="pgbreak">${conteudo}</div>` : conteudo;
 }
 
 /** Balanço como documento único (também incluído no pacote DF). */
@@ -847,7 +942,7 @@ export function fillStatusFor(id: DocTypeId, emp: EmpresaRecord, office: OfficeS
     case 'balanco': {
       const nBal = (['ativoFixoTangivel', 'ativoIntangivel', 'investimentosFinanceiros', 'inventarios',
         'clientes', 'estadoOutrosAtivo', 'outrosAtivosCorrentes', 'caixaDepositos', 'capitalRealizado',
-        'reservasResultadosTransitados', 'outrasVariacoesCapital', 'financiamentosObtidos', 'fornecedores',
+        'reservasResultadosTransitados', 'outrasVariacoesCapital', 'financiamentosObtidos', 'provisoes', 'fornecedores',
         'estadoOutrosPassivo', 'outrosPassivos', 'resultadoLiquido'] as (keyof ContabilidadeData)[])
         .filter(kk => cv(cont, kk) !== null).length;
       return nBal >= 6 ? 'completo' : nBal > 0 ? 'parcial' : 'modelo';
