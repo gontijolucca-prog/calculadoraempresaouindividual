@@ -313,6 +313,31 @@ function semCelulasVazias(nome: string, html: string): Row[] {
   ok('origem manual: edição manual prevalece sobre saftImportado', manual.includes('manualmente') && !manual.includes('derivados automaticamente'));
 }
 
+// ── Layout do gráfico e da folha (auditoria visual 28-dez-2026) ──────────────
+{
+  const html = buildFluxosCaixa(mkEmp(completo), office);
+  ok('gráfico: cada barra vive numa caixa própria .barc (não é o table-cell)',
+    (html.match(/<span class="barc"><span class="bar"><i /g) ?? []).length === 3
+    && !/<span class="bar"><i/.test(html.replace(/<span class="barc"><span class="bar"><i /g, '')));
+  ok('gráfico: .bar é bloco de altura fixa 4.2pt (não estica com a linha)',
+    html.includes('.chart .bar { display: block; width: 100%; height: 4.2pt;')
+    && html.includes('.chart .bar i { display: block; height: 4.2pt;'));
+  ok('gráfico: rótulo com 150pt e sem quebra (não parte «Atividades de investimento»)',
+    html.includes('.chart .row > span:first-child { width: 150pt; white-space: nowrap; }'));
+  ok('documento: wrapper .doc-fluxos + título a 14pt (uma linha, sem «2025» órfão)',
+    html.includes('<div class="doc-fluxos">') && html.includes('.doc-fluxos h1.title { font-size: 14pt; }'));
+  ok('documento: linhas da tabela compactas para as assinaturas caberem na folha',
+    html.includes('.doc-fluxos table.dr td, .doc-fluxos table.dr th { padding-top: 1.6pt; padding-bottom: 1.6pt; }'));
+  ok('documento: rodapé continua dentro do wrapper .doc-fluxos',
+    /<\/div><\/body>/i.test(html) && html.lastIndexOf('class="ftr"') < html.lastIndexOf('</div></body>'));
+  ok('documento: assinaturas mantêm ≥18 mm livres (54pt)', html.includes('padding-top:54pt'));
+  ok('documento: NIF do cabeçalho sem quebra (white-space: nowrap)', /\.hdr \.r \{[^}]*white-space: nowrap; \}/.test(html));
+  const parcial = buildFluxosCaixa(mkEmp(parciais2), office);
+  ok('parcial: mesmo gráfico com caixa própria nas 3 linhas',
+    (parcial.match(/<span class="barc"><span class="bar"><i /g) ?? []).length === 3
+    && JSON.stringify(chartVals(parcial)) === JSON.stringify(['—', '—', '—']));
+}
+
 // ── fillStatusFor: outros estados não regridem ───────────────────────────────
 {
   const emp = mkEmp({ fcRecebimentosClientes: 0, ...completo });

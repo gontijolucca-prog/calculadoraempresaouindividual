@@ -309,6 +309,12 @@ export const PAGED_PRINT_OVERRIDE_CSS = `
     break-after: page; page-break-after: always;
   }
   .pagedjs_page:last-child { break-after: auto; page-break-after: auto; }
+  /* O Paged.js dimensiona as caixas topo/rodapé em frações do texto medido: um
+     rodapé esquerdo comprido (marca + contactos) esmagava a caixa da direita e
+     «Página 1 de 2» partia-se em duas linhas («Página 1 de» / «2»). A numeração
+     fica com a largura do próprio conteúdo (max-content) numa linha só e a
+     marca usa o resto do espaço, quebrando dentro da sua caixa. */
+  .pagedjs_margin-bottom { grid-template-columns: minmax(0, 1fr) auto max-content !important; }
 `;
 
 export interface PagedOpts {

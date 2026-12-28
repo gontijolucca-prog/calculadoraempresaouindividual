@@ -7,6 +7,7 @@
 // Correr: node --import tsx src/lib/printPaged.test.ts
 import {
   stripCssComments, stripAtPage, stripAtMedia, buildPageBreakCss, PDF_MARGINS, normalizarMediaRange,
+  PAGED_PRINT_OVERRIDE_CSS,
 } from './printPaged';
 import { buildDeclaracaoResponsabilidade } from './wordDocs';
 import type { EmpresaRecord } from './empresas';
@@ -147,6 +148,17 @@ eq('A: preset proposta', PDF_MARGINS.proposta, { top: 20, right: 18, bottom: 22,
   const semCabecalho = buildPageBreakCss({ footerLeft: '', footerRight: '', margins: PDF_MARGINS.relatorio });
   ok('F: sem marca não inventa cabeçalho', !semCabecalho.includes('@top-left') && !semCabecalho.includes('@page :first'));
   ok('F: rodapé sem footerRight não cria bottom-center', !semCabecalho.includes('@bottom-center'));
+}
+
+// ── G: override de impressão — a numeração do rodapé nunca parte em 2 linhas
+// (com rodapé esquerdo comprido o Paged.js esmagava a caixa @bottom-right).
+{
+  ok('G: override fixa as colunas do rodapé (marca flexível, numeração max-content)',
+    PAGED_PRINT_OVERRIDE_CSS.includes('.pagedjs_margin-bottom { grid-template-columns: minmax(0, 1fr) auto max-content !important; }'));
+  ok('G: override mantém @page A4 sem margens (folhas do Paged.js a 100%)',
+    /@page\s*\{\s*size:\s*A4;\s*margin:\s*0;/.test(PAGED_PRINT_OVERRIDE_CSS));
+  ok('G: override suprime as margin-boxes nativas do Chrome',
+    PAGED_PRINT_OVERRIDE_CSS.includes('@bottom-right { content: none !important; }'));
 }
 
 if (fails) { console.error(`\n${fails} falha(s)`); process.exit(1); }
