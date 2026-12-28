@@ -391,7 +391,7 @@ export default function ContabilidadeView({ empresaId, empresaNome, empresaNif, 
   const errosSaft = useMemo(() => validarParaSaft(contab), [contab]);
   const [errosExport, setErrosExport] = useState<string[]>([]);
   const exportarSaft = async () => {
-    if (ocupado || errosSaft.length > 0 || estadoRemoto !== 'ok') return;
+    if (!podeEditar || ocupado || errosSaft.length > 0 || estadoRemoto !== 'ok') return;
     const r = gerarSaftXml(contab, { dataCriacao: dataIsoLocal() });
     if (!r.ok) { setErrosExport(r.erros); return; }
     setErrosExport([]);
@@ -401,6 +401,7 @@ export default function ContabilidadeView({ empresaId, empresaNome, empresaNif, 
     descarregarFicheiro(`SAFT-PT_${contab.exercicio.nif}_${contab.exercicio.ano}.xml`, r.xml, 'application/xml;charset=utf-8');
   };
   const exportarBackup = () => {
+    if (!podeEditar) return;
     descarregarFicheiro(`estudo360-contabilidade-${contab.exercicio.nif || contab.empresaId}-${dataIsoLocal()}.json`, exportarBackupJson(contab), 'application/json;charset=utf-8');
     setAviso({ tipo: 'ok', texto: 'Cópia de segurança descarregada.' });
   };
@@ -895,7 +896,7 @@ export default function ContabilidadeView({ empresaId, empresaNome, empresaNif, 
                 <>
                   <div className="flex items-center gap-2 font-[800]"><AlertTriangle className="h-4 w-4" aria-hidden="true" /> Faltam corrigir {errosSaft.length} ponto(s) antes de exportar:</div>
                   <ul className="mt-2 max-h-[230px] list-inside list-disc space-y-1 overflow-y-auto text-[12px] font-[500]">
-                    {errosSaft.slice(0, 40).map((erro, i) => <li key={i}>{erro}</li>)}
+                    {errosSaft.map((erro, i) => <li key={i}>{erro}</li>)}
                   </ul>
                 </>
               )}
@@ -905,17 +906,18 @@ export default function ContabilidadeView({ empresaId, empresaNome, empresaNif, 
                 {errosExport.slice(0, 5).map((e, i) => <div key={i}>{e}</div>)}
               </div>
             )}
-            <button type="button" onClick={() => void exportarSaft()} disabled={errosSaft.length > 0 || ocupado || estadoRemoto !== 'ok'} className={`${btnPrimary} mt-4`}>
+            <button type="button" onClick={() => void exportarSaft()} disabled={!podeEditar || errosSaft.length > 0 || ocupado || estadoRemoto !== 'ok'} className={`${btnPrimary} mt-4`}>
               <Download className="h-4 w-4" aria-hidden="true" /> Descarregar SAF-T (XML)
             </button>
             <p className="mt-2 text-[11.5px] font-[500] text-[#64748B]">A exportação fica registada na auditoria com a data/hora e o utilizador.</p>
+            {!podeEditar && <p className="mt-1 text-[11.5px] font-[600] text-amber-800">Só quem tem permissão para editar a contabilidade pode exportar o SAF-T ou a cópia de segurança.</p>}
           </div>
 
           <div className={cardCls}>
             <h2 className="text-[16px] font-[800] text-[#0B1D2D]">Arquivo e salvaguarda</h2>
             <p className="mt-0.5 text-[12px] font-[500] text-[#64748B]">A cópia de segurança inclui plano de contas, diários, abertura, movimentos, fechos e auditoria. O restauro só aceita cópias validadas do Estudo360.</p>
             <div className="mt-3 flex flex-col gap-2">
-              <button type="button" onClick={exportarBackup} disabled={estadoRemoto !== 'ok'} className={btnGhost}>
+              <button type="button" onClick={exportarBackup} disabled={!podeEditar} className={btnGhost}>
                 <Download className="h-4 w-4" aria-hidden="true" /> Descarregar cópia de segurança (JSON)
               </button>
               {podeRestaurar ? (
