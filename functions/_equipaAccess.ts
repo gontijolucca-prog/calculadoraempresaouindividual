@@ -48,9 +48,59 @@ export const ALLOWED_ORIGINS = [
   'http://127.0.0.1:3000',
 ];
 
-export function corsHeaders(origin: string | null): Record<string, string> {
+/**
+ * Origens adicionais vindas do ambiente (env.ALLOWED_ORIGINS), separadas por vírgulas.
+ * Serve para permitir domínios de preview (ex.: `https://*.estudo360-cv3.pages.dev`)
+ * sem os fixar no código nem abrir a produção. Aceita origens exatas ou o padrão
+ * `https://*.<domínio>` (só https, sem porta, apenas subdomínios desse domínio).
+ */
+function origensDoAmbiente(env?: Env): string[] {
+  const raw = env?.ALLOWED_ORIGINS;
+  const texto = Array.isArray(raw) ? raw.join(',') : typeof raw === 'string' ? raw : '';
+  return texto.split(',').map((v) => v.trim()).filter(Boolean);
+}
+
+function origemCanonica(value: string): string | null {
+  try {
+    return new URL(value).origin;
+  } catch {
+    return null;
+  }
+}
+
+const PADRAO_CURINGA_HTTPS = /^https:\/\/\*\.([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+)$/i;
+const HOSTNAME_VALIDO = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$/;
+
+function origemCorresponde(candidateOrigin: string, allowed: string): boolean {
+  const curinga = PADRAO_CURINGA_HTTPS.exec(allowed);
+  if (curinga) {
+    const base = curinga[1].toLowerCase();
+    let url: URL;
+    try {
+      url = new URL(candidateOrigin);
+    } catch {
+      return false;
+    }
+    if (url.protocol !== 'https:' || url.port || url.username || url.password) return false;
+    const host = url.hostname.toLowerCase();
+    return host.endsWith(`.${base}`) && host.length > base.length + 1 && HOSTNAME_VALIDO.test(host);
+  }
+  const exact = origemCanonica(allowed);
+  return exact !== null && exact === candidateOrigin;
+}
+
+/** Origem (ou URL de referência) na allowlist fixa ou na allowlist do ambiente. */
+export function origemNaAllowlist(origin: string | null, env?: Env): boolean {
+  if (!origin) return false;
+  const candidate = origemCanonica(origin);
+  if (!candidate) return false;
+  if (ALLOWED_ORIGINS.some((allowed) => origemCanonica(allowed) === candidate)) return true;
+  return origensDoAmbiente(env).some((allowed) => origemCorresponde(candidate, allowed));
+}
+
+export function corsHeaders(origin: string | null, env?: Env): Record<string, string> {
   return {
-    'Access-Control-Allow-Origin': origin && ALLOWED_ORIGINS.includes(origin) ? origin : 'https://estudo360.pt',
+    'Access-Control-Allow-Origin': origemNaAllowlist(origin, env) && origin ? origin : 'https://estudo360.pt',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Max-Age': '86400',
@@ -58,23 +108,18 @@ export function corsHeaders(origin: string | null): Record<string, string> {
   };
 }
 
-export function origemPermitida(origin: string | null, referer: string | null): boolean {
+export function origemPermitida(origin: string | null, referer: string | null, env?: Env): boolean {
   for (const value of [origin, referer]) {
     if (!value) continue;
-    try {
-      const candidateOrigin = new URL(value).origin;
-      if (ALLOWED_ORIGINS.some((allowed) => new URL(allowed).origin === candidateOrigin)) return true;
-    } catch {
-      // ignora cabeçalhos malformados
-    }
+    if (origemNaAllowlist(value, env)) return true;
   }
   return false;
 }
 
-export function jsonResponse(body: unknown, status = 200, origin: string | null = null): Response {
+export function jsonResponse(body: unknown, status = 200, origin: string | null = null, env?: Env): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders(origin) },
+    headers: { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders(origin, env) },
   });
 }
 

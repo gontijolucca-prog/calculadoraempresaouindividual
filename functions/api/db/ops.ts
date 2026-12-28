@@ -9,10 +9,10 @@ import type { PagesFunction } from '../../_dbApi';
 export const onRequest: PagesFunction = async (ctx) => {
   const metodo = ctx.request.method.toUpperCase();
   if (metodo === 'POST') return tratarOps(ctx);
-  if (metodo === 'OPTIONS') return tratarOptions(ctx.request);
-  return respostaMetodoNaoPermitido(['POST', 'OPTIONS'], ctx.request.headers.get('Origin'));
+  if (metodo === 'OPTIONS') return tratarOptions(ctx.request, ctx.env);
+  return respostaMetodoNaoPermitido(['POST', 'OPTIONS'], ctx.request.headers.get('Origin'), ctx.env);
 };
 
 export const onRequestPost = tratarOps;
 
-export const onRequestOptions: PagesFunction = async ({ request }) => tratarOptions(request);
+export const onRequestOptions: PagesFunction = async ({ request, env }) => tratarOptions(request, env);

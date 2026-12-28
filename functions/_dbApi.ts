@@ -34,7 +34,7 @@
  * Rate limit best-effort por isolate (por uid e por IP); as Rate Limiting rules
  * da Cloudflare são a camada durável.
  */
-import { ALLOWED_ORIGINS, corsHeaders, origemPermitida } from './_equipaAccess';
+import { corsHeaders, origemPermitida } from './_equipaAccess';
 import { autenticarBearer, claimsTecnicos } from './_idToken';
 import type { TokenVerificado } from './_idToken';
 import {
@@ -66,30 +66,32 @@ export const LIMITES_RATE = {
   postIp: 600, // por IP/min
 } as const;
 
-function cabecalhos(origin: string | null): Record<string, string> {
-  const permitido = !origin || ALLOWED_ORIGINS.includes(origin) || origemPermitida(origin, null);
+type Env = Record<string, unknown>;
+
+function cabecalhos(origin: string | null, env?: Env): Record<string, string> {
+  const permitido = !origin || origemPermitida(origin, null, env);
   return {
-    ...corsHeaders(permitido ? origin : null),
+    ...corsHeaders(permitido ? origin : null, env),
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Cache-Control': 'no-store',
   };
 }
 
-function respostaJson(body: unknown, status: number, origin: string | null, extra: Record<string, string> = {}): Response {
+function respostaJson(body: unknown, status: number, origin: string | null, env?: Env, extra: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', ...cabecalhos(origin), ...extra },
+    headers: { 'Content-Type': 'application/json; charset=utf-8', ...cabecalhos(origin, env), ...extra },
   });
 }
 
 /** 405 com `Allow` — usado pelas rotas quando o método não é o da rota. */
-export function respostaMetodoNaoPermitido(permitidos: string[], origin: string | null): Response {
-  return respostaJson({ erro: 'metodo_nao_permitido' }, 405, origin, { Allow: permitidos.join(', ') });
+export function respostaMetodoNaoPermitido(permitidos: string[], origin: string | null, env?: Env): Response {
+  return respostaJson({ erro: 'metodo_nao_permitido' }, 405, origin, env, { Allow: permitidos.join(', ') });
 }
 
-export function tratarOptions(request: Request): Response {
+export function tratarOptions(request: Request, env?: Env): Response {
   const origin = request.headers.get('Origin');
-  return new Response(null, { status: 204, headers: cabecalhos(origin) });
+  return new Response(null, { status: 204, headers: cabecalhos(origin, env) });
 }
 
 // Rate-limit best-effort por isolate (como em feedback.ts).
@@ -303,56 +305,56 @@ function contaTecnicaPodeGabinete(user: TokenVerificado, gid: string): boolean {
 
 export const tratarSnapshot: PagesFunction = async ({ request, env }) => {
   const origin = request.headers.get('Origin');
-  if (origin && !origemPermitida(origin, request.headers.get('Referer'))) {
-    return respostaJson({ erro: 'origem_nao_autorizada' }, 403, origin);
+  if (origin && !origemPermitida(origin, request.headers.get('Referer'), env)) {
+    return respostaJson({ erro: 'origem_nao_autorizada' }, 403, origin, env);
   }
   const user: TokenVerificado | null = await autenticarBearer(request, env);
-  if (!user) return respostaJson({ erro: 'nao_autenticado' }, 401, origin);
+  if (!user) return respostaJson({ erro: 'nao_autenticado' }, 401, origin, env);
   const ip = ipDoPedido(request);
   if (limitado(`get:${user.uid}`, LIMITES_RATE.getUid) || limitado(`get-ip:${ip}`, LIMITES_RATE.getIp)) {
-    return respostaJson({ erro: 'demasiados_pedidos' }, 429, origin);
+    return respostaJson({ erro: 'demasiados_pedidos' }, 429, origin, env);
   }
 
   const url = new URL(request.url);
   const gid = String(url.searchParams.get('gabinete') || '').trim();
-  if (!gid || gid === 'shared' || !ID_DOC_RE.test(gid)) return respostaJson({ erro: 'validacao' }, 400, origin);
+  if (!gid || gid === 'shared' || !ID_DOC_RE.test(gid)) return respostaJson({ erro: 'validacao' }, 400, origin, env);
   const desdeRaw = url.searchParams.get('desde');
   let desde: number | null = null;
   if (desdeRaw !== null && desdeRaw !== '') {
-    if (!/^\d{1,15}$/.test(desdeRaw)) return respostaJson({ erro: 'validacao' }, 400, origin);
+    if (!/^\d{1,15}$/.test(desdeRaw)) return respostaJson({ erro: 'validacao' }, 400, origin, env);
     desde = Number(desdeRaw);
   }
   const limitRaw = url.searchParams.get('limit');
   let limit = LIMITE_PAGINA_PADRAO;
   if (limitRaw !== null && limitRaw !== '') {
-    if (!/^\d{1,4}$/.test(limitRaw)) return respostaJson({ erro: 'validacao' }, 400, origin);
+    if (!/^\d{1,4}$/.test(limitRaw)) return respostaJson({ erro: 'validacao' }, 400, origin, env);
     const n = Number(limitRaw);
-    if (n < 1) return respostaJson({ erro: 'validacao' }, 400, origin);
+    if (n < 1) return respostaJson({ erro: 'validacao' }, 400, origin, env);
     limit = Math.min(n, LIMITE_PAGINA_PADRAO);
   }
   let cursor: CursorSnapshot | null = null;
   const cursorRaw = url.searchParams.get('cursor');
   if (cursorRaw && desde === null) {
-    if (cursorRaw.length > 400) return respostaJson({ erro: 'validacao' }, 400, origin);
+    if (cursorRaw.length > 400) return respostaJson({ erro: 'validacao' }, 400, origin, env);
     cursor = descodificarCursor(cursorRaw);
-    if (!cursor) return respostaJson({ erro: 'validacao' }, 400, origin);
+    if (!cursor) return respostaJson({ erro: 'validacao' }, 400, origin, env);
   }
 
   const db = dbDados(env);
-  if (!db) return respostaJson({ erro: 'servico_indisponivel' }, 503, origin);
+  if (!db) return respostaJson({ erro: 'servico_indisponivel' }, 503, origin, env);
   try {
-    if (!(await contaTecnicaAutorizada(db, user))) return respostaJson({ erro: 'sem_permissao' }, 403, origin);
-    if (!contaTecnicaPodeGabinete(user, gid)) return respostaJson({ erro: 'sem_permissao' }, 403, origin);
+    if (!(await contaTecnicaAutorizada(db, user))) return respostaJson({ erro: 'sem_permissao' }, 403, origin, env);
+    if (!contaTecnicaPodeGabinete(user, gid)) return respostaJson({ erro: 'sem_permissao' }, 403, origin, env);
     const meta = await metaParaAcesso(db, gid, user.uid);
-    if (!meta || !gabIsUser(meta, user.uid)) return respostaJson({ erro: 'sem_permissao' }, 403, origin);
+    if (!meta || !gabIsUser(meta, user.uid)) return respostaJson({ erro: 'sem_permissao' }, 403, origin, env);
     if (desde !== null) {
       const r = await snapshotDelta(db, meta, user.uid, desde, limit);
-      return respostaJson(r, 200, origin);
+      return respostaJson(r, 200, origin, env);
     }
     const r = await snapshotCompleto(db, meta, user.uid, limit, cursor);
-    return respostaJson(r, 200, origin);
+    return respostaJson(r, 200, origin, env);
   } catch {
-    return respostaJson({ erro: 'falha_ao_ler' }, 500, origin);
+    return respostaJson({ erro: 'falha_ao_ler' }, 500, origin, env);
   }
 };
 
@@ -373,46 +375,46 @@ export const GUARDA_LIXEIRA_SQL = "COALESCE(CAST(json_extract(gab_docs.data, '$.
 
 export const tratarOps: PagesFunction = async ({ request, env }) => {
   const origin = request.headers.get('Origin');
-  if (!origemPermitida(origin, request.headers.get('Referer'))) {
-    return respostaJson({ erro: 'origem_nao_autorizada' }, 403, origin);
+  if (!origemPermitida(origin, request.headers.get('Referer'), env)) {
+    return respostaJson({ erro: 'origem_nao_autorizada' }, 403, origin, env);
   }
   const user: TokenVerificado | null = await autenticarBearer(request, env);
-  if (!user) return respostaJson({ erro: 'nao_autenticado' }, 401, origin);
+  if (!user) return respostaJson({ erro: 'nao_autenticado' }, 401, origin, env);
   const ip = ipDoPedido(request);
   if (limitado(`post:${user.uid}`, LIMITES_RATE.postUid) || limitado(`post-ip:${ip}`, LIMITES_RATE.postIp)) {
-    return respostaJson({ erro: 'demasiados_pedidos' }, 429, origin);
+    return respostaJson({ erro: 'demasiados_pedidos' }, 429, origin, env);
   }
 
   const texto = await request.text();
-  if (texto.length > MAX_BODY_OPS) return respostaJson({ erro: 'pedido_demasiado_grande' }, 413, origin);
+  if (texto.length > MAX_BODY_OPS) return respostaJson({ erro: 'pedido_demasiado_grande' }, 413, origin, env);
   let body: Record<string, unknown>;
   try {
     const parsed = JSON.parse(texto);
-    if (!ehObjetoPlano(parsed)) return respostaJson({ erro: 'validacao' }, 400, origin);
+    if (!ehObjetoPlano(parsed)) return respostaJson({ erro: 'validacao' }, 400, origin, env);
     body = parsed;
   } catch {
-    return respostaJson({ erro: 'validacao' }, 400, origin);
+    return respostaJson({ erro: 'validacao' }, 400, origin, env);
   }
   const gid = typeof body.gabineteId === 'string' ? body.gabineteId.trim() : '';
-  if (!gid || gid === 'shared' || !ID_DOC_RE.test(gid)) return respostaJson({ erro: 'validacao' }, 400, origin);
+  if (!gid || gid === 'shared' || !ID_DOC_RE.test(gid)) return respostaJson({ erro: 'validacao' }, 400, origin, env);
   const ops = body.ops;
   if (!Array.isArray(ops) || ops.length < 1 || ops.length > MAX_OPS_LOTE) {
-    return respostaJson({ erro: 'validacao' }, 400, origin);
+    return respostaJson({ erro: 'validacao' }, 400, origin, env);
   }
 
   // 1. Validação estrutural de TODAS as ops (antes de tocar na base): erro → 400 e nada é escrito.
   const estruturais: Array<{ kind: 'set' | 'delete'; col: string; id: string; data?: Record<string, unknown>; updatedAt: number }> = [];
   for (const opRaw of ops) {
-    if (!ehObjetoPlano(opRaw)) return respostaJson({ erro: 'validacao' }, 400, origin);
+    if (!ehObjetoPlano(opRaw)) return respostaJson({ erro: 'validacao' }, 400, origin, env);
     const kind = opRaw.kind;
     const col = opRaw.col;
     const id = opRaw.id;
-    if (kind !== 'set' && kind !== 'delete') return respostaJson({ erro: 'validacao' }, 400, origin);
-    if (!colApiValida(col) || !idDocValido(id)) return respostaJson({ erro: 'validacao' }, 400, origin);
+    if (kind !== 'set' && kind !== 'delete') return respostaJson({ erro: 'validacao' }, 400, origin, env);
+    if (!colApiValida(col) || !idDocValido(id)) return respostaJson({ erro: 'validacao' }, 400, origin, env);
     if (kind === 'set') {
       const data = opRaw.data;
-      if (!ehObjetoPlano(data)) return respostaJson({ erro: 'validacao' }, 400, origin);
-      if (!isValidGabineteDoc(data, col)) return respostaJson({ erro: 'validacao' }, 400, origin);
+      if (!ehObjetoPlano(data)) return respostaJson({ erro: 'validacao' }, 400, origin, env);
+      if (!isValidGabineteDoc(data, col)) return respostaJson({ erro: 'validacao' }, 400, origin, env);
       estruturais.push({ kind, col, id, data, updatedAt: updatedAtDoDoc(data) });
     } else {
       estruturais.push({ kind, col, id, updatedAt: Date.now() });
@@ -420,12 +422,12 @@ export const tratarOps: PagesFunction = async ({ request, env }) => {
   }
 
   const db = dbDados(env);
-  if (!db) return respostaJson({ erro: 'servico_indisponivel' }, 503, origin);
+  if (!db) return respostaJson({ erro: 'servico_indisponivel' }, 503, origin, env);
   try {
-    if (!(await contaTecnicaAutorizada(db, user))) return respostaJson({ erro: 'sem_permissao' }, 403, origin);
-    if (!contaTecnicaPodeGabinete(user, gid)) return respostaJson({ erro: 'sem_permissao' }, 403, origin);
+    if (!(await contaTecnicaAutorizada(db, user))) return respostaJson({ erro: 'sem_permissao' }, 403, origin, env);
+    if (!contaTecnicaPodeGabinete(user, gid)) return respostaJson({ erro: 'sem_permissao' }, 403, origin, env);
     const meta = await metaParaAcesso(db, gid, user.uid);
-    if (!meta || !gabIsUser(meta, user.uid)) return respostaJson({ erro: 'sem_permissao' }, 403, origin);
+    if (!meta || !gabIsUser(meta, user.uid)) return respostaJson({ erro: 'sem_permissao' }, 403, origin, env);
 
     // 2. Permissões. A parte que depende do documento atual (lixeira) é validada aqui E
     //    reavaliada atomicamente no UPDATE (GUARDA_LIXEIRA_SQL) para fechar o TOCTOU.
@@ -435,14 +437,14 @@ export const tratarOps: PagesFunction = async ({ request, env }) => {
         const data = op.data as Record<string, unknown>;
         const restrita = isColRestrita(op.col);
         if (restrita) {
-          if (!podeEditarCol(meta, user.uid, op.col)) return respostaJson({ erro: 'sem_permissao' }, 403, origin);
+          if (!podeEditarCol(meta, user.uid, op.col)) return respostaJson({ erro: 'sem_permissao' }, 403, origin, env);
           normalizadas.push({ kind: 'set', col: op.col, id: op.id, data, updatedAt: op.updatedAt, guardaLixeira: false });
           continue;
         }
         const podeLixeiraUser = podeLixeira(meta, user.uid);
         // Criar/gravar diretamente num estado de lixeira é sempre proibido a quem não pode lixeira.
         if (!podeLixeiraUser && isLixeiraChange(null, data)) {
-          return respostaJson({ erro: 'sem_permissao' }, 403, origin);
+          return respostaJson({ erro: 'sem_permissao' }, 403, origin, env);
         }
         if (podeLixeiraUser) {
           normalizadas.push({ kind: 'set', col: op.col, id: op.id, data, updatedAt: op.updatedAt, guardaLixeira: false });
@@ -455,14 +457,14 @@ export const tratarOps: PagesFunction = async ({ request, env }) => {
           .bind(gid, op.col, op.id)
           .first<{ data: string }>();
         const antes = atualRow ? parseJson<Record<string, unknown> | null>(atualRow.data, {}) : null;
-        if (antes !== null && !ehObjetoPlano(antes)) return respostaJson({ erro: 'sem_permissao' }, 403, origin);
+        if (antes !== null && !ehObjetoPlano(antes)) return respostaJson({ erro: 'sem_permissao' }, 403, origin, env);
         if (!podeEscrever(meta, user.uid, op.col, antes, data)) {
-          return respostaJson({ erro: 'sem_permissao' }, 403, origin);
+          return respostaJson({ erro: 'sem_permissao' }, 403, origin, env);
         }
         const restaura = !Object.prototype.hasOwnProperty.call(data, 'deletedAt') || Number(data.deletedAt) === 0;
         normalizadas.push({ kind: 'set', col: op.col, id: op.id, data, updatedAt: op.updatedAt, guardaLixeira: restaura });
       } else {
-        if (!podeApagar(meta, user.uid, op.col)) return respostaJson({ erro: 'sem_permissao' }, 403, origin);
+        if (!podeApagar(meta, user.uid, op.col)) return respostaJson({ erro: 'sem_permissao' }, 403, origin, env);
         normalizadas.push({ kind: 'delete', col: op.col, id: op.id, updatedAt: op.updatedAt, guardaLixeira: false });
       }
     }
@@ -522,10 +524,10 @@ export const tratarOps: PagesFunction = async ({ request, env }) => {
     // Cursor GLOBAL (o mesmo tipo devolvido pelo GET), nunca o máximo só deste gabinete.
     const seq = await lerSeqAtual(db);
     if (bloqueadaPorLixeira) {
-      return respostaJson({ erro: 'sem_permissao', conflito: true, seq, resultados }, 403, origin);
+      return respostaJson({ erro: 'sem_permissao', conflito: true, seq, resultados }, 403, origin, env);
     }
-    return respostaJson({ ok: true, seq, resultados }, 200, origin);
+    return respostaJson({ ok: true, seq, resultados }, 200, origin, env);
   } catch {
-    return respostaJson({ erro: 'falha_ao_guardar' }, 500, origin);
+    return respostaJson({ erro: 'falha_ao_guardar' }, 500, origin, env);
   }
 };
