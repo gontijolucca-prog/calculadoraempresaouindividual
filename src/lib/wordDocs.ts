@@ -672,7 +672,7 @@ const construirEstiloActa = () => `
   body { font-family: 'Source Serif 4', Georgia, 'Times New Roman', serif; font-size: 11.5pt; line-height: 1.45; color: #1c1c1c; margin: 0; background: ${C.white}; text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
   p { margin: 6pt 0; line-height: 1.45; text-align: justify; hyphens: auto; -webkit-hyphens: auto; orphans: 3; widows: 3; text-wrap: pretty; }
   .ata-topo { margin: 0 0 6mm; padding-bottom: 3mm; border-bottom: 0.6pt solid ${C.blue}; }
-  .ata-topo img { display: block; max-width: 30mm; max-height: 12mm; object-fit: contain; margin-bottom: 2mm; }
+  .ata-topo img { display: block; max-width: 30mm; max-height: 10mm; object-fit: contain; margin-bottom: 2mm; }
   .ata-topo-nome { font-family: 'Source Sans 3', Calibri, sans-serif; font-weight: 600; font-size: 9pt; line-height: 1.3; color: #1c1c1c; text-align: left; }
   .ata-topo-meta { font-family: 'Source Sans 3', Calibri, sans-serif; font-weight: 400; font-size: 8pt; line-height: 1.35; color: ${C.medium}; text-align: left; margin-top: 1pt; }
   h1.title { font-family: 'Source Sans 3', Calibri, sans-serif; font-weight: 700; font-size: 15.5pt; line-height: 1.2; color: #1c1c1c; margin: 0 0 2mm; padding: 0; border: 0; text-align: left; hyphens: manual; break-after: avoid; page-break-after: avoid; }
@@ -722,9 +722,9 @@ function wordShell(title: string, body: string, opts: { ata?: boolean; extraCss?
  *  Declaração): logo quando existe; sem logo, o nome do escritório. */
 function marcaEscritorio(c: Ctx): string {
   const logo = c.office.logoDataUrl?.startsWith('data:image')
-    ? `<img src="${c.office.logoDataUrl}" alt="" style="display:block;max-height:16mm;max-width:52mm;object-fit:contain;margin-bottom:3pt" />`
+    ? `<img src="${c.office.logoDataUrl}" alt="" style="display:block;max-height:8mm;max-width:28mm;object-fit:contain;margin-bottom:1pt" />`
     : '';
-  return `<div class="marca-escritorio" style="margin:0 0 7pt">${logo}<b style="color:${C.dark};font-size:9.5pt">${esc(nomeMarcaDocumento(c.office))}</b></div>`;
+  return `<div class="marca-escritorio" style="margin:0 0 5pt">${logo}<b style="color:${C.dark};font-size:9.5pt">${esc(nomeMarcaDocumento(c.office))}</b></div>`;
 }
 
 /** Topo discreto da Ata (P1): logo ≤30 mm ou nome 9 pt 600 + linha de identidade 8 pt. */
@@ -760,7 +760,7 @@ function cabecalho(c: Ctx, titulo: string, emEuros = true): string {
     contacto,
   ].filter(Boolean).join(' · ');
   const logo = c.office.logoDataUrl?.startsWith('data:image')
-    ? `<img src="${c.office.logoDataUrl}" alt="" style="display:block;max-height:16mm;max-width:52mm;object-fit:contain;margin-bottom:3pt" />`
+    ? `<img src="${c.office.logoDataUrl}" alt="" style="display:block;max-height:11mm;max-width:34mm;object-fit:contain;margin-bottom:3pt" />`
     : '';
   return `${logo}<div class="hdr"><span class="l">${esc(c.nome.toUpperCase())}</span><span class="r">NIF: ${esc(c.nif) || FILL}</span></div>
 ${identidade ? `<div class="office-meta">${identidade}</div>` : ''}
@@ -830,7 +830,7 @@ function cabecalhoDR(c: Ctx): string {
     contacto,
   ].filter(Boolean).join(' · ');
   const logo = c.office.logoDataUrl?.startsWith('data:image')
-    ? `<img src="${c.office.logoDataUrl}" alt="" style="display:block;max-height:14mm;max-width:45mm;object-fit:contain;margin-bottom:3pt" />`
+    ? `<img src="${c.office.logoDataUrl}" alt="" style="display:block;max-height:10mm;max-width:32mm;object-fit:contain;margin-bottom:3pt" />`
     : '';
   return `${logo}<div class="hdr"><span class="l">${esc(c.nome.toUpperCase())}</span><span class="r">NIF: ${esc(c.nif) || FILL}</span></div>
 ${identidade ? `<div class="office-meta">${identidade}</div>` : ''}
@@ -1741,7 +1741,7 @@ const estiloDeclaracao = () => `
      página com margens 25/30/25/30 mm é a única do documento (ver wordShell). */
   .declaracao { font-family: Georgia, 'Times New Roman', Times, serif; font-size: 11pt; line-height: 1.42; color: #111111; }
   .declaracao p { font-family: Georgia, 'Times New Roman', Times, serif; font-size: 11pt; line-height: 1.42; color: #111111; margin: 0 0 6pt; text-align: justify; hyphens: auto; -webkit-hyphens: auto; orphans: 3; widows: 3; }
-  .declaracao .marca-escritorio { margin: 0 0 6pt; }
+  .declaracao .marca-escritorio { margin: 0 0 4pt; }
   .declaracao .marca-escritorio b { font-family: Georgia, 'Times New Roman', Times, serif; font-size: 10.5pt !important; color: #111111 !important; letter-spacing: .2pt; }
   .declaracao p.rascunho { text-align: right; font-family: Arial, Helvetica, sans-serif; font-size: 10.5pt; font-weight: 700; letter-spacing: 1.2pt; color: #7a7a7a; margin: 0 0 2pt; }
   .declaracao h1.title { font-family: Georgia, 'Times New Roman', Times, serif; font-size: 15pt; font-weight: 700; line-height: 1.2; color: #111111; letter-spacing: .2pt; text-align: center; border: 0; border-bottom: 0.8pt solid ${C.blue}; padding-bottom: 4pt; margin: 0 0 10pt; break-after: avoid; page-break-after: avoid; break-inside: avoid; }

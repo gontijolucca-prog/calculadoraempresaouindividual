@@ -24,6 +24,7 @@ import { jsPDF } from 'jspdf';
 import { paletaRgb } from './pdfTheme';
 import { loadOfficeSettings } from './officeSettings';
 import { nomeMarcaDocumento } from './marcaDocumento';
+import { desenharLogoPdf } from './logoPdf';
 
 export interface EscritorioPdf {
   nome?: string;
@@ -232,13 +233,11 @@ export class RelatorioPdf {
     // Cabeça: logo do escritório (se existir) ou o NOME do escritório no lugar
     // da marca — nunca um "360" genérico. Data à direita, SEM charSpace, para
     // não sair da margem.
-    const logo = String(esc.logoDataUrl || '');
-    let logoDesenhado = false;
-    if (logo.startsWith('data:image') && !logo.includes('svg')) {
-      const formato = logo.includes('image/jpeg') || logo.includes('image/jpg') ? 'JPEG' : 'PNG';
-      try { d.addImage(logo, formato, this.margem, this.y, 13, 13); logoDesenhado = true; } catch { /* formato estranho: segue só com o nome */ }
-    }
-    const xMarca = logoDesenhado ? this.margem + 16 : this.margem;
+    // Logotipo pequeno e sem deformar: cabe em 34×10,5 mm mantendo a proporção
+    // (antes era um quadrado fixo de 13×13 mm, que achatava logótipos largos).
+    const logoW = desenharLogoPdf(d, String(esc.logoDataUrl || ''), this.margem, this.y, 34, 10.5);
+    const logoDesenhado = logoW > 0;
+    const xMarca = logoDesenhado ? this.margem + logoW + 4 : this.margem;
 
     // Data (topo direito) primeiro para medir quanto sobra para o nome.
     // Sem tracking: a largura medida é a largura real desenhada (dentro da margem).

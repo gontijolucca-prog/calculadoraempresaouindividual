@@ -5,6 +5,7 @@ import { sanitizePdf, slugFicheiro, FATOR_LARGURA_TEXTO } from './reportPdf';
 import { paletaRgb } from './pdfTheme';
 import { loadOfficeSettings } from './officeSettings';
 import { nomeMarcaDocumento } from './marcaDocumento';
+import { desenharLogoPdf } from './logoPdf';
 
 export interface PrevisãoEscritorio {
   nome?: string;
@@ -170,16 +171,11 @@ export function criarPrevisãoPdf(state: PreviSaState, nome: string, escritorio:
 
   const blocoDirFim = TOP + 3.6 + 3.9 + 2.5;
   const logo = String(escritorio.logoDataUrl || '');
-  let xTexto = M;
-  let logoDesenhado = false;
-  if (logo.startsWith('data:image') && !logo.includes('svg')) {
-    const formato = logo.includes('image/png') ? 'PNG' : 'JPEG';
-    try {
-      doc.addImage(logo, formato, M, TOP, 16, 16);
-      xTexto = M + 20;
-      logoDesenhado = true;
-    } catch { /* formato exótico: segue só com o nome */ }
-  }
+  // Logotipo pequeno e proporcional: cabe em 34×11 mm (antes era um quadrado
+  // fixo de 16×16 mm, que achatava logótipos horizontais).
+  const logoW = desenharLogoPdf(doc, logo, M, TOP, 34, 11);
+  const logoDesenhado = logoW > 0;
+  const xTexto = logoDesenhado ? M + logoW + 4 : M;
   // Largura disponível para o bloco do escritório: nunca toca no bloco da direita.
   const larguraTexto = Math.max(40, CW - wDir - 8 - (xTexto - M));
 
@@ -205,7 +201,7 @@ export function criarPrevisãoPdf(state: PreviSaState, nome: string, escritorio:
     doc.text(linha, xTexto, base);
     base += 3.7;
   }
-  const blocoEsqFim = Math.max(base, logoDesenhado ? TOP + 16 + 2 : TOP);
+  const blocoEsqFim = Math.max(base, logoDesenhado ? TOP + 11 + 2 : TOP);
   const yCabFim = Math.max(blocoEsqFim, blocoDirFim);
 
   // Título em serifa + identificação do cliente (designação/NIF do estado, se existirem).

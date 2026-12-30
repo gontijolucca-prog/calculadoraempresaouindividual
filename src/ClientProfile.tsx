@@ -397,22 +397,39 @@ export default function ClientProfile({
     doc.rect(0, 0, 3, 13, 'F');
     drawC(SLATE_200); doc.setLineWidth(0.2); doc.line(0, 13, pw, 13);
 
+    // Logotipo pequeno e sem deformar (caixa 30×10 mm, proporção original).
+    let logoLargura = 0;
     if (logoDataUrl) {
-      try { doc.addImage(logoDataUrl, logoDataUrl.includes('image/png') ? 'PNG' : 'JPEG', ml, 1, 11, 11); } catch { /* formato exótico */ }
+      try {
+        const props = doc.getImageProperties(logoDataUrl);
+        const escala = Math.min(30 / props.width, 10 / props.height);
+        logoLargura = props.width * escala;
+        doc.addImage(logoDataUrl, logoDataUrl.includes('image/png') ? 'PNG' : 'JPEG', ml, 1.5, logoLargura, props.height * escala);
+      } catch { /* formato exótico */ }
     }
-    const xMarca = logoDataUrl ? ml + 13 : ml;
-    textC(NAVY);
-    doc.setFontSize(logoDataUrl ? 8.5 : 10); doc.setFont('helvetica', 'bold');
-    doc.text(officeName, xMarca, 7.5);
-    textC(SLATE_500);
-    doc.setFontSize(6.5); doc.setFont('helvetica', 'normal');
-    doc.text(office?.contabilistaResponsavel || 'Contabilidade', xMarca, 11);
-    textC(SLATE_500);
-    doc.setFontSize(7);
-    doc.text('Simulação Fiscal • OE 2026', pw / 2, 8.5, { align: 'center' });
+    const xMarca = logoLargura ? ml + logoLargura + 3 : ml;
     const today = new Date();
     const dateStr = today.toLocaleDateString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric' });
-    doc.text(dateStr, pw - mr, 8.5, { align: 'right' });
+    const tituloFiscal = 'Simulação Fiscal • OE 2026';
+    // Bloco da direita em duas linhas (data + título): o título deixa de ficar
+    // centrado por cima do nome do escritório quando o nome é comprido.
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); textC(SLATE_500);
+    const dirW = Math.max(doc.getTextWidth(dateStr), doc.getTextWidth(tituloFiscal));
+    doc.text(dateStr, pw - mr, 5.8, { align: 'right' });
+    doc.text(tituloFiscal, pw - mr, 10.0, { align: 'right' });
+    const maxMarca = Math.max(18, pw - mr - dirW - 5 - xMarca);
+    const cortarMarca = (txt: string) => {
+      if (doc.getTextWidth(txt) <= maxMarca) return txt;
+      let t = txt;
+      while (t.length > 1 && doc.getTextWidth(t + '...') > maxMarca) t = t.slice(0, -1);
+      return t.trimEnd() + '...';
+    };
+    textC(NAVY);
+    doc.setFontSize(logoLargura ? 8.5 : 10); doc.setFont('helvetica', 'bold');
+    doc.text(cortarMarca(officeName), xMarca, 6.9);
+    textC(SLATE_500);
+    doc.setFontSize(6.5); doc.setFont('helvetica', 'normal');
+    doc.text(cortarMarca(office?.contabilistaResponsavel || 'Contabilidade'), xMarca, 10.6);
 
     // ── RODAPÉ ───────────────────────────────────────────────────────────────
     drawC(SLATE_200); doc.setLineWidth(0.2); doc.line(0, ph - 9, pw, ph - 9);
